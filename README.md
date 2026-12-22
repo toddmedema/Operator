@@ -31,7 +31,8 @@ Without that, older encrypted messages stay unreadable.
   and accents, and every word has to appear. Messages this browser has no key for can't be searched, and it says how many.
   A result that was sent unencrypted in an encrypted chat is marked with a warning.
 - Press Enter to also search your other chats through your homeserver; your search text is sent to it only then. It
-  finds whole words in **unencrypted** messages in chats you're in. Encrypted chats you haven't opened aren't searched.
+  finds whole words in **unencrypted** messages in chats you're in, so not in the encrypted chats you haven't opened.
+  ⌘K searches those too.
 - A search result opens the chat at that message without marking anything read; **Jump to latest** goes back. Old
   messages there can't be edited or deleted.
 - Two chats at once: ⌥-click (Alt-click) a chat, drag it onto the open one, or pick **Open beside** from its menu.
@@ -52,10 +53,11 @@ Without that, older encrypted messages stay unreadable.
   Emoji and names are bundled with the app, so nothing is fetched. Which ones you used is kept only in this browser,
   until you sign out.
 - ⌘K (Ctrl+K on Windows and Linux) opens a search in the middle of the window, archived chats included. **Chats**
-  come first, matched by name, network and latest message as you type. **Messages** follow: the history of the chats you
-  have open is searched as you type, encrypted messages included, as by the search box but from the first character.
-  For your other chats, pick **Search other chats** or press ⌘↩ (Ctrl+↩). Your homeserver does that one, can't read
-  encrypted messages, and is sent your search text only then.
+  come first, matched by name, network and latest message as you type. **Messages** follow: the whole history of every
+  chat, encrypted messages included, is searched in this browser as you type, so your search text isn't sent anywhere.
+  Matching is as for the search box. The first search downloads all of that history, a few chats at a time, the ones
+  on screen first and archived ones last; matches show as they're found, and the count of chats done says how far it
+  has got. It carries on after the search closes, until the page is reloaded, and a later search picks it up again.
   Arrows and Enter, or a click, open a chat or a message. Escape clears the search, then closes it.
   A Mac's Ctrl+K still deletes to the end of the line in the message box.
 - Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
@@ -83,9 +85,10 @@ verifying *other* users, desktop notifications.
   is not left readable on disk. Which chats are open, the list's tab and the search text are saved unencrypted.
   Signing out deletes all of it.
 - Once you've searched a chat, the text of its whole history is saved encrypted the same way (Element Web keeps no
-  decrypted messages). Like your session and drafts, this doesn't protect against someone who can copy the whole
-  browser profile. A message deleted elsewhere is taken out when the app hears of it, at the latest the next time you
-  search that chat. Leaving a chat deletes what was saved of it, and signing out deletes all of it.
+  decrypted messages). ⌘K searches every chat, so the first search there saves the text of all of them. Like your
+  session and drafts, this doesn't protect against someone who can copy the whole browser profile. A message deleted
+  elsewhere is taken out when the app hears of it, at the latest the next time you search that chat. Leaving a chat
+  deletes what was saved of it, and signing out deletes all of it.
 - As in Element, the local sync cache is not encrypted: messages from **unencrypted** chats
   (often bridged ones) sit readable in this browser profile. Signing out attempts to delete the session and databases before navigation. Incomplete cleanup is retried on startup.
   Retry any failed cleanup. If remote sign-out fails, revoke the session from another client.

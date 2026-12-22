@@ -75,7 +75,7 @@ interface Props {
 }
 
 /** What there is to say once there are no more pages. */
-export const endNote = (search: Search) =>
+const endNote = (search: Search) =>
   search.hits.length
     ? "No older results. Encrypted messages aren’t searched."
     : "No messages found. Encrypted messages aren’t searched, and only whole words match.";

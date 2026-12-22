@@ -3,10 +3,51 @@ import type { MatrixClient, Room } from "matrix-js-sdk";
 import { when, type Chat } from "../chats";
 import { keyRestores } from "../matrix";
 import { excerpt, fold } from "../search";
-import { transcriptOf, type Line, type Transcript } from "../transcript";
+import { readerOf, reason, transcriptOf, type Line, type Transcript } from "../transcript";
 import { Unencrypted } from "./Search";
 
-const reason = (e: any): string => e?.data?.error ?? e?.message ?? "Try again in a moment.";
+// Gathering matches from every chat again is worth doing only so often.
+const REDRAW = 300;
+
+/**
+ * Reads the history of all these chats once `active`, redrawing as it arrives. The reading carries on
+ * after this is gone. `version` changes whenever there is more to look through.
+ */
+export function useReader(client: MatrixClient, rooms: Room[], active: boolean) {
+  const reader = readerOf(client);
+  const [version, setVersion] = useState(0);
+  const restores = useSyncExternalStore(keyRestores.subscribe, keyRestores.count);
+  const ids = rooms.map((r) => r.roomId).join(" ");
+  // A new message in one of them is a reason to read again.
+  const latest = rooms.map((r) => r.getLiveTimeline().getEvents().at(-1)?.getId()).join(" ");
+
+  useEffect(() => {
+    if (!active) return;
+    let due: number | undefined;
+    let last = 0;
+    const unwatch = reader.watch(() => {
+      due ??= window.setTimeout(
+        () => {
+          due = undefined;
+          last = Date.now();
+          setVersion((n) => n + 1);
+        },
+        Math.max(0, last + REDRAW - Date.now()),
+      );
+    });
+    reader.read(rooms, restores);
+    return () => {
+      unwatch();
+      window.clearTimeout(due);
+    };
+  }, [reader, ids, latest, active, restores]);
+
+  return { version, errors: reader.errors, retry: () => reader.read(rooms, restores) };
+}
+
+/** What to add about messages that couldn't be searched for want of a key. */
+export const undecrypted = (count: number) =>
+  count ? ` ${count} ${count === 1 ? "message" : "messages"} couldn’t be decrypted.` : "";
 
 /**
  * Reads the history of these chats while `active`, and redraws as it arrives. Returns what went
@@ -53,7 +94,7 @@ export function useTranscripts(client: MatrixClient, rooms: Room[], active: bool
 }
 
 /** How far the search of these chats has got, or what came of it. */
-export function progress(transcripts: Transcript[], matches: number): string {
+function progress(transcripts: Transcript[], matches: number): string {
   const reading = transcripts.filter((t) => !t.complete);
   if (reading.length) {
     // Everything sent since this has been searched, in every one of them.
@@ -68,9 +109,7 @@ export function progress(transcripts: Transcript[], matches: number): string {
   const done = matches
     ? `Searched ${two ? "both chats" : "the whole chat"}.`
     : `No matches in ${two ? "either chat" : "the whole chat"}.`;
-  const unreadable = transcripts.reduce((sum, t) => sum + t.unreadable, 0);
-  if (!unreadable) return done;
-  return `${done} ${unreadable} ${unreadable === 1 ? "message" : "messages"} couldn’t be decrypted.`;
+  return done + undecrypted(transcripts.reduce((sum, t) => sum + t.unreadable, 0));
 }
 
 interface Props {
