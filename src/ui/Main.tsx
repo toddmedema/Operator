@@ -10,6 +10,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { Logo } from "./Logo";
 import { RoomView } from "./RoomView";
 import { Panes, useOnePane } from "./sidebar";
+import { Spotlight } from "./Spotlight";
 import { focusChat, Split, type Target } from "./Split";
 import { Verification } from "./Verification";
 
@@ -135,6 +136,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   return (
     <div className={`app ${shown.length ? "has-chat" : ""}`}>
       <Verification client={client} />
+      <Spotlight client={client} chats={chats} onSelect={select} />
       {offline && <div className="banner warn">Connection lost. Retrying…</div>}
       <Panes
         sidebar={(compact) => (

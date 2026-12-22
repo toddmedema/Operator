@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
-import { BellSlashIcon } from "@phosphor-icons/react/BellSlash";
 import { CheckIcon } from "@phosphor-icons/react/Check";
 import { CircleNotchIcon } from "@phosphor-icons/react/CircleNotch";
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree";
-import { PushPinIcon } from "@phosphor-icons/react/PushPin";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { blockTarget, confirmAndBlock, markKnown, unblock } from "../contacts";
 import { CHAT_DRAG } from "../split";
-import { applyAction, setNickname, type Action, type Chat } from "../chats";
+import { applyAction, matches, setNickname, type Action, type Chat } from "../chats";
+import { isMac, searchHint } from "../keys";
 import { Avatar, roomAvatar } from "./Avatar";
+import { ChatText } from "./ChatText";
 import { Dropdown } from "./Dropdown";
 import { Mark } from "./Mark";
 
@@ -22,19 +22,9 @@ const SEARCH = "tm-list-search";
 
 const BULK = ["read", "pin", "unpin", "mute", "unmute", "archive", "unarchive", "leave"] as const;
 
-const BESIDE_KEY = /Mac/.test(navigator.platform) ? "⌥ click" : "Alt click";
+const BESIDE_KEY = isMac() ? "⌥ click" : "Alt click";
 
 const bulkLabel = (a: Action) => (a === "read" ? "Mark read" : a[0].toUpperCase() + a.slice(1));
-
-function when(ts: number): string {
-  if (!ts) return "";
-  const d = new Date(ts);
-  if (d.toDateString() === new Date().toDateString()) {
-    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  }
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString([], { month: "short", day: "numeric", year: sameYear ? undefined : "2-digit" });
-}
 
 interface Props {
   client: MatrixClient;
@@ -70,10 +60,8 @@ export function ChatList(props: Props) {
   const q = compact ? "" : query.trim().toLowerCase();
   const tab = compact ? "all" : filter;
   const visible = chats.filter((c) => {
-    if (q) {
-      // Searching covers everything, archived chats included.
-      return [c.name, c.originalName, c.network ?? "", c.preview].some((s) => s.toLowerCase().includes(q));
-    }
+    // Searching covers everything, archived chats included.
+    if (q) return matches(c, q);
     if (tab === "blocked") return false;
     if (tab === "archived") return c.archived;
     if (c.archived) return false;
@@ -202,7 +190,7 @@ export function ChatList(props: Props) {
         <div className="list-head">
           <input
             type="search"
-            placeholder="Search"
+            placeholder={`Search (${searchHint()})`}
             aria-label="Search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -270,39 +258,7 @@ export function ChatList(props: Props) {
                   </span>
                 )}
               </span>
-              <span className={compact ? "sr-only" : "chat-text"}>
-                <span className="row">
-                  <span className="name">
-                    {c.pinned && (
-                      <Mark className="pinned" label="Pinned">
-                        <PushPinIcon size={12} weight="fill" />
-                      </Mark>
-                    )}
-                    {c.name}
-                  </span>
-                  <span className="time">{when(c.ts)}</span>
-                </span>
-                <span className="row">
-                  {c.isNew && (
-                    <Mark className="new-chip" label="New contact: you haven't replied yet">
-                      New
-                    </Mark>
-                  )}
-                  <span className="preview">{c.preview}</span>
-                  {c.muted && (
-                    <Mark className="muted" label="Muted">
-                      <BellSlashIcon size={14} weight="fill" />
-                    </Mark>
-                  )}
-                  {c.network && (
-                    // A stranger's room can claim any network. The New chip flags those, and hovering says why.
-                    <span className="net" title={c.isNew ? "Unverified network label supplied by the room" : undefined}>
-                      {c.network}
-                    </span>
-                  )}
-                  {c.unread && <span className={`badge ${c.highlight ? "hl" : ""}`}>{c.count || ""}</span>}
-                </span>
-              </span>
+              <ChatText chat={c} className={compact ? "sr-only" : "chat-text"} />
             </button>
             {!compact && (
               <button

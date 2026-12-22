@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { isSearchKey } from "../keys";
 
 const GAP = 4;
 
@@ -41,10 +42,18 @@ export function Dropdown({ anchor, label, role = "menu", onClose, children }: {
     const scrolled = (e: Event) => {
       if ((e.target as Node).contains(anchor)) dismiss();
     };
+    // Search opens over everything, and a menu left behind it would still be there afterwards.
+    const search = (e: globalThis.KeyboardEvent) => {
+      if (!isSearchKey(e)) return;
+      anchor.focus();
+      close.current();
+    };
+    document.addEventListener("keydown", search, true);
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("scroll", scrolled, true);
     window.addEventListener("resize", dismiss);
     return () => {
+      document.removeEventListener("keydown", search, true);
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("scroll", scrolled, true);
       window.removeEventListener("resize", dismiss);
