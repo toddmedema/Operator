@@ -25,9 +25,9 @@ Without that, older encrypted messages stay unreadable.
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
   Archived chats stay archived when new messages arrive.
 - Custom names are kept only in this browser and are lost when you sign out.
-- Chats started by someone else's invite show 🆕 until you reply or mark them as known. This covers invites
+- Chats started by someone else's invite show a new-contact icon until you reply or mark them as known. This covers invites
   this app accepts, not ones accepted earlier in another app.
-- Block someone from a chat's ⋯ menu, the new-contact banner or 🚫 on a message. It uses Matrix's ignore list,
+- Block someone from a chat's ⋯ menu, the new-contact banner or the block button on a message. It uses Matrix's ignore list,
   so it applies in Element too. One-to-one chats with blocked people are hidden. Unblock from the Blocked tab.
 
 Not included: calls, separate thread view, room settings and creation, people directory,

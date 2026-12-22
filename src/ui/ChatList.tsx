@@ -1,8 +1,12 @@
 import { useState } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
+import { BellSlashIcon } from "@phosphor-icons/react/BellSlash";
+import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree";
+import { PushPinIcon } from "@phosphor-icons/react/PushPin";
 import { blockTarget, confirmAndBlock, markKnown, unblock } from "../contacts";
 import { applyAction, setNickname, type Action, type Chat } from "../chats";
 import { Avatar, roomAvatar } from "./Avatar";
+import { Mark } from "./Mark";
 import { NewMark } from "./NewMark";
 
 type Filter = "all" | "unread" | "archived" | "blocked";
@@ -80,7 +84,7 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed }: Props
   const blockChat = (chat: Chat) =>
     attempt(async () => {
       const target = await blockTarget(client, chat.room);
-      if (!target) return setStatus("To block someone in this group, use 🚫 on one of their messages.");
+      if (!target) return setStatus("To block someone in this group, use the block button on one of their messages.");
       const done = await confirmAndBlock(client, chat.room, target.userId, target.leave);
       if (done === "left" && chat.id === selected) onSelect(null);
     });
@@ -166,7 +170,11 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed }: Props
               <span className="chat-text">
                 <span className="row">
                   <span className="name">
-                    {c.pinned && "📌 "}
+                    {c.pinned && (
+                      <Mark className="pinned" label="Pinned">
+                        <PushPinIcon size={12} weight="fill" />
+                      </Mark>
+                    )}
                     {c.name}
                   </span>
                   {c.isNew && <NewMark />}
@@ -174,14 +182,24 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed }: Props
                 </span>
                 <span className="row">
                   <span className="preview">{c.preview}</span>
-                  {c.muted && <span title="Muted">🔕</span>}
+                  {c.muted && (
+                    <Mark className="muted" label="Muted">
+                      <BellSlashIcon size={14} weight="fill" />
+                    </Mark>
+                  )}
                   {c.network && <span className="net">{c.network}</span>}
                   {c.unread && <span className={`badge ${c.highlight ? "hl" : ""}`}>{c.count || ""}</span>}
                 </span>
               </span>
             </button>
-            <button className="more" aria-label={`Options for ${c.name}`} onClick={() => setMenu(menu === c.id ? null : c.id)}>
-              ⋯
+            <button
+              className="more"
+              title="Options"
+              aria-label={`Options for ${c.name}`}
+              aria-expanded={menu === c.id}
+              onClick={() => setMenu(menu === c.id ? null : c.id)}
+            >
+              <DotsThreeIcon size={20} weight="bold" aria-hidden="true" />
             </button>
             {menu === c.id && (
               <div className="menu">

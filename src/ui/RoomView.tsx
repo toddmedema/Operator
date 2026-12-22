@@ -1,6 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api";
 import { RoomStateEvent, type MatrixClient, type MatrixEvent } from "matrix-js-sdk";
+import { ArrowLeftIcon } from "@phosphor-icons/react/ArrowLeft";
+import { CircleNotchIcon } from "@phosphor-icons/react/CircleNotch";
+import { LockSimpleIcon } from "@phosphor-icons/react/LockSimple";
+import { PaperclipIcon } from "@phosphor-icons/react/Paperclip";
 import { isDisplayable, markRead, type Chat } from "../chats";
 import { botsIn, confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, repliedIn } from "../contacts";
 import { plainBody } from "../content";
@@ -102,7 +106,7 @@ export function RoomView({ client, chat, version, onBack }: Props) {
       const target = userId
         ? { userId, leave: await isOneToOne(client, room, userId) }
         : await blockTarget(client, room);
-      if (!target) return setError("To block someone in this group, use 🚫 on one of their messages.");
+      if (!target) return setError("To block someone in this group, use the block button on one of their messages.");
       if ((await confirmAndBlock(client, room, target.userId, target.leave)) === "left") onBack();
     } catch (e: any) {
       setError(e?.data?.error ?? e?.message ?? "Could not block");
@@ -199,8 +203,8 @@ export function RoomView({ client, chat, version, onBack }: Props) {
   return (
     <div className="room">
       <header>
-        <button className="back" onClick={onBack} aria-label="Back to list">
-          ←
+        <button className="back" onClick={onBack} title="Back to list" aria-label="Back to list">
+          <ArrowLeftIcon size={18} aria-hidden="true" />
         </button>
         <Avatar client={client} mxc={roomAvatar(room)} name={chat.name} />
         <div>
@@ -209,11 +213,15 @@ export function RoomView({ client, chat, version, onBack }: Props) {
             {chat.isNew && <NewMark />}
           </h2>
           <div className="muted small">
-            {encrypted === null || (declared && !encrypted)
-              ? "Encryption unconfirmed"
-              : encrypted
-                ? "🔒 End-to-end encrypted"
-                : "Not end-to-end encrypted"}
+            {encrypted === null || (declared && !encrypted) ? (
+              "Encryption unconfirmed"
+            ) : encrypted ? (
+              <>
+                <LockSimpleIcon className="inline" size={12} weight="fill" aria-hidden="true" /> End-to-end encrypted
+              </>
+            ) : (
+              "Not end-to-end encrypted"
+            )}
             {chat.network && ` · ${chat.network}`} · {room.getJoinedMemberCount()} members
           </div>
         </div>
@@ -311,10 +319,15 @@ export function RoomView({ client, chat, version, onBack }: Props) {
         )}
         {error && <div className="error">{error}</div>}
         <div className="compose-row">
-          <label className="attach" title="Attach a file">
-            {busy ? "…" : "📎"}
+          <label className="attach" title={busy ? "Uploading…" : "Attach a file"}>
+            {busy ? (
+              <CircleNotchIcon className="spin" size={20} aria-hidden="true" />
+            ) : (
+              <PaperclipIcon size={20} aria-hidden="true" />
+            )}
             <input
               type="file"
+              aria-label={busy ? "Uploading…" : "Attach a file"}
               disabled={busy}
               onChange={(e) => {
                 const file = e.target.files?.[0];

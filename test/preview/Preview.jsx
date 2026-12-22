@@ -43,7 +43,7 @@ function say(who, body, over = {}) {
   };
 }
 
-function chat(name, events, { members = 2, bridge, tags = {}, unread = 0, data = {}, reactions = {} } = {}) {
+function chat(name, events, { members = 2, bridge, tags = {}, unread = 0, data = {}, reactions = {}, encrypted = false } = {}) {
   const state = bridge ? [{ getContent: () => ({ protocol: { displayname: bridge } }) }] : [];
   return {
     roomId: `!${name}`,
@@ -64,7 +64,7 @@ function chat(name, events, { members = 2, bridge, tags = {}, unread = 0, data =
     getMembers: () => [],
     getMember: () => null,
     getEncryptionTargetMembers: async () => [],
-    hasEncryptionStateEvent: () => false,
+    hasEncryptionStateEvent: () => encrypted,
     hasUserReadEvent: () => !unread,
     loadMembersIfNeeded: async () => {},
     getMxcAvatarUrl: () => null,
@@ -116,10 +116,31 @@ const rooms = [
     unread: 1,
     data: { [NEW_CONTACT]: { new: true, inviter: "@bob:test" } },
   }),
-  chat("Carol Placeholder", [
-    say("carol", "", { isDecryptionFailure: () => true, getType: () => "m.room.encrypted" }),
-    say("me", "This one did not send", { status: "not_sent" }),
-  ]),
+  chat(
+    "Carol Placeholder",
+    [
+      say("carol", "", { isDecryptionFailure: () => true, getType: () => "m.room.encrypted" }),
+      // These claim Carol's encrypted room, so each gets a warning shield.
+      say("carol", "This one was not encrypted", { getRoomId: () => "!Carol Placeholder" }),
+      say(
+        "carol",
+        "A longer unencrypted message that runs on for a while, to see where the warning sits once the text has wrapped onto a second line.",
+        { getRoomId: () => "!Carol Placeholder", replacingEventId: () => "$edit" },
+      ),
+      say(
+        "carol",
+        { msgtype: "m.text", body: "Two", format: "org.matrix.custom.html", formatted_body: "<p>First paragraph</p><p>and a second</p>" },
+        { getRoomId: () => "!Carol Placeholder" },
+      ),
+      say("carol", { msgtype: "m.file", body: "plain.txt", url: "mxc://test/plain" }, { getRoomId: () => "!Carol Placeholder" }),
+      say("carol", { msgtype: "m.video", body: "clip.mp4", url: "mxc://test/clip" }),
+      say("carol", { msgtype: "m.audio", body: "voice.ogg", url: "mxc://test/voice" }),
+      say("carol", { msgtype: "m.file", body: "notes.pdf", url: "mxc://test/notes" }),
+      say("carol", { msgtype: "m.image", body: "huge.png", url: "mxc://test/huge" }),
+      say("me", "This one did not send", { status: "not_sent" }),
+    ],
+    { encrypted: true },
+  ),
   chat("Old archive with a very long name that has to be cut off somewhere", [say("carol", "Bye")], {
     tags: { "m.lowpriority": {} },
   }),
@@ -133,6 +154,7 @@ export const client = {
   getUserId: () => ME,
   getDeviceId: () => "PREVIEW",
   getSyncState: () => "SYNCING",
+  pushRules: { global: { room: [{ enabled: true, rule_id: "!Carol Placeholder", actions: [] }] } },
   getVisibleRooms: () => rooms,
   getRoom: (id) => rooms.find((r) => r.roomId === id),
   getIgnoredUsers: () => [],
@@ -140,7 +162,7 @@ export const client = {
   getCrypto: () => ({
     getDeviceVerificationStatus: async () => ({ crossSigningVerified: true }),
     getKeyBackupInfo: async () => null,
-    isEncryptionEnabledInRoom: async () => false,
+    isEncryptionEnabledInRoom: async (id) => id === "!Carol Placeholder",
   }),
   mxcUrlToHttp: (mxc) => (mxc.endsWith("alice") ? picture(72, 72) : picture(320, 200)),
   getAccessToken: () => "none",

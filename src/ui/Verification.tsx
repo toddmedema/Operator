@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
+import { CheckCircleIcon } from "@phosphor-icons/react/CheckCircle";
 import {
   CryptoEvent,
   VerificationPhase,
@@ -244,7 +245,9 @@ function SasDialog({
       <div>
         <h3>Verify session</h3>
         {phase === VerificationPhase.Done ? (
-          <p>✅ Verified.</p>
+          <p className="verified">
+            <CheckCircleIcon size={18} weight="fill" aria-hidden="true" /> Verified.
+          </p>
         ) : phase === VerificationPhase.Cancelled ? (
           <p>Verification was cancelled.</p>
         ) : sas?.sas.emoji ? (

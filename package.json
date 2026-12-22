@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@matrix-org/matrix-sdk-crypto-wasm": "^19.3.1",
+    "@phosphor-icons/react": "^2.1.10",
     "dompurify": "^3.5.2",
     "loglevel": "^1.9.2",
     "matrix-encrypt-attachment": "^1.0.3",

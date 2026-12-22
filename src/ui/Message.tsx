@@ -7,8 +7,18 @@ import {
   EventShieldColour,
   EventShieldReason,
 } from "matrix-js-sdk/lib/crypto-api";
+import { ArrowBendUpLeftIcon } from "@phosphor-icons/react/ArrowBendUpLeft";
+import { DownloadSimpleIcon } from "@phosphor-icons/react/DownloadSimple";
+import { ImageIcon } from "@phosphor-icons/react/Image";
+import { PencilSimpleIcon } from "@phosphor-icons/react/PencilSimple";
+import { PlayIcon } from "@phosphor-icons/react/Play";
+import { ProhibitIcon } from "@phosphor-icons/react/Prohibit";
+import { SmileyIcon } from "@phosphor-icons/react/Smiley";
+import { TrashIcon } from "@phosphor-icons/react/Trash";
+import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { useMedia } from "../media";
 import { Avatar } from "./Avatar";
+import { Mark } from "./Mark";
 
 interface Props {
   client: MatrixClient;
@@ -55,16 +65,18 @@ function Media({ client, content, sticker }: { client: MatrixClient; content: an
     return src ? <img className="media" src={src} alt={name} /> : <span className="muted">Loading image…</span>;
   }
   if (!src) {
+    const [Icon, action] =
+      kind === "m.image"
+        ? [ImageIcon, "Load image"]
+        : kind === "m.video"
+          ? [PlayIcon, "Load video"]
+          : kind === "m.audio"
+            ? [PlayIcon, "Load audio"]
+            : [DownloadSimpleIcon, "Get"];
     return (
       <button disabled={requested} onClick={() => setRequested(true)}>
-        {kind === "m.image"
-          ? "Load image"
-          : kind === "m.video"
-            ? "▶ Load video"
-            : kind === "m.audio"
-              ? "▶ Load audio"
-              : "⬇ Get"}
-        : {name}
+        <Icon className="inline" size={16} aria-hidden="true" /> {action}:{" "}
+        {name}
       </button>
     );
   }
@@ -136,6 +148,12 @@ const reasons: Partial<Record<EventShieldReason, string>> = {
   [EventShieldReason.MISMATCHED_SENDER]: "The sender does not match the device that encrypted it",
 };
 
+const warning = (why: string) => (
+  <Mark className="shield" label={why}>
+    <WarningIcon size={15} weight="fill" />
+  </Mark>
+);
+
 export function Shield({ client, event }: { client: MatrixClient; event: MatrixEvent }) {
   const displayed = event.replacingEvent() ?? event;
   const [shield, setShield] = useState<{ colour: EventShieldColour; reason: EventShieldReason | null }>();
@@ -171,12 +189,12 @@ export function Shield({ client, event }: { client: MatrixClient; event: MatrixE
     !displayed.isRedacted() &&
     !displayed.status
   ) {
-    return <span title="Sent without encryption">⚠️</span>;
+    return warning("Sent without encryption");
   }
   // Grey shields are deliberately not shown; only red ones warn.
   if (shield?.colour !== EventShieldColour.RED) return null;
   const why = reasons[shield.reason ?? EventShieldReason.UNKNOWN] ?? "Unable to verify sender";
-  return <span title={why}>⚠️</span>;
+  return warning(why);
 }
 
 export function Message({ client, room, event, grouped, onReply, onEdit, onError, onBlock }: Props) {
@@ -283,34 +301,37 @@ export function Message({ client, room, event, grouped, onReply, onEdit, onError
                   ))
                 ) : (
                   <>
-                    <button onClick={() => setPicking(true)} title="React">
-                      🙂
+                    <button onClick={() => setPicking(true)} title="React" aria-label="React">
+                      <SmileyIcon size={16} aria-hidden="true" />
                     </button>
-                    <button onClick={onReply} title="Reply">
-                      ↩
+                    <button onClick={onReply} title="Reply" aria-label="Reply">
+                      <ArrowBendUpLeftIcon size={16} aria-hidden="true" />
                     </button>
                     {mine && contentOf(event).msgtype === "m.text" && (
-                      <button onClick={onEdit} title="Edit">
-                        ✎
+                      <button onClick={onEdit} title="Edit" aria-label="Edit">
+                        <PencilSimpleIcon size={16} aria-hidden="true" />
                       </button>
                     )}
                     {!mine && onBlock && (
                       <button
+                        className="destructive"
                         onClick={onBlock}
                         title={`Block ${event.getSender()}`}
                         aria-label={`Block ${event.getSender()}`}
                       >
-                        🚫
+                        <ProhibitIcon size={16} aria-hidden="true" />
                       </button>
                     )}
                     {mine && (
                       <button
+                        className="destructive"
                         title="Delete"
+                        aria-label="Delete"
                         onClick={() =>
                           confirm("Delete this message?") && run(client.redactEvent(room.roomId, event.getId()!))
                         }
                       >
-                        🗑
+                        <TrashIcon size={16} aria-hidden="true" />
                       </button>
                     )}
                   </>
