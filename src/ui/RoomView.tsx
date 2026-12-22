@@ -26,6 +26,7 @@ import { EmojiPicker } from "./EmojiPicker";
 import { useEmojiSuggest } from "./EmojiSuggest";
 import { NewMark } from "./NewMark";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { FileDrop, type Dropped } from "./FileDrop";
 import { Message } from "./Message";
 import { Staged } from "./Staged";
 import { useTypingNotice } from "./hooks";
@@ -289,6 +290,11 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
     setError("");
     setFiles((now) => [...now, ...added]);
     box.current?.focus(); // So Enter sends.
+  };
+
+  const drop = ({ files: dropped, folders }: Dropped) => {
+    if (dropped.length) add(dropped);
+    if (folders) setError("Folders can’t be attached. Drop the files inside instead.");
   };
 
   const paste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -594,6 +600,7 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
           }}
         />
       )}
+      <FileDrop name={chat.name} refusal={editing ? "Cancel the edit before adding a file" : undefined} onDrop={drop} />
     </div>
   );
 }

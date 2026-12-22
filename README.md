@@ -28,8 +28,9 @@ Without that, older encrypted messages stay unreadable.
   Where you drop it puts them side by side or stacked, and a button in either top bar switches. A click in the list
   replaces the side you're working in, marked by a line along its top. Drag the line between them to resize, and ✕ closes a side.
   A narrow window stacks them, and at phone width only one shows.
-- Files you attach with the paperclip, and copied images you paste, wait in the message box, pictures with a preview.
-  Nothing is sent until you press Send or Enter. Anything you typed with them follows as its own message.
+- Files you attach with the paperclip or drag onto a chat, and copied images you paste, wait in the message box,
+  pictures with a preview. Nothing is sent until you press Send or Enter. Anything you typed with them follows as its own
+  message. Drop them anywhere on a chat; with two open, the one you drop them on gets them. Folders can't be attached.
 - Unsent text, attached files, replies and edits are kept for each chat, through reloads and restarts, until you send
   them or sign out. A file over 50 MiB is not kept through a reload, and the box says so. Neither is something
   already on its way when you reload.
