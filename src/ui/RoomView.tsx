@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent } from "react";
 import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api";
 import { RoomStateEvent, type MatrixClient, type MatrixEvent } from "matrix-js-sdk";
 import { ArrowLeftIcon } from "@phosphor-icons/react/ArrowLeft";
@@ -16,19 +16,14 @@ import { isDisplayable, markRead, type Chat } from "../chats";
 import { audience, revokeBridgeTrust, type Recipient } from "../recipients";
 import { confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, repliedIn } from "../contacts";
 import { plainBody } from "../content";
-import { encryptionState, sendFile } from "../media";
+import { canShow, encryptionState, pastedImages, sendFile } from "../media";
+import { Drafts } from "../drafts";
 import { Avatar, roomAvatar } from "./Avatar";
 import { Dropdown } from "./Dropdown";
 import { NewMark } from "./NewMark";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Message } from "./Message";
-
-/** What you've typed into a chat and not sent yet. */
-export interface Draft {
-  text: string;
-  replyTo: MatrixEvent | null;
-  editing: MatrixEvent | null;
-}
+import { Staged } from "./Staged";
 
 const sizeOf = (el: Element) => `${el.clientWidth}x${el.clientHeight}`;
 
@@ -37,8 +32,8 @@ interface Props {
   chat: Chat;
   version: number;
   onBack: () => void;
-  /** Where drafts wait, by room, while their chat is off screen. */
-  drafts?: Map<string, Draft>;
+  /** Where drafts wait while their chat is off screen. */
+  drafts?: Drafts;
   autoFocus?: boolean;
   /** Set while another chat is on screen with this one. */
   split?: { stacked: boolean; onFlip: () => void; onClose: () => void };
@@ -46,12 +41,14 @@ interface Props {
 
 export function RoomView({ client, chat, version, onBack, drafts, autoFocus = true, split }: Props) {
   const { room } = chat;
-  const [saved] = useState(() => drafts?.get(room.roomId));
+  const [store] = useState(() => drafts ?? new Drafts());
+  const [saved] = useState(() => store.get(room.roomId));
   const [text, setText] = useState(saved?.text ?? "");
   const [replyTo, setReplyTo] = useState<MatrixEvent | null>(saved?.replyTo ?? null);
   const [editing, setEditing] = useState<MatrixEvent | null>(saved?.editing ?? null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [images, setImages] = useState<File[]>(saved?.images ?? []);
+  const [error, setError] = useState(saved?.error ?? "");
+  const [uploads, setUploads] = useState(0);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [atStart, setAtStart] = useState(false);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
@@ -105,10 +102,16 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
     if (events.length < 24) void loadOlder(48);
   }, [room]);
 
-  useEffect(() => {
-    if (text || replyTo || editing) drafts?.set(room.roomId, { text, replyTo, editing });
-    else drafts?.delete(room.roomId);
-  }, [drafts, room, text, replyTo, editing]);
+  useEffect(() => store.keep(room.roomId, { text, replyTo, editing, images }), [store, room, text, replyTo, editing, images]);
+  useEffect(
+    () =>
+      store.watch(room.roomId, (unsent) => {
+        setText((now) => [unsent.text, now].filter(Boolean).join("\n"));
+        setImages((now) => [...unsent.images, ...now]);
+        setError(unsent.error);
+      }),
+    [store, room],
+  );
 
   // A draft that comes back carries on from its end, not its start.
   useLayoutEffect(() => {
@@ -223,31 +226,57 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
   const send = async () => {
     if (preventSend) return;
     const body = text.trim();
-    if (!body) return;
+    // An edit only changes words, so pasted images wait for the next message.
+    const pictures = editing ? [] : images;
+    if (!body && !pictures.length) return;
     setError("");
     const content: any = { msgtype: "m.text", body, "m.mentions": {} };
+    const reply =
+      !editing && replyTo
+        ? {
+            "m.relates_to": { "m.in_reply_to": { event_id: replyTo.getId() } },
+            "m.mentions": { user_ids: [replyTo.getSender()] },
+          }
+        : undefined;
     if (editing) {
       content["m.new_content"] = { msgtype: "m.text", body, "m.mentions": {} };
       content["m.relates_to"] = { rel_type: "m.replace", event_id: editing.getId() };
       content.body = `* ${body}`;
-    } else if (replyTo) {
-      content["m.relates_to"] = { "m.in_reply_to": { event_id: replyTo.getId() } };
-      content["m.mentions"] = { user_ids: [replyTo.getSender()] };
-    }
+    } else Object.assign(content, reply);
     setText("");
     setReplyTo(null);
     setEditing(null);
+    if (pictures.length) setImages([]);
     stuck.current = true;
+    let left = pictures;
+    if (pictures.length) setUploads((n) => n + 1);
     try {
-      await client.sendMessage(room.roomId, content);
+      for (const [i, picture] of pictures.entries()) {
+        // Any words are the reply. Without them the first image is.
+        await sendFile(client, room.roomId, picture, !body && i === 0 ? reply : undefined);
+        left = pictures.slice(i + 1);
+      }
+      if (body) await client.sendMessage(room.roomId, content);
     } catch (e: any) {
-      setText(body);
-      setError(e?.data?.error ?? e?.message ?? "Could not send");
+      store.giveBack(room.roomId, { text: body, images: left, error: e?.data?.error ?? e?.message ?? "Could not send" });
+    } finally {
+      if (pictures.length) setUploads((n) => n - 1);
     }
   };
 
+  // A pasted image waits for Send, so a stray paste never posts anything.
+  const paste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = pastedImages(e.clipboardData);
+    if (!pasted.length) return;
+    e.preventDefault();
+    if (editing) return setError("Cancel the edit before pasting an image.");
+    const usable = pasted.filter((file) => canShow(file.type));
+    setError(usable.length < pasted.length ? "That image type can’t be pasted. Attach it with the paperclip." : "");
+    setImages((now) => [...now, ...usable]);
+  };
+
   const upload = async (file: File) => {
-    setBusy(true);
+    setUploads((n) => n + 1);
     setError("");
     stuck.current = true;
     try {
@@ -255,7 +284,7 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
     } catch (e: any) {
       setError(e?.data?.error ?? e?.message ?? "Upload failed");
     } finally {
-      setBusy(false);
+      setUploads((n) => n - 1);
     }
   };
 
@@ -265,6 +294,8 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
     encrypted === null ||
     (declared && !encrypted) ||
     (encrypted && (incomplete || changed.length > 0 || !recipients.length));
+  const busy = uploads > 0;
+  const ready = !!text.trim() || (!editing && images.length > 0);
   let day = "";
   return (
     <div className="room">
@@ -447,6 +478,15 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
               </button>
             </div>
           )}
+          {images.length > 0 && (
+            <Staged
+              files={images}
+              onRemove={(index) => {
+                setImages((now) => now.filter((_, i) => i !== index));
+                box.current?.focus(); // So Enter still sends.
+              }}
+            />
+          )}
           <div className="compose-row">
             <textarea
               ref={box}
@@ -457,6 +497,7 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
               aria-label="Message"
               autoFocus={autoFocus}
               onChange={(e) => setText(e.target.value)}
+              onPaste={paste}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
@@ -486,7 +527,7 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
               title="Send"
               aria-label="Send"
               onClick={() => void send()}
-              disabled={!text.trim() || preventSend}
+              disabled={!ready || preventSend}
             >
               <ArrowUpIcon size={16} weight="bold" aria-hidden="true" />
             </button>

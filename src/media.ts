@@ -21,6 +21,20 @@ const SAFE_TYPES = new Set([
   "audio/aac",
 ]);
 
+/** Image types a browser only ever draws, so one can be shown from a blob URL. */
+export const canShow = (type: string) => type.startsWith("image/") && SAFE_TYPES.has(type);
+
+/** The images a paste is meant to add. None if it's really text being pasted. */
+export function pastedImages(data: Pick<DataTransfer, "files" | "getData">): File[] {
+  const images = [...data.files].filter((file) => file.type.startsWith("image/"));
+  const names = new Set(images.map((file) => file.name));
+  // Spreadsheets and documents put a picture of a selection beside its text, and the text is what's meant.
+  // Copied files bring their names, and a copied web image may bring its address.
+  const lines = data.getData("text/plain").split(/[\r\n]+/);
+  const onlyLabels = lines.every((line) => !line.trim() || names.has(line) || /^(https?|blob|data|file):\S+$/.test(line));
+  return onlyLabels ? images : [];
+}
+
 const MiB = 1024 * 1024;
 const queue = new Set<() => void>();
 let running = 0;
@@ -184,7 +198,8 @@ export async function encryptionState(client: MatrixClient, room: Room) {
   return enabled;
 }
 
-export async function sendFile(client: MatrixClient, roomId: string, file: File) {
+/** `reply` is merged into the message, to make the file an answer to another. */
+export async function sendFile(client: MatrixClient, roomId: string, file: File, reply?: object) {
   const room = client.getRoom(roomId);
   if (!room) throw new Error("Room unavailable");
   const encrypted = await encryptionState(client, room);
@@ -193,6 +208,7 @@ export async function sendFile(client: MatrixClient, roomId: string, file: File)
     msgtype: ["image", "video", "audio"].includes(kind) ? `m.${kind}` : "m.file",
     body: file.name,
     info: { mimetype: file.type || "application/octet-stream", size: file.size },
+    ...reply,
   };
   if (encrypted) {
     const { data, info } = await encryptAttachment(await file.arrayBuffer());

@@ -26,7 +26,9 @@ Without that, older encrypted messages stay unreadable.
   Where you drop it puts them side by side or stacked, and a button in either top bar switches. A click in the list
   replaces the side you're working in, marked by a line along its top. Drag the line between them to resize, and ✕ closes a side.
   A narrow window stacks them, and at phone width only one shows. The pair isn't reopened after a reload.
-- Unsent text, replies and edits are kept for each chat until you reload, in memory only.
+- Paste a copied image into the message box and it waits there with a preview. Nothing is sent until you press Send
+  or Enter. Anything you typed with it follows as its own message.
+- Unsent text, pasted images, replies and edits are kept for each chat until you reload, in memory only.
 - Per chat (⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
   select several and do any of these but rename to all of them.
 - Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.

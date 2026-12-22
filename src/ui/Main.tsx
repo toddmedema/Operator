@@ -2,12 +2,13 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SyncState, type MatrixClient } from "matrix-js-sdk";
 import { buildChats, type Chat } from "../chats";
 import { logout } from "../matrix";
+import { Drafts } from "../drafts";
 import { beside, close, NOTHING, replace, show, type View } from "../split";
 import { useClientVersion } from "./hooks";
 import { ChatList } from "./ChatList";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Logo } from "./Logo";
-import { RoomView, type Draft } from "./RoomView";
+import { RoomView } from "./RoomView";
 import { Panes, useOnePane } from "./sidebar";
 import { focusChat, Split, type Target } from "./Split";
 import { Verification } from "./Verification";
@@ -18,7 +19,7 @@ interface PaneProps {
   client: MatrixClient;
   chat: Chat;
   version: number;
-  drafts: Map<string, Draft>;
+  drafts: Drafts;
   /** Only counts when the chat first appears. */
   autoFocus: boolean;
   /** Whether another chat is on screen with this one. */
@@ -65,8 +66,7 @@ export function Main({ client }: { client: MatrixClient }) {
   // undefined until a chat is opened or closed, so the top one only opens by itself on landing.
   const [view, setView] = useState<View>();
   const [stacked, setStacked] = useState(() => localStorage.getItem(STACKED) === "1");
-  // Unsent text for each chat. Kept in memory only, never written to disk.
-  const [drafts] = useState(() => new Map<string, Draft>());
+  const [drafts] = useState(() => new Drafts());
   const dragged = useRef<string | null>(null);
   const onePane = useOnePane();
   const live = client.getSyncState() === SyncState.Syncing;
