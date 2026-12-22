@@ -13,8 +13,14 @@ export function Main({ client }: { client: MatrixClient }) {
   const version = useClientVersion(client);
   const [nickVersion, setNickVersion] = useState(0);
   const chats = useMemo(() => buildChats(client), [client, version, nickVersion]);
-  const [selected, setSelected] = useState<string | null>(null);
+  // undefined until a chat is opened or closed, so the top one only opens by itself on landing.
+  const [selected, setSelected] = useState<string | null>();
   const chat = chats.find((c) => c.id === selected);
+  const live = client.getSyncState() === SyncState.Syncing;
+  useEffect(() => {
+    // The sync cache renders first and may be out of date, so wait for the server.
+    if (selected === undefined && live) setSelected(chats.find((c) => !c.archived && !c.failed)?.id ?? null);
+  }, [live, chats]);
   const unread = chats.filter((c) => c.unread && !c.muted && !c.archived).length;
 
   useEffect(() => {
@@ -32,7 +38,7 @@ export function Main({ client }: { client: MatrixClient }) {
           <ChatList
             client={client}
             chats={chats}
-            selected={selected}
+            selected={selected ?? null}
             onSelect={setSelected}
             onRenamed={() => setNickVersion((v) => v + 1)}
           />

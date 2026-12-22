@@ -21,7 +21,8 @@ Without that, older encrypted messages stay unreadable.
 
 - One list. No People/Rooms split, no network sidebar. Spaces are not listed. Bridged chats show a small network label.
 - Every invite is accepted automatically.
-- Per chat (⋯) or in bulk (Select): pin, mute, mark read or unread, archive, rename, leave.
+- Opening the app opens the chat at the top of the list, once the server has answered, and marks it read.
+- Per chat (⋯, shown when you point at it) or in bulk (Select): pin, mute, mark read or unread, archive, rename, leave.
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
   Archived chats stay archived when new messages arrive.
 - Custom names are kept only in this browser and are lost when you sign out.
@@ -51,7 +52,8 @@ verifying *other* users, desktop notifications.
   Automatic downloads are limited to 1 MiB for avatars and 5 MiB for images. Images with
   unknown or larger declared sizes require a click.
 - Auto-accept means anyone who can invite you appears in your list, and can see that you joined.
-  Block a user to stop their invites.
+  Block a user to stop their invites. If their chat is at the top when you open the app, it opens by
+  itself and sends them a read receipt.
 - Warnings shown: unverified or unknown sender devices, unencrypted messages in encrypted chats,
   and changed user identities.
 
