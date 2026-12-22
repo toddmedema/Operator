@@ -234,7 +234,7 @@ export function ChatList(props: Props) {
         {visible.map((c) => (
           <li
             key={c.id}
-            className={`${c.id === selected ? "on" : ""} ${c.id === beside ? "beside" : ""} ${c.unread ? "unread" : ""} ${picked.has(c.id) ? "picked" : ""}`}
+            className={`${c.id === selected ? "on" : ""} ${c.id === beside ? "beside" : ""} ${c.unread ? "unread" : ""} ${picked.has(c.id) ? "picked" : ""} ${menu?.id === c.id ? "menu-open" : ""}`}
             onContextMenu={(e) => {
               e.preventDefault();
               // A Mac turns Control-click into a context menu instead of a click.
