@@ -9,6 +9,7 @@ import { InfoIcon } from "@phosphor-icons/react/Info";
 import { LockSimpleIcon } from "@phosphor-icons/react/LockSimple";
 import { PaperclipIcon } from "@phosphor-icons/react/Paperclip";
 import { RowsIcon } from "@phosphor-icons/react/Rows";
+import { SmileyIcon } from "@phosphor-icons/react/Smiley";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { XIcon } from "@phosphor-icons/react/X";
 import { XCircleIcon } from "@phosphor-icons/react/XCircle";
@@ -18,8 +19,11 @@ import { confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, replied
 import { plainBody } from "../content";
 import { canShow, encryptionState, pastedImages, sendFile } from "../media";
 import { Drafts } from "../drafts";
+import { replaceRange } from "../emoji";
 import { Avatar, roomAvatar } from "./Avatar";
 import { Dropdown } from "./Dropdown";
+import { EmojiPicker } from "./EmojiPicker";
+import { useEmojiSuggest } from "./EmojiSuggest";
 import { NewMark } from "./NewMark";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Message } from "./Message";
@@ -56,6 +60,8 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
   const [changed, setChanged] = useState<string[]>([]);
   // The info button, while the recipient list it opens is showing.
   const [info, setInfo] = useState<HTMLElement | null>(null);
+  // Likewise the emoji button, while the picker is showing.
+  const [emoji, setEmoji] = useState<HTMLElement | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
@@ -87,6 +93,12 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
   // gap in the timeline it stops firing for that room.
   const typing = typingText(client, room);
   const noticeTyping = useTypingNotice(client, room.roomId);
+  const write = (value: string) => {
+    setText(value);
+    // Rewriting an old message is not something for others to wait on.
+    noticeTyping(!editing && !!value.trim());
+  };
+  const suggest = useEmojiSuggest(box, text, write);
 
   const loadOlder = async (count = 40) => {
     const el = scroller.current;
@@ -476,6 +488,7 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
       <div className="composer">
         {error && <div className="error">{error}</div>}
         <div className="compose-field">
+          {suggest.list}
           {(replyTo || editing) && (
             <div className="context">
               <span>{editing ? "Editing your message" : `Replying to: ${plainBody(replyTo!).slice(0, 80)}`}</span>
@@ -510,19 +523,33 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
               placeholder={split ? `Message ${chat.name}` : "Message"}
               aria-label="Message"
               autoFocus={autoFocus}
+              {...suggest.boxProps}
               onChange={(e) => {
-                setText(e.target.value);
-                // Rewriting an old message is not something for others to wait on.
-                noticeTyping(!editing && !!e.target.value.trim());
+                write(e.target.value);
+                suggest.follow(e.target);
               }}
               onPaste={paste}
               onKeyDown={(e) => {
+                if (suggest.key(e)) return;
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   void send();
                 }
               }}
             />
+            <button
+              className="emoji-open"
+              title="Emoji"
+              aria-label="Emoji"
+              aria-haspopup="dialog"
+              aria-expanded={!!emoji}
+              onClick={(e) => {
+                setEmoji(emoji ? null : e.currentTarget);
+                if (emoji) box.current?.focus();
+              }}
+            >
+              <SmileyIcon size={18} aria-hidden="true" />
+            </button>
             <label className="attach" title={busy ? "Uploading…" : "Attach a file"}>
               {busy ? (
                 <CircleNotchIcon className="spin" size={18} aria-hidden="true" />
@@ -552,6 +579,19 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
           </div>
         </div>
       </div>
+      {emoji && (
+        <EmojiPicker
+          anchor={emoji}
+          onPick={(char) => {
+            const el = box.current!;
+            write(replaceRange(el, el.selectionStart, el.selectionEnd, char));
+          }}
+          onClose={(refocus) => {
+            setEmoji(null);
+            if (refocus) box.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }

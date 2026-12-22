@@ -1,0 +1,203 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { colonWord, EMOJI, emojiNamed, GROUPS, moveInGrid, searchEmoji } from "../src/emoji";
+import { Main } from "../src/ui/Main";
+import { client } from "./preview/Preview";
+
+beforeEach(() => {
+  // jsdom has no canvas; the preview draws its pictures with one.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,");
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const chars = (query, limit = 3) => searchEmoji(query, limit).map((m) => m.emoji.char);
+
+test("every emoji has a name and a category, and none is listed twice", () => {
+  expect(EMOJI.length).toBeGreaterThan(1800);
+  expect(EMOJI.filter((e) => !e.names.length)).toEqual([]);
+  expect(new Set(EMOJI.map((e) => e.char)).size).toBe(EMOJI.length);
+  expect(new Set(EMOJI.map((e) => e.group))).toEqual(new Set(GROUPS.map((g) => g.id)));
+  // Without the selector it doesn't need, and with the one it does.
+  expect(emojiNamed("thumbsup")).toBe("👍");
+  expect(emojiNamed("heart")).toBe("❤️");
+});
+
+test("search puts the familiar names first", () => {
+  expect(chars("smile")[0]).toBe("😄");
+  expect(chars("joy")[0]).toBe("😂");
+  expect(chars("+1")[0]).toBe("👍");
+  expect(chars("-1")[0]).toBe("👎");
+  expect(chars("tad")[0]).toBe("🎉");
+  expect(chars("THUMBS up")[0]).toBe("👍");
+  expect(chars("face tears joy", 9)).toContain("😂");
+  expect(searchEmoji("tad", 1)[0].name).toBe("tada");
+  expect(searchEmoji("qqqqq")).toEqual([]);
+  expect(searchEmoji("  ")).toEqual([]);
+});
+
+test("a colon starts a name only where one could be", () => {
+  const word = (text, caret = text.length) => colonWord(text, caret)?.query ?? null;
+  expect(word(":sm")).toBe("sm");
+  expect(word("nice :+1")).toBe("+1");
+  expect(word("(:tada")).toBe("tada");
+  expect(word("one\n:fire")).toBe("fire");
+  expect(word("hi :sm there", 6)).toBe("sm");
+  // Too short to tell from an emoticon, or not a name at all.
+  for (const text of [":D", ":", "at 10:30", "at :30", "http://ex", "std::vec", "key:value", ":-)", "no"])
+    expect(word(text)).toBeNull();
+  // The cursor in the middle of a word leaves it alone.
+  expect(word(":smile", 3)).toBeNull();
+});
+
+test("arrows move through rows that restart with each category", () => {
+  // Two sections, of 10 and 5, in rows of 8.
+  const go = (at, key) => moveInGrid([10, 5], at, key, 8);
+  expect(go(0, "ArrowRight")).toBe(1);
+  expect(go(0, "ArrowLeft")).toBe(0);
+  expect(go(14, "ArrowRight")).toBe(14);
+  expect(go(1, "ArrowDown")).toBe(9);
+  expect(go(7, "ArrowDown")).toBe(9); // The short row's end.
+  expect(go(9, "ArrowDown")).toBe(11); // Same column, next section.
+  expect(go(14, "ArrowDown")).toBe(14);
+  expect(go(11, "ArrowUp")).toBe(9);
+  expect(go(14, "ArrowUp")).toBe(9);
+  expect(go(9, "ArrowUp")).toBe(1);
+  expect(go(3, "ArrowUp")).toBe(-1);
+});
+
+const box = () => screen.getByRole("textbox", { name: "Message" });
+/** Types as a person would: the value, with the cursor after it unless told otherwise. */
+const type = (value, caret = value.length) =>
+  fireEvent.change(box(), { target: { value, selectionStart: caret, selectionEnd: caret } });
+const key = (name, init) => act(async () => fireEvent.keyDown(box(), { key: name, ...init }));
+const options = () => screen.queryAllByRole("option").map((o) => o.textContent);
+const press = (el) => act(async () => fireEvent.click(el));
+
+async function start() {
+  const sendMessage = vi.fn(async () => {});
+  render(<Main client={{ ...client, sendMessage }} />);
+  await act(async () => {});
+  return () => sendMessage.mock.calls.map(([, content]) => content.body);
+}
+
+test("a name being typed offers emoji, and Enter takes one instead of sending", async () => {
+  const sent = await start();
+  type("lunch :t");
+  expect(options()).toEqual([]);
+  type("lunch :tad");
+  expect(options()[0]).toBe("🎉:tada:");
+  expect(box().getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[0].id);
+  await key("Enter");
+  expect(box().value).toBe("lunch 🎉 ");
+  expect(box().selectionStart).toBe(box().value.length);
+  expect(options()).toEqual([]);
+  expect(sent()).toEqual([]);
+  await key("Enter");
+  expect(sent()).toEqual(["lunch 🎉"]);
+});
+
+test("arrows choose, Tab takes, a click takes, and Escape puts the list away", async () => {
+  const sent = await start();
+  type(":smi");
+  const [, second] = options();
+  await key("ArrowDown");
+  expect(screen.getAllByRole("option")[1].getAttribute("aria-selected")).toBe("true");
+  await key("Tab");
+  expect(box().value).toBe(`${second.split(":")[0]} `);
+
+  type("x :fire then", 7);
+  await press(screen.getAllByRole("option")[0]);
+  // No second space where there already is one.
+  expect(box().value).toBe("x 🔥 then");
+  expect(box().selectionStart).toBe("x 🔥".length);
+
+  type(":smi");
+  await key("Escape");
+  expect(options()).toEqual([]);
+  type(":smil");
+  expect(options()).toEqual([]);
+  await key("Enter");
+  expect(sent()).toEqual([":smil"]);
+  // A new colon asks again.
+  type(":smil");
+  expect(options().length).toBeGreaterThan(0);
+});
+
+test("a name typed in full becomes its emoji, and anything else is left alone", async () => {
+  await start();
+  type("ok :+1");
+  await key(":");
+  expect(box().value).toBe("ok 👍");
+
+  type("ok :nothing_like_it");
+  expect(fireEvent.keyDown(box(), { key: ":" })).toBe(true); // Typed as usual.
+  expect(box().value).toBe("ok :nothing_like_it");
+});
+
+test("the list goes when the box loses the cursor", async () => {
+  await start();
+  act(() => box().focus());
+  type(":smi");
+  expect(options().length).toBeGreaterThan(0);
+  act(() => box().blur());
+  expect(options()).toEqual([]);
+});
+
+const picker = () => screen.queryByRole("dialog", { name: "Emoji" });
+const opener = () => screen.getByRole("button", { name: "Emoji" });
+const search = () => screen.getByRole("searchbox", { name: "Search emoji" });
+const cells = () => [...picker().querySelectorAll("[data-cell]")];
+
+test("the picker sits before the paperclip and puts the emoji where the cursor was", async () => {
+  const sent = await start();
+  const row = opener().parentElement;
+  expect(opener().nextElementSibling).toBe(row.querySelector(".attach"));
+
+  type("ab", 1);
+  await press(opener());
+  expect(document.activeElement).toBe(search());
+  expect(within(picker()).getAllByRole("heading").map((h) => h.textContent)).toEqual(GROUPS.map((g) => g.title));
+  await press(within(picker()).getByRole("button", { name: "party popper" }));
+  expect(picker()).toBeNull();
+  expect(box().value).toBe("a🎉b");
+  expect(document.activeElement).toBe(box());
+  await key("Enter");
+  expect(sent()).toEqual(["a🎉b"]);
+});
+
+test("the picker searches, moves with the keyboard, and closes", async () => {
+  await start();
+  await press(opener());
+  fireEvent.change(search(), { target: { value: "zzzzzz" } });
+  screen.getByText("No emoji found");
+  fireEvent.change(search(), { target: { value: "tada" } });
+  expect(cells()[0].textContent).toBe("🎉");
+  await act(async () => fireEvent.keyDown(search(), { key: "Enter" }));
+  expect(box().value).toBe("🎉");
+  expect(picker()).toBeNull();
+
+  await press(opener());
+  await act(async () => fireEvent.keyDown(search(), { key: "ArrowDown" }));
+  expect(document.activeElement).toBe(cells()[0]);
+  await act(async () => fireEvent.keyDown(cells()[0], { key: "ArrowRight" }));
+  expect(document.activeElement).toBe(cells()[1]);
+  await act(async () => fireEvent.keyDown(cells()[1], { key: "ArrowUp" }));
+  expect(document.activeElement).toBe(search());
+  await act(async () => fireEvent.keyDown(search(), { key: "Escape" }));
+  expect(picker()).toBeNull();
+  expect(document.activeElement).toBe(box());
+
+  // The button toggles it, and a press elsewhere closes it.
+  await press(opener());
+  await press(opener());
+  expect(picker()).toBeNull();
+  await press(opener());
+  await act(async () => fireEvent.pointerDown(document.body));
+  expect(picker()).toBeNull();
+});
