@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
 import { EventStatus, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { contentOf, plainBody, safeHtml } from "../content";
-import { CryptoEvent, EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
+import {
+  CryptoEvent,
+  DecryptionFailureCode,
+  EventShieldColour,
+  EventShieldReason,
+} from "matrix-js-sdk/lib/crypto-api";
 import { useMedia } from "../media";
 import { Avatar } from "./Avatar";
 
@@ -72,10 +77,28 @@ function Media({ client, content, sticker }: { client: MatrixClient; content: an
   );
 }
 
+// A reason is only as fresh as the last decryption attempt, so none of these say
+// what the backup or verification state is now. The bar at the top does that.
+const undecryptable: Partial<Record<DecryptionFailureCode, string>> = {
+  [DecryptionFailureCode.MEGOLM_UNKNOWN_INBOUND_SESSION_ID]: "The sender hasn’t shared its key with this session.",
+  [DecryptionFailureCode.MEGOLM_KEY_WITHHELD]: "The sender withheld its key from this session.",
+  [DecryptionFailureCode.MEGOLM_KEY_WITHHELD_FOR_UNVERIFIED_DEVICE]: "The sender only shares keys with verified sessions.",
+  [DecryptionFailureCode.OLM_UNKNOWN_MESSAGE_INDEX]: "The key this session got doesn’t reach back to this message.",
+  [DecryptionFailureCode.HISTORICAL_MESSAGE_NO_KEY_BACKUP]:
+    "Sent before you signed in here, and there is no key backup.",
+  [DecryptionFailureCode.HISTORICAL_MESSAGE_BACKUP_UNCONFIGURED]:
+    "Sent before you signed in here, so it needs a key from your key backup.",
+  [DecryptionFailureCode.HISTORICAL_MESSAGE_WORKING_BACKUP]:
+    "Sent before you signed in here, and your key backup hasn’t supplied its key.",
+  [DecryptionFailureCode.HISTORICAL_MESSAGE_USER_NOT_JOINED]: "Sent when you weren’t in this chat.",
+  [DecryptionFailureCode.SENDER_IDENTITY_PREVIOUSLY_VERIFIED]: "The sender’s verified identity has changed.",
+};
+
 function Body({ client, event }: { client: MatrixClient; event: MatrixEvent }) {
   if (event.isRedacted()) return <span className="muted">Message deleted</span>;
   if (event.isDecryptionFailure()) {
-    return <span className="muted">Unable to decrypt. Verify this session to get older message keys.</span>;
+    const why = event.decryptionFailureReason && undecryptable[event.decryptionFailureReason];
+    return <span className="muted">Unable to decrypt. {why}</span>;
   }
   if (event.getType() === "m.room.encrypted") return <span className="muted">Decrypting…</span>;
 

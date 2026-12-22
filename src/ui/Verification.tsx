@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import {
   CryptoEvent,
@@ -8,7 +8,16 @@ import {
   type ShowSasCallbacks,
   type VerificationRequest,
 } from "matrix-js-sdk/lib/crypto-api";
-import { isThisDeviceVerified, restoreKeys, unlockWithRecoveryKey, type RestoreStatus } from "../matrix";
+import {
+  isBackupLocked,
+  isThisDeviceVerified,
+  restoreKeys,
+  unlockWithRecoveryKey,
+  type RestoreStatus,
+} from "../matrix";
+
+// How long to expect the other session to send the backup key after verifying.
+const KEY_WAIT_MS = 60_000;
 
 export function Verification({ client }: { client: MatrixClient }) {
   const [verified, setVerified] = useState<boolean | null>(null);
@@ -18,16 +27,61 @@ export function Verification({ client }: { client: MatrixClient }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [restore, setRestore] = useState<RestoreStatus | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [awaitingKey, setAwaitingKey] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const lockCheck = useRef(0);
 
   const check = useCallback(() => {
-    isThisDeviceVerified(client).then((value) => {
-      setVerified(value);
-      if (value) {
-        setKey("");
-        setKeyForm(false);
-      }
+    isThisDeviceVerified(client).then(setVerified, console.warn);
+  }, [client]);
+
+  const checkBackup = useCallback(() => {
+    // Only the newest answer counts: the backup key can arrive while an older check is running.
+    const run = ++lockCheck.current;
+    isBackupLocked(client).then((value) => {
+      if (run === lockCheck.current) setLocked(value);
     }, console.warn);
   }, [client]);
+
+  const closeKeyForm = () => {
+    setKey("");
+    setError("");
+    setKeyForm(false);
+  };
+
+  // Close the key form once there is nothing left for it to do.
+  useEffect(() => {
+    if (verified) {
+      closeKeyForm();
+      checkBackup();
+    }
+  }, [verified, checkBackup]);
+
+  useEffect(() => {
+    if (verified && !locked) closeKeyForm();
+  }, [locked]);
+
+  useEffect(() => {
+    // Emoji verification sends the backup key a little later, and so can another session at any time.
+    const keyArrived = () => {
+      setAwaitingKey(false);
+      checkBackup();
+      void restoreKeys(client, setRestore);
+    };
+    client.on(CryptoEvent.KeyBackupDecryptionKeyCached, keyArrived);
+    client.on(CryptoEvent.KeyBackupStatus, checkBackup);
+    return () => {
+      client.off(CryptoEvent.KeyBackupDecryptionKeyCached, keyArrived);
+      client.off(CryptoEvent.KeyBackupStatus, checkBackup);
+    };
+  }, [client, checkBackup]);
+
+  useEffect(() => {
+    if (!awaitingKey) return;
+    const timer = window.setTimeout(() => setAwaitingKey(false), KEY_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [awaitingKey]);
 
   useEffect(() => {
     check();
@@ -53,9 +107,9 @@ export function Verification({ client }: { client: MatrixClient }) {
     setError("");
     try {
       await unlockWithRecoveryKey(client, key, setRestore);
-      setKey("");
-      setKeyForm(false);
+      closeKeyForm();
       check();
+      checkBackup();
     } catch (err: any) {
       setError(err?.data?.error ?? err.message);
     } finally {
@@ -82,28 +136,39 @@ export function Verification({ client }: { client: MatrixClient }) {
           {error && !keyForm && <span className="error">{error}</span>}
         </div>
       )}
+      {verified && locked && !dismissed && restore?.kind !== "working" && (
+        <div className={`banner ${awaitingKey ? "" : "warn"}`} role="status">
+          <span>
+            {awaitingKey
+              ? "Waiting for your other session to send the key for older messages. Keep it open."
+              : "This session can’t open your key backup, so some older messages stay unreadable."}
+          </span>
+          {awaitingKey && <progress aria-label="Waiting for keys" />}
+          <button onClick={() => setKeyForm(true)}>Use recovery key</button>
+          {!awaitingKey && <button onClick={() => setDismissed(true)}>Dismiss</button>}
+        </div>
+      )}
       {restore && (
         <div className={`banner ${restore.kind === "failed" ? "warn" : ""}`} role="status">
           <span>{restore.text}</span>
+          {restore.kind === "working" && (
+            <progress aria-label="Restoring keys" value={restore.progress?.done} max={restore.progress?.total} />
+          )}
           {restore.kind === "failed" && <button onClick={() => void restoreKeys(client, setRestore)}>Try again</button>}
           {restore.kind !== "working" && <button onClick={() => setRestore(null)}>Dismiss</button>}
         </div>
       )}
-      {keyForm && verified === false && (
+      {keyForm && (
         <div className="modal">
           <form onSubmit={unlock}>
             <h3>Recovery key or passphrase</h3>
             <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoFocus autoComplete="off" />
             <p className="error">{error}</p>
-            <button disabled={busy || !key}>{busy ? "Checking…" : "Verify"}</button>
+            <button disabled={busy || !key}>{busy ? "Checking…" : verified ? "Unlock" : "Verify"}</button>
             <button
               type="button"
               disabled={busy}
-              onClick={() => {
-                setKey("");
-                setError("");
-                setKeyForm(false);
-              }}
+              onClick={closeKeyForm}
             >
               Cancel
             </button>
@@ -113,6 +178,10 @@ export function Verification({ client }: { client: MatrixClient }) {
       {request && (
         <SasDialog
           request={request}
+          onVerified={() => {
+            setAwaitingKey(true);
+            check();
+          }}
           onClose={() => {
             setRequest(null);
             check();
@@ -123,7 +192,15 @@ export function Verification({ client }: { client: MatrixClient }) {
   );
 }
 
-function SasDialog({ request, onClose }: { request: VerificationRequest; onClose: () => void }) {
+function SasDialog({
+  request,
+  onVerified,
+  onClose,
+}: {
+  request: VerificationRequest;
+  onVerified: () => void;
+  onClose: () => void;
+}) {
   const [phase, setPhase] = useState(request.phase);
   const [sas, setSas] = useState<ShowSasCallbacks | null>(null);
   const [confirmed, setConfirmed] = useState(false);
@@ -157,6 +234,10 @@ function SasDialog({ request, onClose }: { request: VerificationRequest; onClose
   }, [request]);
 
   const over = phase === VerificationPhase.Done || phase === VerificationPhase.Cancelled;
+
+  useEffect(() => {
+    if (phase === VerificationPhase.Done) onVerified();
+  }, [phase]);
 
   return (
     <div className="modal">
