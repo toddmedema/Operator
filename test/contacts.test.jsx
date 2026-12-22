@@ -351,13 +351,13 @@ test("the new mark stays until you reply or mark the chat known", () => {
   expect(chat([message(EVIL)], {}).isNew).toBe(false);
 });
 
-test("the list shows the new-contact icon", () => {
+test("the list shows the New chip", () => {
   const room = fakeRoom({ data: flagged });
   const client = fakeClient([room]);
   render(
     <ChatList client={client} chats={buildChats(client)} selected={null} onSelect={() => {}} onRenamed={() => {}} />,
   );
-  screen.getByRole("img", { name: /New contact/ });
+  expect(screen.getByRole("img", { name: /New contact/ }).textContent).toBe("New");
 });
 
 test("opening a new chat names the inviter and can mark it known", async () => {

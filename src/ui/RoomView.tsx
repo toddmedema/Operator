@@ -240,7 +240,7 @@ export function RoomView({ client, chat, version, onBack }: Props) {
             ) : (
               "Not end-to-end encrypted"
             )}
-            {chat.network && ` · Unverified label: ${chat.network}`} · {room.getJoinedMemberCount()} members
+            {chat.network && ` · ${chat.isNew ? "Unverified label: " : ""}${chat.network}`} · {room.getJoinedMemberCount()} members
           </div>
         </div>
       </header>

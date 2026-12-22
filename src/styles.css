@@ -186,6 +186,7 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 }
 .flags:empty { display: none; }
 .new-mark { color: var(--accent); margin-left: 4px; }
+.new-chip { font-size: 10px; font-weight: 600; line-height: 16px; border-radius: 6px; padding: 0 6px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: color-mix(in srgb, var(--accent) 75%, var(--text)); }
 .blocked li { justify-content: space-between; gap: 8px; padding: 8px 12px; }
 .chats[hidden] { display: none; }
 .tabs button { padding: 5px 8px; }
