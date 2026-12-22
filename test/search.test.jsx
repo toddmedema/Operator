@@ -161,7 +161,7 @@ test("search runs only when asked, and a result opens the chat there without mar
 
   fireEvent.change(searchBox(), { target: { value: "number 12" } });
   expect(search).not.toHaveBeenCalled();
-  screen.getByText("No chats match");
+  screen.getByText("Search other chats for “number 12”");
   await enter(searchBox());
   expect(search).toHaveBeenCalledTimes(1);
   expect(results().map((r) => r.textContent.trim())).toEqual(["Bob Sample: Plan number 12"]);
@@ -215,8 +215,67 @@ test("a homeserver without search says so", async () => {
   render(<Main client={{ ...preview, search }} />);
   await screen.findByText("Weekend plans");
   fireEvent.change(searchBox(), { target: { value: "noon" } });
-  await press(screen.getByText("Search messages for “noon”"));
+  await press(screen.getByText("Search other chats for “noon”"));
   screen.getByText("Your homeserver doesn’t support message search.");
   await press(screen.getByText("Try again"));
   expect(search).toHaveBeenCalledTimes(2);
+});
+
+const sections = () => [...document.querySelectorAll(".chats .section")].map((li) => li.textContent);
+const matched = () => [...document.querySelectorAll(".chats .match .excerpt")].map((e) => e.textContent);
+
+test("the open chat is searched here as you type, back to its first message", async () => {
+  const search = vi.fn(preview.search);
+  const authedRequest = vi.fn(preview.http.authedRequest);
+  render(<Main client={{ ...preview, search, http: { authedRequest } }} />);
+  await screen.findByText("Weekend plans");
+  await press(row("Weekend plans"));
+
+  // One letter would match nearly everything, so nothing is read for it.
+  fireEvent.change(searchBox(), { target: { value: "n" } });
+  expect(authedRequest).not.toHaveBeenCalled();
+
+  fireEvent.change(searchBox(), { target: { value: "NUMBER 3" } });
+  await screen.findByText("Searched the whole chat.");
+  expect(sections()).toContain("In Weekend plans · 13 matches");
+  expect(matched().slice(0, 2)).toEqual(["Plan number 39", "Plan number 38"]);
+  expect(matched()).toHaveLength(8);
+  await press(screen.getByText("Show more"));
+  expect(matched().at(-1)).toBe("Plan number 3");
+  expect(search).not.toHaveBeenCalled();
+
+  await press([...document.querySelectorAll(".chats .match")].at(-1));
+  expect(document.querySelector(".found").textContent).toContain("Plan number 3");
+});
+
+test("opening a result leaves the list as it was", async () => {
+  render(<Main client={preview} />);
+  await screen.findByText("Weekend plans");
+  fireEvent.change(searchBox(), { target: { value: "number 12" } });
+  await enter(searchBox());
+  await screen.findByText("Messages in other chats");
+  const before = sections();
+  await press(results().at(-1).closest("button"));
+  expect(document.querySelector("[data-chat]").dataset.chat).toBe("!Weekend plans");
+  expect(sections()).toEqual(before);
+  // Typing again searches the chat now open, and the other list is asked for afresh.
+  fireEvent.change(searchBox(), { target: { value: "number 13" } });
+  await screen.findByText("In Weekend plans · 1 match");
+});
+
+test("a chat that can't be read says so, and can be tried again", async () => {
+  let offline = true;
+  const authedRequest = async (...args) => {
+    if (offline) throw new Error("offline");
+    return preview.http.authedRequest(...args);
+  };
+  render(<Main client={{ ...preview, http: { authedRequest } }} />);
+  await screen.findByText("Weekend plans");
+  await press(row("Weekend plans"));
+  fireEvent.change(searchBox(), { target: { value: "noon" } });
+  await screen.findByText(/Couldn’t search the whole chat: offline/);
+  offline = false;
+  await press(screen.getByText("Try again"));
+  await screen.findByText("Searched the whole chat.");
+  expect(matched()).toEqual(["Shall we say noon?"]);
 });

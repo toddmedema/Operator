@@ -85,7 +85,7 @@ function Panel({ client, chats, onSelect, onOpenMessage, dialog, onClose }: Pane
   };
 
   const searchMessages = () => {
-    messages.run(term);
+    messages.run(term, []);
     setPicked(MESSAGES);
   };
 

@@ -20,15 +20,19 @@ const get = (client: MatrixClient, room: Room, what: string, params: Record<stri
     filter: FILTER,
   });
 
-function adopt(client: MatrixClient, room: Room, raw: any[]): MatrixEvent[] {
+async function adopt(client: MatrixClient, room: Room, raw: any[]): Promise<MatrixEvent[]> {
   const map = client.getEventMapper();
-  return raw.map((data) => {
-    const event = map(data); // Also decrypts, and applies an edit the server sends along.
+  const events = raw.map((data) => {
+    const event = map(data); // Also starts decrypting, and applies an edit the server sends along.
     if (!event.sender) event.setMetadata(room.currentState, false);
     // So its reactions show. Adding one twice does nothing.
     if (event.getRelation()) room.relations.aggregateChildEvent(event);
     return event;
   });
+  // Decrypted before they are shown, so nothing changes height under the message you came for.
+  const both = events.flatMap((e) => [e, e.replacingEvent()]).filter((e) => e !== null);
+  await Promise.all(both.map((e) => client.decryptEventIfNeeded(e!)));
+  return events;
 }
 
 /** Nothing is newer once the chat's latest message is here. */
@@ -41,7 +45,7 @@ export async function loadAround(client: MatrixClient, room: Room, eventId: stri
   const res = await get(client, room, `context/${encodeURIComponent(eventId)}`, {});
   // The server lists what came before from the nearest outward.
   const raw = [...(res.events_before ?? []).reverse(), res.event, ...(res.events_after ?? [])];
-  return upToDate(room, { events: adopt(client, room, raw), older: res.start, newer: res.end });
+  return upToDate(room, { events: await adopt(client, room, raw), older: res.start, newer: res.end });
 }
 
 /** Adds the next page before ("b") or after ("f") what is here. */
@@ -49,7 +53,7 @@ export async function loadMore(client: MatrixClient, room: Room, past: Past, dir
   const from = (dir === "b" ? past.older : past.newer)!;
   const res = await get(client, room, "messages", { from, dir });
   const known = new Set(past.events.map((e) => e.getId()));
-  const page = adopt(client, room, res.chunk ?? []).filter((e) => !known.has(e.getId()));
+  const page = (await adopt(client, room, res.chunk ?? [])).filter((e) => !known.has(e.getId()));
   const next: string | undefined = res.end !== from ? res.end : undefined;
   if (dir === "b") return { ...past, events: [...page.reverse(), ...past.events], older: next };
   return upToDate(room, { ...past, events: [...past.events, ...page], newer: next });

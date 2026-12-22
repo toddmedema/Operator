@@ -70,7 +70,7 @@ function chat(name, events, { members = 2, bridge, tags = {}, unread = 0, data =
         membership: "join",
         typing: typing.includes(who),
       })),
-    getMember: () => null,
+    getMember: (id) => (id !== ME && NAMES[id] ? { name: NAMES[id] } : null),
     getEventReadUpTo: (userId) => read[userId.slice(1, -":test".length)] ?? null,
     getEncryptionTargetMembers: async () => people.map((userId) => ({ userId, membership: "join" })),
     hasEncryptionStateEvent: () => encrypted,
@@ -186,6 +186,15 @@ const search = async ({ body }) => {
   return { search_categories: { room_events: { results, highlights: term.split(" ") } } };
 };
 
+// An event as a server sends it.
+const raw = (event) => ({
+  event_id: event.getId(),
+  sender: event.getSender(),
+  type: event.getType(),
+  origin_server_ts: event.getTs(),
+  content: event.getContent(),
+});
+
 // Pages are small here, so there is something to load in both directions. A token is a position.
 const authedRequest = async (method, path, params) => {
   const [, , roomId, what, eventId] = path.split("/").map(decodeURIComponent);
@@ -200,6 +209,12 @@ const authedRequest = async (method, path, params) => {
       start: from > 0 ? String(from) : undefined,
       end: String(Math.min(events.length, at + 9)),
     };
+  }
+  // Searching a chat reads it from the latest message back.
+  if (params.filter.includes("types")) {
+    const to = params.from === undefined ? events.length : Number(params.from);
+    const start = Math.max(0, to - 10);
+    return { chunk: events.slice(start, to).reverse().map(raw), end: start > 0 ? String(start) : undefined };
   }
   const from = Number(params.from);
   if (params.dir === "b") {
@@ -234,6 +249,7 @@ export const client = {
   search,
   http: { authedRequest },
   getEventMapper: () => (event) => event,
+  decryptEventIfNeeded: async () => {},
   ...Object.fromEntries(
     [
       "scrollback",

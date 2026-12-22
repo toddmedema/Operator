@@ -205,3 +205,17 @@ test("a chat that shrinks while a scroll is still on its way stays on its newest
     delete window.ResizeObserver;
   }
 });
+
+test("the line between two chats stops before either gets too narrow to use", async () => {
+  await start();
+  await press(row("Weekend plans"), { altKey: true });
+  const line = screen.getByRole("separator", { name: "Resize chats" });
+  const at = (width, key) => {
+    Object.defineProperty(document.querySelector(".split"), "clientWidth", { configurable: true, value: width });
+    fireEvent.keyDown(line, { key });
+    return line.getAttribute("aria-valuenow");
+  };
+  expect([at(650, "Home"), at(650, "End")]).toEqual(["40", "60"]);
+  // With room to spare, the usual quarter is the limit.
+  expect([at(1600, "Home"), at(1600, "End")]).toEqual(["25", "75"]);
+});
