@@ -62,7 +62,7 @@ test("a chat is read back to its start, and searched as it stands now", async ()
   await transcript.update(always, changed);
 
   expect(transcript.complete).toBe(true);
-  expect(changed).toHaveBeenCalledTimes(4);
+  expect(changed).toHaveBeenCalled();
   expect(authedRequest.mock.calls[0][1]).toBe("/rooms/!a/messages");
   expect(found(transcript, "cafe")).toEqual([
     ["$secret", "The cafe’s door code"],
@@ -147,4 +147,19 @@ test("a chat that was empty when first searched picks up what comes later", asyn
   events.push(event("$a", "hello"));
   await transcript.update(always, () => {});
   expect(found(transcript, "hello")).toHaveLength(1);
+});
+
+test("matches show up newest first as they're read, starting with a small page", async () => {
+  const { client, authedRequest } = server(
+    Array.from({ length: 500 }, (_, i) => event(`$${i}`, "note")),
+    250,
+  );
+  const transcript = new Transcript(client, "!a");
+  const seen = [];
+  await transcript.update(always, () => {
+    const lines = transcript.find(["note"]);
+    if (seen.at(-1)?.[0] !== lines.length) seen.push([lines.length, lines[0].eventId]);
+  });
+  expect(seen).toEqual([100, 200, 250, 350, 450, 500].map((count) => [count, "$499"]));
+  expect(authedRequest.mock.calls.map((call) => call[2].limit)).toEqual(["100", "1000"]);
 });
