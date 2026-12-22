@@ -1,15 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import { ChatsIcon } from "@phosphor-icons/react/Chats";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/MagnifyingGlass";
 import { searchChats, type Chat } from "../chats";
-import { isMessagesKey, isSearchKey, messagesHint } from "../keys";
+import { isMac, isMessagesKey, isSearchKey, messagesHint } from "../keys";
 import { Avatar, roomAvatar } from "./Avatar";
 import { ChatText } from "./ChatText";
 import { endNote, HitText, useMessageSearch } from "./Search";
 
-// Few enough that the messages below them are in view without scrolling.
+// Few enough that the offer to search messages is in view below them.
 const CHATS = 5;
+// And fewer once messages are asked for, which need the room.
+const CHATS_ABOVE_RESULTS = 3;
 // The option that asks for messages. Once asked, it stands for wherever their section starts.
 const MESSAGES = "messages";
 
@@ -60,6 +62,7 @@ interface Option {
   className: string;
   content: ReactNode;
   run: () => void;
+  keys?: string;
 }
 
 const optionAt = (at: number) => document.getElementById(`spotlight-${at}`);
@@ -88,7 +91,10 @@ function Panel({ client, chats, onSelect, onOpenMessage, dialog, onClose }: Pane
 
   const matched = searchChats(chats, query);
   // Never cut off the picked one, which a new message can push further down.
-  const listed = allChats ? matched : matched.slice(0, Math.max(CHATS, matched.findIndex((c) => c.id === picked) + 1));
+  const cap = search ? CHATS_ABOVE_RESULTS : CHATS;
+  const fit = Math.max(cap, matched.findIndex((c) => c.id === picked) + 1);
+  // Folding away a single chat would save less than the row that brings it back.
+  const listed = allChats || matched.length <= fit + 1 ? matched : matched.slice(0, fit);
   const chatOptions: Option[] = listed.map((c) => ({
     id: c.id,
     className: `result ${c.unread ? "unread" : ""}`,
@@ -120,6 +126,7 @@ function Panel({ client, chats, onSelect, onOpenMessage, dialog, onClose }: Pane
       id: MESSAGES,
       className: "ask",
       run: searchMessages,
+      keys: isMac() ? "Meta+Enter" : "Control+Enter",
       content: (
         <>
           <span className="face">
@@ -133,7 +140,7 @@ function Panel({ client, chats, onSelect, onOpenMessage, dialog, onClose }: Pane
               <span className="preview">Your homeserver does the search.</span>
             </span>
           </span>
-          <kbd>{messagesHint()}</kbd>
+          <kbd aria-hidden="true">{messagesHint()}</kbd>
         </>
       ),
     });
@@ -153,19 +160,29 @@ function Panel({ client, chats, onSelect, onOpenMessage, dialog, onClose }: Pane
       ),
     });
   }
-  if (search && !search.busy && (search.error || search.next)) {
+  const further = !!search && !search.busy && !!(search.error || search.next);
+  if (further) {
     messageOptions.push({
       id: "further",
       className: "action",
-      content: search.error ? "Try again" : "Show older results",
+      content: search!.error ? "Try again" : "Show older results",
       run: () => {
         messages.more();
         // Stay by what is already here, with the new ones arriving below.
-        setPicked(search.hits.at(-1)?.eventId ?? MESSAGES);
+        setPicked(search!.hits.at(-1)?.eventId ?? MESSAGES);
       },
     });
   }
   const note = !search ? "" : search.busy ? "Searching…" : search.error || (search.next ? "" : endNote(search));
+  const status = note && (
+    <div className="note muted small" aria-hidden="true">
+      {note}
+    </div>
+  );
+  // What a screen reader is told: how many came back, as well as what is written under them.
+  const hits = messageOptions.length - (further ? 1 : 0);
+  const count = search && !search.busy && !search.error && hits ? `${hits} ${hits === 1 ? "message" : "messages"} found.` : "";
+  const said = [count, note].filter(Boolean).join(" ");
 
   const options = [...chatOptions, ...messageOptions];
   let at = options.findIndex((o) => o.id === picked);
@@ -225,12 +242,13 @@ function Panel({ client, chats, onSelect, onOpenMessage, dialog, onClose }: Pane
     }
   };
 
-  const option = ({ id, className, content, run }: Option, i: number) => (
+  const option = ({ id, className, content, run, keys }: Option, i: number) => (
     <div
       key={id}
       id={`spotlight-${i}`}
       role="option"
       aria-selected={i === at}
+      aria-keyshortcuts={keys}
       className={className}
       // Movement, not arrival: a list scrolling under a resting pointer must not take over from the keys.
       onPointerMove={() => setPicked(id)}
@@ -264,7 +282,7 @@ function Panel({ client, chats, onSelect, onOpenMessage, dialog, onClose }: Pane
           aria-label="Search chats and messages"
           aria-autocomplete="list"
           aria-controls="spotlight-results"
-          aria-expanded={options.length > 0}
+          aria-expanded={!!term}
           aria-activedescendant={at >= 0 ? `spotlight-${at}` : undefined}
           autoComplete="off"
           spellCheck={false}
@@ -287,13 +305,19 @@ function Panel({ client, chats, onSelect, onOpenMessage, dialog, onClose }: Pane
           <div id="spotlight-messages" className="section">
             Messages
           </div>
-          {messageOptions.map((o, i) => option(o, chatOptions.length + i))}
-          {note && (
-            <div className="note muted small" role="status">
-              {note}
-            </div>
-          )}
+          {messageOptions.map((o, i) => (
+            <Fragment key={o.id}>
+              {/* What went wrong reads above the row that tries again. */}
+              {o.id === "further" && status}
+              {option(o, chatOptions.length + i)}
+            </Fragment>
+          ))}
+          {!further && status}
         </div>
+      </div>
+      {/* Outside the list, which has no place for it, and there before the words are, so they are read out. */}
+      <div className="sr-only" role="status">
+        {said}
       </div>
     </dialog>
   );

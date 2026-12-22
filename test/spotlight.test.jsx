@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { buildChats, searchChats } from "../src/chats";
 import { Drafts } from "../src/drafts";
 import { Main } from "../src/ui/Main";
@@ -71,6 +71,8 @@ const picked = () => screen.queryByRole("option", { selected: true });
 const chosen = () => picked().querySelector(".name").textContent;
 const open = () => [...document.querySelectorAll("[data-chat] h2")].map((h) => h.textContent);
 const composer = () => screen.getByRole("textbox", { name: "Message" });
+/** What a screen reader is told about the message search. */
+const said = () => within(dialog()).getByRole("status").textContent;
 
 test("Ctrl+K opens the search with the cursor in it, and closes it again", async () => {
   await start();
@@ -375,8 +377,9 @@ test("nothing is picked while messages are on the way, and a late answer is drop
   const search = vi.fn(() => new Promise((resolve) => (answered = resolve)));
   await searching(search);
   type("noon");
+  expect(said()).toBe("");
   await press("Enter", { ctrlKey: true });
-  screen.getByText("Searching…");
+  expect(said()).toBe("Searching…");
   expect(picked()).toBeNull();
   expect(box().hasAttribute("aria-activedescendant")).toBe(false);
   await press("Enter");
@@ -400,8 +403,11 @@ test("older results and another try are picked like any other row", async () => 
   await press("ArrowDown");
   expect(picked().textContent).toBe("Show older results");
   await press("Enter");
-  screen.getByText("Search failed: offline");
+  expect(said()).toBe("Search failed: offline");
   expect(found()).toHaveLength(1);
+  // What went wrong comes before the row that tries again.
+  const retry = screen.getByRole("option", { name: "Try again" });
+  expect(retry.previousElementSibling.textContent).toBe("Search failed: offline");
 
   search.mockResolvedValueOnce(answer([1]));
   await press("ArrowDown");
@@ -411,7 +417,7 @@ test("older results and another try are picked like any other row", async () => 
   expect(found()).toEqual(["Bob Sample: noon note 2", "Bob Sample: noon note 1"]);
   // Still by the old ones, with the new ones below.
   expect(picked()).toBe(rows("messages")[0]);
-  screen.getByText("No older results. Encrypted messages aren’t searched.");
+  expect(said()).toBe("2 messages found. No older results. Encrypted messages aren’t searched.");
 });
 
 test("an unencrypted message found in an encrypted chat is marked as one", async () => {
@@ -452,4 +458,7 @@ test("only a few chats show until asked, so messages stay in view, and the picke
   // A new search starts short again.
   type("chat ");
   expect(options()).toHaveLength(5);
+  // Once messages are asked for, they need the room.
+  await press("Enter", { ctrlKey: true });
+  expect(options()).toHaveLength(3);
 });

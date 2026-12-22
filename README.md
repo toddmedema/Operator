@@ -44,6 +44,7 @@ Without that, older encrypted messages stay unreadable.
 - ⌘K (Ctrl+K on Windows and Linux) opens a search in the middle of the window, archived chats included. **Chats**
   come first, matched by name, network and latest message as you type. **Messages** follow: pick **Search messages**,
   or press ⌘↩ (Ctrl+↩), to search history as the search box does. Nothing is sent to your homeserver before that.
+  The chats then fold to the first few, to make room.
   Arrows and Enter, or a click, open a chat or a message. Escape clears the search, then closes it.
   A Mac's Ctrl+K still deletes to the end of the line in the message box.
 - Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
