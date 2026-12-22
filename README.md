@@ -30,6 +30,9 @@ Without that, older encrypted messages stay unreadable.
   A narrow window stacks them, and at phone width only one shows.
 - Paste a copied image into the message box and it waits there with a preview. Nothing is sent until you press Send
   or Enter. Anything you typed with it follows as its own message.
+- ⌘K (Ctrl+K on Windows and Linux) opens a search over every chat, archived ones included, in the middle of the
+  window. Arrows and Enter, or a click, open one as a click in the list would. Escape clears it, then closes it.
+  A Mac's Ctrl+K still deletes to the end of the line in the message box.
 - Unsent text, pasted images, replies and edits are kept for each chat, through reloads and restarts, until you send
   them or sign out. Something already on its way when you reload is not kept.
 - Per chat (⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to

@@ -33,6 +33,7 @@ export function Spotlight(props: Props) {
 function Panel({ client, chats, onSelect, onClose }: Props & { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const [query, setQuery] = useState("");
   // By ID, so a message that reorders the results can't put another chat under Enter.
   const [picked, setPicked] = useState<string>();
@@ -50,6 +51,8 @@ function Panel({ client, chats, onSelect, onClose }: Props & { onClose: () => vo
   const search = (value: string) => {
     setQuery(value);
     setPicked(searchChats(chats, value)[0]?.id);
+    // Left scrolled down, the list would hide the result that Enter opens.
+    list.current!.scrollTop = 0;
   };
 
   const choose = (chat: Chat) => {
@@ -87,11 +90,11 @@ function Panel({ client, chats, onSelect, onClose }: Props & { onClose: () => vo
       onKeyDown={key}
       // The browser can close it by itself, for instance on a back gesture.
       onClose={() => !dialog.current?.open && onClose()}
-      // Only the backdrop is the dialog itself. Anything on the panel is something inside it.
       onMouseDown={(e) => {
-        if (e.target !== e.currentTarget) return;
-        e.preventDefault();
-        onClose();
+        // The cursor stays in the search box, wherever else the press lands.
+        if (e.target !== input.current) e.preventDefault();
+        // Only the backdrop is the dialog itself. Anything on the panel is something inside it.
+        if (e.target === e.currentTarget) onClose();
       }}
     >
       <label>
@@ -112,7 +115,8 @@ function Panel({ client, chats, onSelect, onClose }: Props & { onClose: () => vo
           onChange={(e) => search(e.target.value)}
         />
       </label>
-      <ul id="spotlight-results" role="listbox" aria-label="Chats" hidden={!results.length}>
+      {/* A list that scrolls would otherwise be a Tab stop, taking the cursor out of the search box. */}
+      <ul ref={list} id="spotlight-results" role="listbox" aria-label="Chats" tabIndex={-1} hidden={!results.length}>
         {results.map((c, i) => (
           <li
             key={c.id}
@@ -122,8 +126,6 @@ function Panel({ client, chats, onSelect, onClose }: Props & { onClose: () => vo
             className={c.unread ? "unread" : ""}
             // Movement, not arrival: a list scrolling under a resting pointer must not take over from the keys.
             onPointerMove={() => setPicked(c.id)}
-            // The cursor stays in the search box.
-            onMouseDown={(e) => e.preventDefault()}
             onClick={() => choose(c)}
           >
             <Avatar client={client} mxc={roomAvatar(c.room)} name={c.name} />

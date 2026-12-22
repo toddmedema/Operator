@@ -139,6 +139,20 @@ test("Escape clears the search, then closes it, and so does a press outside", as
   expect(dialog()).toBeNull();
 });
 
+test("a new search starts at the top, and a press on the panel leaves the cursor in the box", async () => {
+  await start();
+  await shortcut();
+  type("e");
+  const list = screen.getByRole("listbox", { name: "Chats" });
+  list.scrollTop = 100;
+  type("e ");
+  expect(list.scrollTop).toBe(0);
+  // False means the press was cancelled, so focus stays where it is.
+  expect(fireEvent.mouseDown(list)).toBe(false);
+  expect(fireEvent.mouseDown(box())).toBe(true);
+  expect(dialog()).toBeTruthy();
+});
+
 test("a held Enter that picks a chat doesn't send its draft", async () => {
   await start();
   fireEvent.change(composer(), { target: { value: "not ready" } });
