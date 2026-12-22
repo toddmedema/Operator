@@ -61,5 +61,9 @@ verifying *other* users, desktop notifications.
 
 Run `npm test` for offline security regressions and `npm run build` for type checking and a production build.
 
-`test/seed.mjs` and `test/peer.mjs` work only against a throwaway Synapse at `http://localhost:8008`
-with open registration. Never point them at a real account.
+To see the signed-in screen with invented data and no server, run `npx vite --port 5181` and open
+<http://localhost:5181/test/preview/>.
+
+`sh test/synapse.sh` starts a throwaway Synapse at `http://localhost:8008` with fake accounts, then runs
+`test/seed.mjs` and `test/peer.mjs` against it. The first run installs Synapse into `~/.cache/thematrix-synapse`.
+Those scripts create fake accounts and messages, so never point them at a real account.

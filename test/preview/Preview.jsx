@@ -1,0 +1,167 @@
+// The real signed-in screen over invented data, for checking layout without a server.
+// Actions such as send, pin or leave do nothing.
+import { Main } from "../../src/ui/Main";
+import { NEW_CONTACT } from "../../src/contacts";
+
+const ME = "@me:test";
+const NAMES = { [ME]: "Me", "@alice:test": "Alice Example", "@bob:test": "Bob Sample", "@carol:test": "Carol Placeholder" };
+const start = Date.now() - 2 * 24 * 60 * 60_000;
+let count = 0;
+
+function picture(width, height) {
+  const canvas = document.createElement("canvas");
+  Object.assign(canvas, { width, height });
+  const g = canvas.getContext("2d");
+  if (g) Object.assign(g, { fillStyle: "#0a7d63" }).fillRect(0, 0, width, height);
+  return canvas.toDataURL() ?? "";
+}
+
+/** A message from "alice", "bob", "carol" or "me". Strings become text. */
+function say(who, body, over = {}) {
+  const sender = `@${who}:test`;
+  const content = typeof body === "string" ? { msgtype: "m.text", body } : body;
+  const id = `$${++count}`;
+  const ts = start + count * 7 * 60_000;
+  return {
+    getId: () => id,
+    getTxnId: () => undefined,
+    getTs: () => ts,
+    getType: () => "m.room.message",
+    getRoomId: () => "!preview",
+    getSender: () => sender,
+    sender: { name: NAMES[sender], getMxcAvatarUrl: () => (who === "alice" ? "mxc://test/alice" : null) },
+    getContent: () => content,
+    getWireContent: () => content,
+    status: null,
+    isRedacted: () => false,
+    isRelation: () => false,
+    isEncrypted: () => false,
+    isDecryptionFailure: () => false,
+    replacingEvent: () => null,
+    replacingEventId: () => undefined,
+    ...over,
+  };
+}
+
+function chat(name, events, { members = 2, bridge, tags = {}, unread = 0, data = {}, reactions = {} } = {}) {
+  const state = bridge ? [{ getContent: () => ({ protocol: { displayname: bridge } }) }] : [];
+  return {
+    roomId: `!${name}`,
+    name,
+    tags,
+    isSpaceRoom: () => false,
+    getMyMembership: () => "join",
+    getAccountData: (type) => (data[type] ? { getContent: () => data[type] } : undefined),
+    getLiveTimeline: () => ({
+      getEvents: () => events,
+      getPaginationToken: () => null,
+      getState: () => ({ getStateEvents: (type) => (type === "m.bridge" ? state : []) }),
+    }),
+    getUnreadNotificationCount: (kind) => (kind ? 0 : unread),
+    getLastActiveTimestamp: () => 0,
+    getJoinedMemberCount: () => members,
+    getInvitedMemberCount: () => 0,
+    getMembers: () => [],
+    getMember: () => null,
+    getEncryptionTargetMembers: async () => [],
+    hasEncryptionStateEvent: () => false,
+    hasUserReadEvent: () => !unread,
+    loadMembersIfNeeded: async () => {},
+    getMxcAvatarUrl: () => null,
+    getAvatarFallbackMember: () => null,
+    findEventById: (id) => events.find((e) => e.getId() === id),
+    relations: {
+      getChildEventsForEvent: (id) =>
+        reactions[id] && {
+          getRelations: () =>
+            reactions[id].map((key) => ({
+              getContent: () => ({ "m.relates_to": { key } }),
+              getSender: () => "@bob:test",
+              getId: () => `${id}${key}`,
+              isRedacted: () => false,
+            })),
+        },
+    },
+  };
+}
+
+const question = say("alice", "Are we still on for Saturday?");
+const rooms = [
+  chat(
+    "Alice Example",
+    [
+      question,
+      say("alice", "I can drive if you like."),
+      say("me", "Yes please. Any time after half past eight works, and I can meet you on the way if that saves a detour."),
+      say("me", { msgtype: "m.text", body: "Great", "m.relates_to": { "m.in_reply_to": { event_id: question.getId() } } }),
+      say("alice", { msgtype: "m.image", body: "map.png", url: "mxc://test/map", info: { size: 1000 } }),
+      say("alice", "Directions: https://example.com/a/rather/long/address/that/has/to/wrap/somewhere/sensible"),
+      say("me", {
+        msgtype: "m.text",
+        body: "Gate code",
+        format: "org.matrix.custom.html",
+        formatted_body: "<p>Gate code:</p><pre><code>0000 then the green button, then wait for the buzzer</code></pre>",
+      }),
+      say("alice", "👍"),
+    ],
+    { tags: { "m.favourite": {} }, reactions: { [question.getId()]: ["🎉"] } },
+  ),
+  chat(
+    "Weekend plans",
+    Array.from({ length: 40 }, (_, i) => say(["bob", "carol", "me"][Math.floor(i / 3) % 3], `Plan number ${i + 1}`)),
+    { members: 4, bridge: "WhatsApp", unread: 3 },
+  ),
+  chat("Bob Sample", [say("bob", "Hi, is this the right number?")], {
+    bridge: "Google Voice",
+    unread: 1,
+    data: { [NEW_CONTACT]: { new: true, inviter: "@bob:test" } },
+  }),
+  chat("Carol Placeholder", [
+    say("carol", "", { isDecryptionFailure: () => true, getType: () => "m.room.encrypted" }),
+    say("me", "This one did not send", { status: "not_sent" }),
+  ]),
+  chat("Old archive with a very long name that has to be cut off somewhere", [say("carol", "Bye")], {
+    tags: { "m.lowpriority": {} },
+  }),
+];
+
+const nothing = async () => {};
+export const client = {
+  on() {},
+  off() {},
+  getSafeUserId: () => ME,
+  getUserId: () => ME,
+  getDeviceId: () => "PREVIEW",
+  getSyncState: () => "SYNCING",
+  getVisibleRooms: () => rooms,
+  getRoom: (id) => rooms.find((r) => r.roomId === id),
+  getIgnoredUsers: () => [],
+  isUserIgnored: () => false,
+  getCrypto: () => ({
+    getDeviceVerificationStatus: async () => ({ crossSigningVerified: true }),
+    getKeyBackupInfo: async () => null,
+    isEncryptionEnabledInRoom: async () => false,
+  }),
+  mxcUrlToHttp: (mxc) => (mxc.endsWith("alice") ? picture(72, 72) : picture(320, 200)),
+  getAccessToken: () => "none",
+  ...Object.fromEntries(
+    [
+      "scrollback",
+      "sendReadReceipt",
+      "setRoomReadMarkers",
+      "setRoomAccountData",
+      "setIgnoredUsers",
+      "setRoomTag",
+      "deleteRoomTag",
+      "setRoomMutePushRule",
+      "sendMessage",
+      "sendEvent",
+      "redactEvent",
+      "uploadContent",
+      "leave",
+      "forget",
+    ].map((name) => [name, nothing]),
+  ),
+};
+
+export const Preview = () => <Main client={client} />;
