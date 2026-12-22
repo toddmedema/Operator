@@ -47,7 +47,7 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
   const [text, setText] = useState(saved?.text ?? "");
   const [replyTo, setReplyTo] = useState<Draft["replyTo"]>(saved?.replyTo ?? null);
   const [editing, setEditing] = useState<string | null>(saved?.editing ?? null);
-  const [images, setImages] = useState<File[]>(saved?.images ?? []);
+  const [files, setFiles] = useState<File[]>(saved?.files ?? []);
   const [error, setError] = useState(saved?.error ?? "");
   const [uploads, setUploads] = useState(0);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -108,12 +108,12 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
     if (events.length < 24) void loadOlder(48);
   }, [room]);
 
-  useEffect(() => store.keep(room.roomId, { text, replyTo, editing, images }), [store, room, text, replyTo, editing, images]);
+  useEffect(() => store.keep(room.roomId, { text, replyTo, editing, files }), [store, room, text, replyTo, editing, files]);
   useEffect(
     () =>
       store.watch(room.roomId, (unsent) => {
         setText((now) => [unsent.text, now].filter(Boolean).join("\n"));
-        setImages((now) => [...unsent.images, ...now]);
+        setFiles((now) => [...unsent.files, ...now]);
         setError(unsent.error);
       }),
     [store, room],
@@ -232,9 +232,9 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
   const send = async () => {
     if (preventSend) return;
     const body = text.trim();
-    // An edit only changes words, so pasted images wait for the next message.
-    const pictures = editing ? [] : images;
-    if (!body && !pictures.length) return;
+    // An edit only changes words, so attached files wait for the next message.
+    const attached = editing ? [] : files;
+    if (!body && !attached.length) return;
     setError("");
     const content: any = { msgtype: "m.text", body, "m.mentions": {} };
     const reply =
@@ -252,47 +252,41 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
     setText("");
     setReplyTo(null);
     setEditing(null);
-    if (pictures.length) setImages([]);
+    if (attached.length) setFiles([]);
     noticeTyping(false);
     stuck.current = true;
-    let left = pictures;
-    if (pictures.length) setUploads((n) => n + 1);
+    let left = attached;
+    if (attached.length) setUploads((n) => n + 1);
     try {
-      for (const [i, picture] of pictures.entries()) {
-        // Any words are the reply. Without them the first image is.
-        await sendFile(client, room.roomId, picture, !body && i === 0 ? reply : undefined);
-        left = pictures.slice(i + 1);
+      for (const [i, file] of attached.entries()) {
+        // Any words are the reply. Without them the first file is.
+        await sendFile(client, room.roomId, file, !body && i === 0 ? reply : undefined);
+        left = attached.slice(i + 1);
       }
       if (body) await client.sendMessage(room.roomId, content);
     } catch (e: any) {
-      store.giveBack(room.roomId, { text: body, images: left, error: e?.data?.error ?? e?.message ?? "Could not send" });
+      store.giveBack(room.roomId, { text: body, files: left, error: e?.data?.error ?? e?.message ?? "Could not send" });
     } finally {
-      if (pictures.length) setUploads((n) => n - 1);
+      if (attached.length) setUploads((n) => n - 1);
     }
   };
 
-  // A pasted image waits for Send, so a stray paste never posts anything.
+  // Nothing attached or pasted is posted until Send, so a stray paste or a wrong pick never is.
+  const add = (added: File[]) => {
+    if (editing) return setError("Cancel the edit before adding a file.");
+    setError("");
+    setFiles((now) => [...now, ...added]);
+    box.current?.focus(); // So Enter sends.
+  };
+
   const paste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     const pasted = pastedImages(e.clipboardData);
     if (!pasted.length) return;
     e.preventDefault();
-    if (editing) return setError("Cancel the edit before pasting an image.");
     const usable = pasted.filter((file) => canShow(file.type));
-    setError(usable.length < pasted.length ? "That image type can’t be pasted. Attach it with the paperclip." : "");
-    setImages((now) => [...now, ...usable]);
-  };
-
-  const upload = async (file: File) => {
-    setUploads((n) => n + 1);
-    setError("");
-    stuck.current = true;
-    try {
-      await sendFile(client, room.roomId, file);
-    } catch (e: any) {
-      setError(e?.data?.error ?? e?.message ?? "Upload failed");
-    } finally {
-      setUploads((n) => n - 1);
-    }
+    add(usable);
+    if (!editing && usable.length < pasted.length)
+      setError("That image type can’t be pasted. Attach it with the paperclip.");
   };
 
   const blocked = recipients.filter((m) => client.isUserIgnored(m.id));
@@ -303,8 +297,8 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
     (encrypted && (incomplete || changed.length > 0 || !recipients.length));
   // The message being answered may be older than what has loaded since a reload.
   const quoted = replyTo ? room.findEventById(replyTo.id) : undefined;
-  const busy = uploads > 0;
-  const ready = !!text.trim() || (!editing && images.length > 0);
+  const ready = !!text.trim() || (!editing && files.length > 0);
+  const uploading = uploads > 0 && !ready;
   let day = "";
   return (
     <div className="room">
@@ -500,11 +494,11 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
               </button>
             </div>
           )}
-          {images.length > 0 && (
+          {files.length > 0 && (
             <Staged
-              files={images}
+              files={files}
               onRemove={(index) => {
-                setImages((now) => now.filter((_, i) => i !== index));
+                setFiles((now) => now.filter((_, i) => i !== index));
                 box.current?.focus(); // So Enter still sends.
               }}
             />
@@ -531,31 +525,31 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
                 }
               }}
             />
-            <label className="attach" title={busy ? "Uploading…" : "Attach a file"}>
-              {busy ? (
-                <CircleNotchIcon className="spin" size={18} aria-hidden="true" />
-              ) : (
-                <PaperclipIcon size={18} aria-hidden="true" />
-              )}
+            <label className="attach" title="Attach files">
+              <PaperclipIcon size={18} aria-hidden="true" />
               <input
                 type="file"
-                aria-label={busy ? "Uploading…" : "Attach a file"}
-                disabled={busy || preventSend}
+                multiple
+                aria-label="Attach files"
                 onChange={(e) => {
-                  const file = e.target.files?.[0];
+                  const picked = [...(e.target.files ?? [])];
                   e.target.value = "";
-                  if (file) void upload(file);
+                  if (picked.length) add(picked);
                 }}
               />
             </label>
             <button
               className="send"
-              title="Send"
-              aria-label="Send"
+              title={uploading ? "Uploading…" : "Send"}
+              aria-label={uploading ? "Uploading…" : "Send"}
               onClick={() => void send()}
               disabled={!ready || preventSend}
             >
-              <ArrowUpIcon size={16} weight="bold" aria-hidden="true" />
+              {uploading ? (
+                <CircleNotchIcon className="spin" size={16} aria-hidden="true" />
+              ) : (
+                <ArrowUpIcon size={16} weight="bold" aria-hidden="true" />
+              )}
             </button>
           </div>
         </div>

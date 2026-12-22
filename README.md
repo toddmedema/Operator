@@ -28,10 +28,11 @@ Without that, older encrypted messages stay unreadable.
   Where you drop it puts them side by side or stacked, and a button in either top bar switches. A click in the list
   replaces the side you're working in, marked by a line along its top. Drag the line between them to resize, and ✕ closes a side.
   A narrow window stacks them, and at phone width only one shows.
-- Paste a copied image into the message box and it waits there with a preview. Nothing is sent until you press Send
-  or Enter. Anything you typed with it follows as its own message.
-- Unsent text, pasted images, replies and edits are kept for each chat, through reloads and restarts, until you send
-  them or sign out. Something already on its way when you reload is not kept.
+- Files you attach with the paperclip, and copied images you paste, wait in the message box, pictures with a preview.
+  Nothing is sent until you press Send or Enter. Anything you typed with them follows as its own message.
+- Unsent text, attached files, replies and edits are kept for each chat, through reloads and restarts, until you send
+  them or sign out. A file over 50 MiB is not kept through a reload, and the box says so. Neither is something
+  already on its way when you reload.
 - Per chat (⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
   select several and do any of these but rename to all of them.
 - Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
@@ -53,7 +54,7 @@ verifying *other* users, desktop notifications.
 - The crypto database is encrypted. Its key and your access token are stored encrypted under a
   non-extractable browser key. Same-origin JavaScript can still use this key, so keep localhost:5180 dedicated to this app.
   Your password and recovery key are never persisted.
-- Unsent drafts, pasted images included, are saved encrypted the same way, so what you type into an encrypted chat
+- Unsent drafts, attached files included, are saved encrypted the same way, so what you type into an encrypted chat
   is not left readable on disk. Which chats are open, the list's tab and the search text are saved unencrypted.
   Signing out deletes all of it.
 - As in Element, the local sync cache is not encrypted: messages from **unencrypted** chats
