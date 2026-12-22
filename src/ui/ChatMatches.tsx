@@ -23,8 +23,14 @@ export function useTranscripts(client: MatrixClient, rooms: Room[], active: bool
   useEffect(() => {
     if (!active) return;
     let alive = true;
+    let due: number | undefined;
+    // Matches stream in faster than the list is worth redrawing.
     const redraw = () => {
-      if (alive) setRead((n) => n + 1);
+      if (!alive) return;
+      due ??= window.setTimeout(() => {
+        due = undefined;
+        setRead((n) => n + 1);
+      }, 150);
     };
     setErrors({});
     for (const room of rooms) {
@@ -38,6 +44,7 @@ export function useTranscripts(client: MatrixClient, rooms: Room[], active: bool
     }
     return () => {
       alive = false;
+      window.clearTimeout(due);
     };
   }, [client, ids, latest, active, tries, restores]);
 

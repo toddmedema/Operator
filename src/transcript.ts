@@ -16,9 +16,10 @@ interface Wording extends Line {
   folded: string;
 }
 
-// Going back, the largest page a server usually gives. Catching up takes small ones.
+// Going back, the largest page a server usually gives. The first one, and catching up, take small
+// ones, so that the newest matches show at once.
 const PAGE = "1000";
-const NEWER = "100";
+const SMALL = "100";
 const RETRY = 30_000;
 // Decrypted together, which is much quicker than one at a time.
 const BATCH = 100;
@@ -66,8 +67,8 @@ export class Transcript {
       if (this.known.size || this.complete) await this.readNewer(wanted, changed);
       await this.retry(wanted, changed, restores);
       while (!this.complete && wanted()) {
-        const page = await this.page(this.token);
-        await this.read(page.events);
+        const page = await this.page(this.token, this.token ? PAGE : SMALL);
+        await this.read(page.events, changed);
         this.token = page.next;
         this.complete = !page.next;
         changed();
@@ -108,7 +109,7 @@ export class Transcript {
   }
 
   /** A page of events, newest first, from `from` back, or from the latest. */
-  private async page(from?: string, limit = PAGE): Promise<{ events: IEvent[]; next?: string }> {
+  private async page(from: string | undefined, limit: string): Promise<{ events: IEvent[]; next?: string }> {
     const path = `/rooms/${encodeURIComponent(this.roomId)}/messages`;
     const params = { dir: "b", limit, filter: FILTER, ...(from ? { from } : {}) };
     for (let tries = 0; ; tries++) {
@@ -126,7 +127,7 @@ export class Transcript {
   private async readNewer(wanted: () => boolean, changed: () => void) {
     const fresh: IEvent[] = [];
     for (let from: string | undefined; ; ) {
-      const page = await this.page(from, NEWER);
+      const page = await this.page(from, SMALL);
       const met = page.events.findIndex((e) => this.known.has(e.event_id));
       fresh.push(...(met < 0 ? page.events : page.events.slice(0, met)));
       if (met >= 0 || !page.next) break;
@@ -134,28 +135,26 @@ export class Transcript {
       // Nothing is taken in until it joins up, or a gap would never be filled.
       if (!wanted()) return;
     }
-    if (!fresh.length) return;
-    await this.read(fresh);
-    changed();
+    await this.read(fresh, changed);
   }
 
   private async retry(wanted: () => boolean, changed: () => void, restores: number) {
-    const before = this.sealed.size;
     // Keys may have arrived unannounced, but trying thousands again at every new message would be a waste.
-    if (!before || !wanted() || (restores === this.restores && Date.now() - this.retried < RETRY)) return;
+    if (!this.sealed.size || !wanted() || (restores === this.restores && Date.now() - this.retried < RETRY)) return;
     this.retried = Date.now();
     this.restores = restores;
-    await this.read([...this.sealed.values()]);
-    if (this.sealed.size !== before) changed();
+    await this.read([...this.sealed.values()], changed);
   }
 
-  private async read(events: IEvent[]) {
+  /** Takes in events, newest first, saying so after each batch. */
+  private async read(events: IEvent[], changed: () => void) {
     for (let i = 0; i < events.length; i += BATCH) {
       // Decrypting thousands must not freeze typing.
       if (i) await pause(0);
       await Promise.all(events.slice(i, i + BATCH).map((data) => this.take(data)));
+      this.matches = undefined;
+      changed();
     }
-    this.matches = undefined;
   }
 
   private async take(data: IEvent) {

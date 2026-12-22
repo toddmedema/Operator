@@ -26,8 +26,8 @@ Without that, older encrypted messages stay unreadable.
   same browser tab, its search. They're marked read as any open chat is. If none of them is still there, the top chat opens.
 - Typing in the search box filters chats by name, network and latest message. From two characters it also searches the
   whole history of the chats you have open, encrypted messages included. That history is downloaded and decrypted in
-  this browser when first searched (a long chat takes a while, newest matches first), and kept in memory only, until
-  you reload or close the tab. It matches parts of words, ignoring capitals and accents, and every word has to appear.
+  this browser when first searched, newest first, with matches showing as they're found (a long chat takes a while),
+  and kept in memory only, until you reload or close the tab. It matches parts of words, ignoring capitals and accents, and every word has to appear.
   Messages this browser has no key for can't be searched, and it says how many.
 - Press Enter to also search your other chats through your homeserver; your search text is sent to it only then. It
   finds whole words in **unencrypted** messages in chats you're in. Encrypted chats you haven't opened aren't searched.
