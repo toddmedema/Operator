@@ -101,12 +101,16 @@ export async function downloadMedia(
     const type = SAFE_TYPES.has(declared) ? declared : "application/octet-stream";
     return new Blob([data], { type });
   } finally {
-    const next = queue.values().next().value;
-    if (next) {
-      queue.delete(next);
-      next();
-    } else running--;
+    releaseSlot();
   }
+}
+
+function releaseSlot() {
+  const next = queue.values().next().value;
+  if (next) {
+    queue.delete(next);
+    next();
+  } else running--;
 }
 
 /** A blob URL that counts against the live-blob limit until released. */
@@ -202,3 +206,20 @@ export async function sendFile(client: MatrixClient, roomId: string, file: File)
   }
   await client.sendMessage(roomId, content);
 }
+
+// shared history arrives through the SDK's authenticated media endpoint, not loadMedia.
+// Apply the same streaming limit before the SDK can call response.blob().
+export const boundedSdkFetch: typeof fetch = async (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : String(input));
+  if (!/\/_matrix\/(?:client\/v1\/media|media\/[^/]+)\/download\//.test(url.pathname)) return fetch(input, init);
+  const timeout = AbortSignal.timeout(60_000);
+  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  await slot(signal);
+  try {
+    const response = await fetch(input, { ...init, signal, cache: "no-store" });
+    const data = await boundedData(response, 50 * MiB);
+    return new Response(data, { status: response.status, headers: response.headers });
+  } finally {
+    releaseSlot();
+  }
+};

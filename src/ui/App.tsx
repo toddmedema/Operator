@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
-import { completeSso } from "../login";
+import { completeSso, takeSsoCallback } from "../login";
 import { finishLogout, firstSync, logout, startClient, wipeLocalData } from "../matrix";
 import { loadSession, saveSession, type Session } from "../session";
 import { Login } from "./Login";
@@ -49,10 +49,11 @@ async function connect(session: Session): Promise<State> {
 }
 
 async function boot(): Promise<State> {
-  if (!(await lock)) return { view: "elsewhere" };
   try {
+    const callback = takeSsoCallback();
+    if (!(await lock)) return { view: "elsewhere" };
     await finishLogout();
-    const fresh = await completeSso();
+    const fresh = await completeSso(callback);
     if (fresh) {
       await wipeLocalData();
       await saveSession(fresh);

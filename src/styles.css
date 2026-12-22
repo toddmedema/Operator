@@ -2,11 +2,13 @@
   color-scheme: light dark;
   --bg: #fff; --side: #f5f6f8; --line: #e3e6ea; --text: #17191c; --dim: #6b7280;
   --accent: #0a7d63; --on: #e2f1ed; --warn: #fff3cd; --bad: #c0362c; --theirs: #eef0f3; --mine: #d2ebe4; --caution: #b45309;
+  --pop: #fff; --shadow: rgb(0 0 0 / .18);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #15171a; --side: #1c1f24; --line: #2d3138; --text: #e7e9ec; --dim: #969ca6;
     --accent: #2fbf9a; --on: #1f3a35; --warn: #4a3d12; --bad: #ff7b6f; --theirs: #25292f; --mine: #1f3f38; --caution: #f5b942;
+    --pop: #262a31; --shadow: rgb(0 0 0 / .55);
   }
 }
 * { box-sizing: border-box; }
@@ -38,7 +40,8 @@ h1 { font-size: 22px; } h2 { font-size: 16px; margin: 0; } h3 { margin-top: 0; }
 .verified { display: flex; align-items: center; gap: 6px; }
 .verified svg { color: var(--accent); }
 /* Icon-only controls share one keyboard focus ring. */
-.back:focus-visible, .more:focus-visible, .actions button:focus-visible, .attach:has(input:focus-visible) {
+.back:focus-visible, .more:focus-visible, .actions button:focus-visible, .attach:has(input:focus-visible),
+.compact .list-foot button:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px;
 }
 
@@ -46,22 +49,44 @@ h1 { font-size: 22px; } h2 { font-size: 16px; margin: 0; } h3 { margin-top: 0; }
 .banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 14px; background: var(--on); border-bottom: 1px solid var(--line); }
 .banner.warn { background: var(--warn); }
 .banner progress { width: 160px; accent-color: var(--accent); }
-.panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 360px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-aside { display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: 1px solid var(--line); }
+.panes { flex: 1; min-height: 0; display: grid; grid-template-columns: min(var(--side-width, 360px), 60vw) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+aside { container: side / inline-size; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--side); border-right: 1px solid var(--line); }
 main { min-height: 0; }
-aside footer { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); overflow: hidden; }
+aside footer { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); }
+aside footer span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+aside footer button { flex: none; }
+/* Straddles the sidebar's border, and shows itself only while in use. */
+.resize { position: absolute; z-index: 5; top: 0; bottom: 0; right: -4px; width: 7px; cursor: col-resize; touch-action: none; outline: none; }
+.resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; }
+.resize:hover::after, .resize:focus-visible::after, .resize.dragging::after { background: var(--accent); }
 .list-head { padding: 10px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--line); }
 .tabs, .bulk { display: flex; flex-wrap: wrap; gap: 6px; }
 .tabs button.on { background: var(--on); border-color: var(--accent); }
+.list-foot { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
+.bulk-head { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
 .bulk button { font-size: 12px; padding: 3px 8px; }
 .push { margin-left: auto; }
 
 .chats { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
 .chats li { position: relative; display: flex; align-items: center; content-visibility: auto; contain-intrinsic-size: auto 58px; }
-.chats li:has(.menu) { content-visibility: visible; flex-wrap: wrap; }
 .chats li.on { background: var(--on); }
-.chats li > input { margin-left: 10px; }
-button.chat { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; text-align: left; background: none; border: 0; border-radius: 0; padding: 9px 8px 9px 12px; }
+.chats li.picked { background: color-mix(in srgb, var(--accent) 20%, var(--side)); }
+.chats li.picked :is(.preview, .time, .pinned, .muted) { color: color-mix(in srgb, var(--text) 70%, transparent); }
+/* While selecting, the open chat keeps an edge marker, and looks selected only if it is. */
+.chats:has(.picked) li.on { box-shadow: inset 3px 0 0 var(--accent); }
+.chats:has(.picked) li.on:not(.picked) { background: none; }
+button.chat { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; text-align: left; background: none; border: 0; border-radius: 0; padding: 9px 12px; -webkit-user-select: none; user-select: none; }
+.face { position: relative; flex: none; display: flex; }
+.check { display: flex; align-items: center; justify-content: center; position: absolute; right: -5px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--side); background: var(--accent); color: var(--bg); }
+/* Icons only: centred avatars, with no scrollbar taking width from them. */
+.compact .chats { scrollbar-width: none; }
+.compact button.chat { justify-content: center; padding: 9px 0; }
+.compact .face .badge { position: absolute; top: -6px; right: -10px; box-sizing: content-box; min-width: 8px; height: 15px; line-height: 15px; padding: 0 4px; font-size: 10px; border: 2px solid var(--side); }
+.compact .face .badge:empty { width: 10px; height: 10px; min-width: 0; padding: 0; top: -2px; right: -3px; }
+.compact .check { right: -8px; width: 16px; height: 16px; }
+.compact .list-foot { align-items: center; padding: 8px 4px; }
+.compact .list-foot button { padding: 4px 8px; white-space: nowrap; }
+.compact .list-foot [role=status] { display: flex; color: var(--dim); }
 .chat-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .row { display: flex; gap: 6px; align-items: center; }
 .name, .preview { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -72,10 +97,15 @@ button.chat { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: cent
 .badge { min-width: 10px; height: 18px; border-radius: 9px; background: var(--accent); color: var(--bg); font-size: 11px; font-weight: 700; text-align: center; padding: 0 5px; line-height: 18px; }
 .badge:empty { height: 10px; padding: 0; }
 .badge.hl { background: var(--bad); }
-button.more { display: inline-flex; border: 0; background: none; color: var(--dim); margin-right: 4px; padding: 5px; }
-button.more:hover, button.more[aria-expanded="true"] { background: var(--line); color: var(--text); }
-.menu { width: 100%; display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px 10px 58px; }
-.menu button { font-size: 12px; padding: 3px 8px; }
+/* Floats over the row's right edge. The margins cancel its width, so the row keeps the full sidebar. */
+button.more { display: inline-flex; justify-content: center; position: relative; flex: none; width: 32px; margin: 0 8px 0 -40px; padding: 4px 0; background: var(--pop); color: var(--dim); box-shadow: 0 1px 4px var(--shadow); opacity: 0; pointer-events: none; }
+.chats li:hover > .more, .chats li:has(:focus-visible) > .more, .chats li > .more[aria-expanded=true] { opacity: 1; pointer-events: auto; }
+button.more:hover, button.more[aria-expanded=true] { background: var(--line); color: var(--text); }
+/* Placed by Dropdown.tsx, beside the button that opened it. */
+.dropdown { position: fixed; z-index: 9; min-width: 170px; max-height: calc(100vh - 8px); overflow-y: auto; display: flex; flex-direction: column; padding: 4px; background: var(--pop); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px var(--shadow); }
+.dropdown button { flex: none; border: 0; background: none; border-radius: 6px; padding: 6px 10px; text-align: left; }
+.dropdown button:hover:not(:disabled), .dropdown button:focus-visible { background: var(--on); outline: none; }
+.dropdown hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 .danger { color: var(--bad); }
 .empty { justify-content: center; padding: 24px; }
 
@@ -137,6 +167,7 @@ button.more:hover, button.more[aria-expanded="true"] { background: var(--line); 
 .attach { display: inline-flex; cursor: pointer; padding: 8px; border-radius: 8px; color: var(--dim); }
 .attach:hover, .attach:has(input:focus-visible) { color: var(--accent); }
 .attach:has(input:disabled) { cursor: default; color: var(--dim); }
+.attach:has(input:disabled) svg:not(.spin) { opacity: .5; }
 .attach input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
 .modal { position: fixed; inset: 0; background: rgb(0 0 0 / .5); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
@@ -148,6 +179,7 @@ button.more:hover, button.more[aria-expanded="true"] { background: var(--line); 
 @media (max-width: 720px) {
   .panes { grid-template-columns: minmax(0, 1fr); }
   .app.has-chat aside, .app:not(.has-chat) main { display: none; }
+  .resize { display: none; }
   .back { display: inline-flex; }
   .bubble { max-width: 85%; }
   .actions { top: -20px; }
@@ -157,3 +189,12 @@ button.more:hover, button.more[aria-expanded="true"] { background: var(--line); 
 .blocked li { justify-content: space-between; gap: 8px; padding: 8px 12px; }
 .chats[hidden] { display: none; }
 .tabs button { padding: 5px 8px; }
+
+.recipients { padding: 5px 14px; font-size: 13px; border-bottom: 1px solid var(--line); max-height: 25%; overflow: auto; overflow-wrap: anywhere; }
+.recipients summary { cursor: pointer; }
+/* A narrow chat list gives its width to names. Last, so it wins over the rules above. */
+@container side (max-width: 319px) {
+  .chats .net { display: none; }
+  .tabs { flex-wrap: nowrap; gap: 4px; }
+  .tabs button { padding: 5px 6px; font-size: 13px; }
+}

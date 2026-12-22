@@ -1,12 +1,7 @@
 import { useEffect, useState } from "react";
 import { EventStatus, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { contentOf, plainBody, safeHtml } from "../content";
-import {
-  CryptoEvent,
-  DecryptionFailureCode,
-  EventShieldColour,
-  EventShieldReason,
-} from "matrix-js-sdk/lib/crypto-api";
+import { CryptoEvent, DecryptionFailureCode, EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
 import { ArrowBendUpLeftIcon } from "@phosphor-icons/react/ArrowBendUpLeft";
 import { DownloadSimpleIcon } from "@phosphor-icons/react/DownloadSimple";
 import { ImageIcon } from "@phosphor-icons/react/Image";
@@ -94,7 +89,8 @@ function Media({ client, content, sticker }: { client: MatrixClient; content: an
 const undecryptable: Partial<Record<DecryptionFailureCode, string>> = {
   [DecryptionFailureCode.MEGOLM_UNKNOWN_INBOUND_SESSION_ID]: "The sender hasn’t shared its key with this session.",
   [DecryptionFailureCode.MEGOLM_KEY_WITHHELD]: "The sender withheld its key from this session.",
-  [DecryptionFailureCode.MEGOLM_KEY_WITHHELD_FOR_UNVERIFIED_DEVICE]: "The sender only shares keys with verified sessions.",
+  [DecryptionFailureCode.MEGOLM_KEY_WITHHELD_FOR_UNVERIFIED_DEVICE]:
+    "The sender only shares keys with verified sessions.",
   [DecryptionFailureCode.OLM_UNKNOWN_MESSAGE_INDEX]: "The key this session got doesn’t reach back to this message.",
   [DecryptionFailureCode.HISTORICAL_MESSAGE_NO_KEY_BACKUP]:
     "Sent before you signed in here, and there is no key backup.",
@@ -230,6 +226,7 @@ export function Message({ client, room, event, grouped, onReply, onEdit, onError
   const react = (key: string) => {
     setPicking(false);
     const own = reactions.get(key)?.own;
+    if (!own && !QUICK.includes(key)) return;
     run(
       own
         ? client.redactEvent(room.roomId, own)
@@ -267,8 +264,8 @@ export function Message({ client, room, event, grouped, onReply, onEdit, onError
                 {replied && client.isUserIgnored(replied.getSender()!)
                   ? "A message from someone you blocked"
                   : replied
-                  ? `${replied.sender?.name ?? replied.getSender()}: ${plainBody(replied).slice(0, 120)}`
-                  : "In reply to an earlier message"}
+                    ? `${replied.sender?.name ?? replied.getSender()}: ${plainBody(replied).slice(0, 120)}`
+                    : "In reply to an earlier message"}
               </blockquote>
             )}
             <Body client={client} event={event} />
@@ -278,9 +275,13 @@ export function Message({ client, room, event, grouped, onReply, onEdit, onError
               {event.status === EventStatus.NOT_SENT ? (
                 <>
                   <span className="error">Not sent</span>
-                  <button className="link" onClick={() => run(client.resendEvent(event, room))}>
-                    Retry
-                  </button>
+                  {event.isEncrypted() ? (
+                    <span>Discard and resend to check recipients again.</span>
+                  ) : (
+                    <button className="link" onClick={() => run(client.resendEvent(event, room))}>
+                      Retry
+                    </button>
+                  )}
                   <button className="link" onClick={() => client.cancelPendingEvent(event)}>
                     Discard
                   </button>
@@ -343,7 +344,13 @@ export function Message({ client, room, event, grouped, onReply, onEdit, onError
         {reactions.size > 0 && (
           <div className="reactions">
             {[...reactions].map(([key, r]) => (
-              <button key={key} className={r.own ? "on" : ""} onClick={() => react(key)}>
+              <button
+                key={key}
+                disabled={!r.own && !QUICK.includes(key)}
+                title="Reactions are public to the homeserver"
+                className={r.own ? "on" : ""}
+                onClick={() => react(key)}
+              >
                 {key.slice(0, 16)} {r.count}
               </button>
             ))}

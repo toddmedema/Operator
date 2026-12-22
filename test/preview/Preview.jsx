@@ -43,7 +43,7 @@ function say(who, body, over = {}) {
   };
 }
 
-function chat(name, events, { members = 2, bridge, tags = {}, unread = 0, data = {}, reactions = {}, encrypted = false } = {}) {
+function chat(name, events, { members = 2, bridge, tags = {}, unread = 0, data = {}, reactions = {}, encrypted = false, people = [] } = {}) {
   const state = bridge ? [{ getContent: () => ({ protocol: { displayname: bridge } }) }] : [];
   return {
     roomId: `!${name}`,
@@ -63,7 +63,7 @@ function chat(name, events, { members = 2, bridge, tags = {}, unread = 0, data =
     getInvitedMemberCount: () => 0,
     getMembers: () => [],
     getMember: () => null,
-    getEncryptionTargetMembers: async () => [],
+    getEncryptionTargetMembers: async () => people.map((userId) => ({ userId, membership: "join" })),
     hasEncryptionStateEvent: () => encrypted,
     hasUserReadEvent: () => !unread,
     loadMembersIfNeeded: async () => {},
@@ -139,7 +139,8 @@ const rooms = [
       say("carol", { msgtype: "m.image", body: "huge.png", url: "mxc://test/huge" }),
       say("me", "This one did not send", { status: "not_sent" }),
     ],
-    { encrypted: true },
+    // A blocked member who can still read, for the header warning.
+    { encrypted: true, people: ["@carol:test", "@dave:test"] },
   ),
   chat("Old archive with a very long name that has to be cut off somewhere", [say("carol", "Bye")], {
     tags: { "m.lowpriority": {} },
@@ -158,10 +159,11 @@ export const client = {
   getVisibleRooms: () => rooms,
   getRoom: (id) => rooms.find((r) => r.roomId === id),
   getIgnoredUsers: () => [],
-  isUserIgnored: () => false,
+  isUserIgnored: (id) => id === "@dave:test",
   getCrypto: () => ({
     getDeviceVerificationStatus: async () => ({ crossSigningVerified: true }),
     getKeyBackupInfo: async () => null,
+    getUserVerificationStatus: async () => ({ needsUserApproval: false }),
     isEncryptionEnabledInRoom: async (id) => id === "!Carol Placeholder",
   }),
   mxcUrlToHttp: (mxc) => (mxc.endsWith("alice") ? picture(72, 72) : picture(320, 200)),

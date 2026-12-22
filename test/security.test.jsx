@@ -158,6 +158,7 @@ test("identity checks include members beyond the first 200", async () => {
     getAccountData: () => null,
   };
   const c = Object.assign(new EventEmitter(), {
+    isUserIgnored: () => false,
     scrollback: async () => {},
     getCrypto: () => ({
       isEncryptionEnabledInRoom: async () => true,
@@ -165,5 +166,5 @@ test("identity checks include members beyond the first 200", async () => {
     }),
   });
   render(<RoomView client={c} chat={{ room, name: "test" }} version={1} />);
-  await screen.findByText("@user200");
+  await screen.findByText("@user200", {selector: ".banner strong"});
 });

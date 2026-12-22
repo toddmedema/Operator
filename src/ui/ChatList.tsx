@@ -1,15 +1,23 @@
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import { BellSlashIcon } from "@phosphor-icons/react/BellSlash";
+import { CheckIcon } from "@phosphor-icons/react/Check";
+import { CircleNotchIcon } from "@phosphor-icons/react/CircleNotch";
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree";
 import { PushPinIcon } from "@phosphor-icons/react/PushPin";
+import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { blockTarget, confirmAndBlock, markKnown, unblock } from "../contacts";
 import { applyAction, setNickname, type Action, type Chat } from "../chats";
 import { Avatar, roomAvatar } from "./Avatar";
+import { Dropdown } from "./Dropdown";
 import { Mark } from "./Mark";
 import { NewMark } from "./NewMark";
 
 type Filter = "all" | "unread" | "archived" | "blocked";
+
+const BULK = ["read", "pin", "unpin", "mute", "unmute", "archive", "unarchive", "leave"] as const;
+
+const bulkLabel = (a: Action) => (a === "read" ? "Mark read" : a[0].toUpperCase() + a.slice(1));
 
 function when(ts: number): string {
   if (!ts) return "";
@@ -27,34 +35,86 @@ interface Props {
   selected: string | null;
   onSelect: (id: string | null) => void;
   onRenamed: () => void;
+  /** Only the avatars, for a sidebar dragged to its narrowest. */
+  compact?: boolean;
 }
 
-export function ChatList({ client, chats, selected, onSelect, onRenamed }: Props) {
+export function ChatList({ client, chats, selected, onSelect, onRenamed, compact = false }: Props) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [menu, setMenu] = useState<string | null>(null);
+  // Which chat's menu is open. A null id is the menu for the selection.
+  const [menu, setMenu] = useState<{ id: string | null; anchor: HTMLElement } | null>(null);
   const [status, setStatus] = useState("");
+  const rangeStart = useRef<string | null>(null);
+  const lastPicked = useRef<HTMLElement | null>(null);
 
-  const q = query.trim().toLowerCase();
+  // The icons-only strip has no search box or tabs, so it always shows the main list.
+  const q = compact ? "" : query.trim().toLowerCase();
+  const tab = compact ? "all" : filter;
   const visible = chats.filter((c) => {
     if (q) {
       // Searching covers everything, archived chats included.
       return [c.name, c.originalName, c.network ?? "", c.preview].some((s) => s.toLowerCase().includes(q));
     }
-    if (filter === "blocked") return false;
-    if (filter === "archived") return c.archived;
+    if (tab === "blocked") return false;
+    if (tab === "archived") return c.archived;
     if (c.archived) return false;
-    return filter !== "unread" || c.unread || c.id === selected;
+    return tab !== "unread" || c.unread || c.id === selected;
   });
-  const chosen = chats.filter((c) => picked.has(c.id));
+  // Only what is listed, so an action never reaches a chat you can't see.
+  const chosen = visible.filter((c) => picked.has(c.id));
+  const picking = chosen.length > 0;
+  const busy = status.startsWith("Updating");
+  const menuChat = menu?.id ? chats.find((c) => c.id === menu.id) : undefined;
 
+  const clearPicked = () => setPicked(new Set());
+
+  useEffect(() => {
+    if (!picking) return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) clearPicked();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [picking]);
+
+  // The action bar takes its room from the bottom of the list, maybe from under the row just picked.
+  useLayoutEffect(() => {
+    if (picking) lastPicked.current?.scrollIntoView?.({ block: "nearest" });
+  }, [picking]);
+
+  /** Click opens. Ctrl/⌘-click adds or removes one chat, and Shift-click takes a whole range. */
+  const click = (id: string, e: MouseEvent) => {
+    const toggle = e.ctrlKey || e.metaKey;
+    if (!toggle && !e.shiftKey) {
+      rangeStart.current = id;
+      clearPicked();
+      return onSelect(id);
+    }
+    lastPicked.current = e.currentTarget as HTMLElement;
+    const ids = visible.map((c) => c.id);
+    // The open chat is already highlighted, so a new selection builds on it, as in a file list.
+    const open = selected && ids.includes(selected) ? selected : null;
+    if (e.shiftKey) {
+      const start = rangeStart.current && ids.includes(rangeStart.current) ? rangeStart.current : (open ?? id);
+      const [first, last] = [ids.indexOf(start), ids.indexOf(id)].sort((a, b) => a - b);
+      const range = ids.slice(first, last + 1);
+      rangeStart.current = start;
+      return setPicked(new Set(toggle ? [...picked, ...range] : range));
+    }
+    rangeStart.current = id;
+    if (!picked.size) return setPicked(new Set(open ? [open, id] : [id]));
+    const next = new Set(picked);
+    if (!next.delete(id)) next.add(id);
+    setPicked(next);
+  };
+
+  /** Returns false if it was called off. */
   const act = async (targets: Chat[], action: Action) => {
-    setMenu(null);
     if (action === "leave") {
       const what = targets.length === 1 ? `“${targets[0].name}”` : `${targets.length} chats`;
-      if (!confirm(`Leave ${what}? You may not be able to rejoin, and the history will be removed for you.`)) return;
+      if (!confirm(`Leave ${what}? You may not be able to rejoin, and the history will be removed for you.`)) return false;
       if (targets.some((c) => c.id === selected)) onSelect(null);
     }
     let failed = 0;
@@ -68,11 +128,14 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed }: Props
       }
     }
     setStatus(failed ? `${failed} update(s) failed. Try again in a moment.` : "");
-    setPicked(new Set());
+    return true;
+  };
+
+  const actOnChosen = async (action: Action) => {
+    if (await act(chosen, action)) clearPicked();
   };
 
   const attempt = async (work: () => Promise<unknown>) => {
-    setMenu(null);
     setStatus("");
     try {
       await work();
@@ -89,63 +152,51 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed }: Props
       if (done === "left" && chat.id === selected) onSelect(null);
     });
 
-  const blocked = filter === "blocked" && !q ? client.getIgnoredUsers() : null;
+  const blocked = tab === "blocked" && !q ? client.getIgnoredUsers() : null;
 
   const rename = (chat: Chat) => {
-    setMenu(null);
     const name = prompt(`Your name for this chat (blank restores “${chat.originalName}”)`, chat.name);
     if (name === null) return;
     setNickname(client, chat.id, name === chat.originalName ? "" : name);
     onRenamed();
   };
 
-  const toggle = (id: string) => {
-    const next = new Set(picked);
-    if (!next.delete(id)) next.add(id);
-    setPicked(next);
-  };
-
   const archivedUnread = chats.filter((c) => c.archived && c.unread).length;
+
+  const bulkButtons = (role?: "menuitem") =>
+    BULK.map((a) => (
+      <button
+        key={a}
+        role={role}
+        className={a === "leave" ? "danger" : undefined}
+        disabled={busy}
+        onClick={() => void actOnChosen(a)}
+      >
+        {bulkLabel(a)}
+      </button>
+    ));
 
   return (
     <>
-      <div className="list-head">
-        <input
-          type="search"
-          placeholder="Search people and chats"
-          aria-label="Search people and chats"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <div className="tabs">
-          {(["all", "unread", "archived", "blocked"] as const).map((f) => (
-            <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
-              {f[0].toUpperCase() + f.slice(1)}
-              {f === "archived" && archivedUnread > 0 && ` (${archivedUnread})`}
-            </button>
-          ))}
-          <button
-            className={`push ${picking ? "on" : ""}`}
-            onClick={() => {
-              setPicking(!picking);
-              setPicked(new Set());
-            }}
-          >
-            {picking ? "Done" : "Select"}
-          </button>
-        </div>
-        {picking && (
-          <div className="bulk">
-            <button onClick={() => setPicked(new Set(visible.map((c) => c.id)))}>All ({visible.length})</button>
-            {(["read", "pin", "unpin", "mute", "unmute", "archive", "unarchive", "leave"] as const).map((a) => (
-              <button key={a} disabled={!chosen.length || !!status.startsWith("Updating")} onClick={() => act(chosen, a)}>
-                {a === "read" ? "Mark read" : a[0].toUpperCase() + a.slice(1)}
+      {!compact && (
+        <div className="list-head">
+          <input
+            type="search"
+            placeholder="Search"
+            aria-label="Search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <div className="tabs">
+            {(["all", "unread", "archived", "blocked"] as const).map((f) => (
+              <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
+                {f[0].toUpperCase() + f.slice(1)}
+                {f === "archived" && archivedUnread > 0 && ` (${archivedUnread})`}
               </button>
             ))}
           </div>
-        )}
-        {status && <div className="muted small">{status}</div>}
-      </div>
+        </div>
+      )}
 
       {blocked && (
         <ul className="chats blocked">
@@ -161,13 +212,37 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed }: Props
 
       <ul className="chats" hidden={!!blocked}>
         {visible.map((c) => (
-          <li key={c.id} className={`${c.id === selected ? "on" : ""} ${c.unread ? "unread" : ""}`}>
-            {picking && (
-              <input type="checkbox" checked={picked.has(c.id)} onChange={() => toggle(c.id)} aria-label={c.name} />
-            )}
-            <button className="chat" onClick={() => (picking ? toggle(c.id) : onSelect(c.id))}>
-              <Avatar client={client} mxc={roomAvatar(c.room)} name={c.name} />
-              <span className="chat-text">
+          <li
+            key={c.id}
+            className={`${c.id === selected ? "on" : ""} ${c.unread ? "unread" : ""} ${picked.has(c.id) ? "picked" : ""}`}
+          >
+            <button
+              className="chat"
+              title={compact ? c.name : undefined}
+              aria-current={c.id === selected || undefined}
+              aria-pressed={picking ? picked.has(c.id) : undefined}
+              onClick={(e) => click(c.id, e)}
+              // A Mac turns Control-click into a context menu instead of a click.
+              onContextMenu={(e) => {
+                if (!e.ctrlKey) return;
+                e.preventDefault();
+                click(c.id, e);
+              }}
+            >
+              <span className="face">
+                <Avatar client={client} mxc={roomAvatar(c.room)} name={c.name} />
+                {picked.has(c.id) && (
+                  <span className="check">
+                    <CheckIcon size={10} weight="bold" aria-hidden="true" />
+                  </span>
+                )}
+                {compact && c.unread && (
+                  <span className={`badge ${c.highlight ? "hl" : ""}`} aria-hidden="true">
+                    {c.count > 99 ? "99+" : c.count || ""}
+                  </span>
+                )}
+              </span>
+              <span className={compact ? "sr-only" : "chat-text"}>
                 <span className="row">
                   <span className="name">
                     {c.pinned && (
@@ -187,46 +262,117 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed }: Props
                       <BellSlashIcon size={14} weight="fill" />
                     </Mark>
                   )}
-                  {c.network && <span className="net">{c.network}</span>}
+                  {c.network && <span className="net" title="Unverified network label supplied by the room">? {c.network}</span>}
                   {c.unread && <span className={`badge ${c.highlight ? "hl" : ""}`}>{c.count || ""}</span>}
                 </span>
               </span>
             </button>
-            <button
-              className="more"
-              title="Options"
-              aria-label={`Options for ${c.name}`}
-              aria-expanded={menu === c.id}
-              onClick={() => setMenu(menu === c.id ? null : c.id)}
-            >
-              <DotsThreeIcon size={20} weight="bold" aria-hidden="true" />
-            </button>
-            {menu === c.id && (
-              <div className="menu">
-                <button onClick={() => act([c], c.pinned ? "unpin" : "pin")}>{c.pinned ? "Unpin" : "Pin to top"}</button>
-                <button onClick={() => act([c], c.unread ? "read" : "unread")}>
-                  {c.unread ? "Mark read" : "Mark unread"}
-                </button>
-                <button onClick={() => act([c], c.muted ? "unmute" : "mute")}>{c.muted ? "Unmute" : "Mute"}</button>
-                <button onClick={() => act([c], c.archived ? "unarchive" : "archive")}>
-                  {c.archived ? "Unarchive" : "Archive"}
-                </button>
-                <button onClick={() => rename(c)}>Rename</button>
-                {c.isNew && !c.failed && (
-                  <button onClick={() => void attempt(() => markKnown(client, c.room))}>Mark as known</button>
-                )}
-                <button className="danger" onClick={() => void blockChat(c)}>
-                  Block…
-                </button>
-                <button className="danger" onClick={() => act([c], "leave")}>
-                  Leave
-                </button>
-              </div>
+            {!compact && (
+              <button
+                className="more"
+                title="Options"
+                aria-label={`Options for ${c.name}`}
+                aria-haspopup="menu"
+                aria-expanded={menu?.id === c.id}
+                onClick={(e) => setMenu(menu?.id === c.id ? null : { id: c.id, anchor: e.currentTarget })}
+              >
+                <DotsThreeIcon size={20} weight="bold" aria-hidden="true" />
+              </button>
             )}
           </li>
         ))}
-        {!visible.length && <li className="empty muted">Nothing here</li>}
+        {!visible.length && !compact && <li className="empty muted">Nothing here</li>}
       </ul>
+
+      {/* Below the list, so selecting a chat never shifts the rows under the pointer. */}
+      {(status || picking) && (
+        <div className="list-foot">
+          {status &&
+            (compact ? (
+              <span role="status" title={status}>
+                {busy ? (
+                  <CircleNotchIcon className="spin" size={18} aria-hidden="true" />
+                ) : (
+                  <WarningIcon className="shield" size={18} weight="fill" aria-hidden="true" />
+                )}
+                <span className="sr-only">{status}</span>
+              </span>
+            ) : (
+              <div className="muted small" role="status">
+                {status}
+              </div>
+            ))}
+          {picking &&
+            (compact ? (
+              <button
+                title={`Actions for ${chosen.length} selected`}
+                aria-label={`Actions for ${chosen.length} selected`}
+                aria-haspopup="menu"
+                aria-expanded={menu?.id === null}
+                onClick={(e) => setMenu(menu ? null : { id: null, anchor: e.currentTarget })}
+              >
+                {chosen.length} <DotsThreeIcon className="inline" size={16} weight="bold" aria-hidden="true" />
+              </button>
+            ) : (
+              <>
+                <div className="bulk-head">
+                  <strong>{chosen.length} selected</strong>
+                  <button className="link push" onClick={() => setPicked(new Set(visible.map((c) => c.id)))}>
+                    Select all ({visible.length})
+                  </button>
+                  <button className="link" onClick={clearPicked}>
+                    Clear
+                  </button>
+                </div>
+                <div className="bulk" role="group" aria-label="Actions for selected chats">
+                  {bulkButtons()}
+                </div>
+              </>
+            ))}
+        </div>
+      )}
+
+      {menu && menuChat && (
+        <Dropdown key={menuChat.id} anchor={menu.anchor} label={`Options for ${menuChat.name}`} onClose={() => setMenu(null)}>
+          <button role="menuitem" onClick={() => void act([menuChat], menuChat.pinned ? "unpin" : "pin")}>
+            {menuChat.pinned ? "Unpin" : "Pin to top"}
+          </button>
+          <button role="menuitem" onClick={() => void act([menuChat], menuChat.unread ? "read" : "unread")}>
+            {menuChat.unread ? "Mark read" : "Mark unread"}
+          </button>
+          <button role="menuitem" onClick={() => void act([menuChat], menuChat.muted ? "unmute" : "mute")}>
+            {menuChat.muted ? "Unmute" : "Mute"}
+          </button>
+          <button role="menuitem" onClick={() => void act([menuChat], menuChat.archived ? "unarchive" : "archive")}>
+            {menuChat.archived ? "Unarchive" : "Archive"}
+          </button>
+          <button role="menuitem" onClick={() => rename(menuChat)}>
+            Rename
+          </button>
+          {menuChat.isNew && !menuChat.failed && (
+            <button role="menuitem" onClick={() => void attempt(() => markKnown(client, menuChat.room))}>
+              Mark as known
+            </button>
+          )}
+          <hr />
+          <button role="menuitem" className="danger" onClick={() => void blockChat(menuChat)}>
+            Block…
+          </button>
+          <button role="menuitem" className="danger" onClick={() => void act([menuChat], "leave")}>
+            Leave
+          </button>
+        </Dropdown>
+      )}
+
+      {menu && menu.id === null && picking && (
+        <Dropdown key="selection" anchor={menu.anchor} label="Actions for selected chats" onClose={() => setMenu(null)}>
+          {bulkButtons("menuitem")}
+          <hr />
+          <button role="menuitem" onClick={clearPicked}>
+            Clear selection
+          </button>
+        </Dropdown>
+      )}
     </>
   );
 }
