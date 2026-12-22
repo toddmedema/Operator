@@ -19,7 +19,7 @@ Without that, older encrypted messages stay unreadable.
 
 ## What differs from Element
 
-- One list. No People/Rooms split, no network sidebar. Spaces are not listed. Bridged chats show the network name the room supplies. Anyone allowed to edit room state can claim a bridge, so new contacts' labels carry a ?.
+- One list. No People/Rooms split, no network sidebar. Spaces are not listed. Bridged chats show the network name the room supplies. Anyone allowed to edit room state can claim a bridge, so for new contacts the chat header and a tooltip call the label unverified.
 - Every invite is accepted automatically.
 - Opening the app opens the chat at the top of the list, once the server has answered, and marks it read.
 - Per chat (⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to

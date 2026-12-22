@@ -266,9 +266,9 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed, compact
                     </Mark>
                   )}
                   {c.network && (
-                    // A stranger's room can claim any network, so only new chats are flagged.
+                    // A stranger's room can claim any network. The New chip flags those, and hovering says why.
                     <span className="net" title={c.isNew ? "Unverified network label supplied by the room" : undefined}>
-                      {c.isNew ? `? ${c.network}` : c.network}
+                      {c.network}
                     </span>
                   )}
                   {c.unread && <span className={`badge ${c.highlight ? "hl" : ""}`}>{c.count || ""}</span>}
