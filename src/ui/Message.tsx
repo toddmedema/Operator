@@ -225,47 +225,100 @@ export function Message({ client, room, event, grouped, onReply, onEdit, onError
     );
   };
 
+  // Your messages sit on the right with no avatar or name; everyone else's sit on the left.
   return (
-    <div className={`message ${grouped ? "grouped" : ""}`}>
-      <div className="gutter">
-        {!grouped && <Avatar client={client} mxc={event.sender?.getMxcAvatarUrl()} name={sender} />}
-      </div>
-      <div className="bubble">
+    <div className={`message ${grouped ? "grouped" : ""} ${mine ? "mine" : ""}`}>
+      {!mine && (
+        <div className="gutter">
+          {!grouped && <Avatar client={client} mxc={event.sender?.getMxcAvatarUrl()} name={sender} />}
+        </div>
+      )}
+      <div className="column">
         {!grouped && (
           <div className="meta">
-            <strong title={event.getSender()}>{sender}</strong>
+            {mine ? <span className="sr-only">You</span> : <strong title={event.getSender()}>{sender}</strong>}
             <span className="time">
               {new Date(event.getTs()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
             </span>
           </div>
         )}
-        {replyId && (
-          <blockquote className="reply">
-            {replied && client.isUserIgnored(replied.getSender()!)
-              ? "A message from someone you blocked"
-              : replied
-              ? `${replied.sender?.name ?? replied.getSender()}: ${plainBody(replied).slice(0, 120)}`
-              : "In reply to an earlier message"}
-          </blockquote>
-        )}
-        <Body client={client} event={event} />
-        <span className="flags">
-          <Shield client={client} event={event} />
-          {event.replacingEventId() && !event.isRedacted() && <span className="muted small">(edited)</span>}
-          {event.status === EventStatus.NOT_SENT ? (
-            <>
-              <span className="error">Not sent</span>
-              <button className="link" onClick={() => run(client.resendEvent(event, room))}>
-                Retry
-              </button>
-              <button className="link" onClick={() => client.cancelPendingEvent(event)}>
-                Discard
-              </button>
-            </>
-          ) : (
-            event.status && <span className="muted small">Sending…</span>
+        <div className="line">
+          <div className="bubble">
+            {replyId && (
+              <blockquote className="reply">
+                {replied && client.isUserIgnored(replied.getSender()!)
+                  ? "A message from someone you blocked"
+                  : replied
+                  ? `${replied.sender?.name ?? replied.getSender()}: ${plainBody(replied).slice(0, 120)}`
+                  : "In reply to an earlier message"}
+              </blockquote>
+            )}
+            <Body client={client} event={event} />
+            <span className="flags">
+              <Shield client={client} event={event} />
+              {event.replacingEventId() && !event.isRedacted() && <span className="muted small">(edited)</span>}
+              {event.status === EventStatus.NOT_SENT ? (
+                <>
+                  <span className="error">Not sent</span>
+                  <button className="link" onClick={() => run(client.resendEvent(event, room))}>
+                    Retry
+                  </button>
+                  <button className="link" onClick={() => client.cancelPendingEvent(event)}>
+                    Discard
+                  </button>
+                </>
+              ) : (
+                event.status && <span className="muted small">Sending…</span>
+              )}
+            </span>
+          </div>
+          {sent && !event.isRedacted() && (
+            <div className="tools">
+              <div className={`actions ${picking ? "open" : ""}`}>
+                {picking ? (
+                  QUICK.map((k) => (
+                    <button key={k} onClick={() => react(k)}>
+                      {k}
+                    </button>
+                  ))
+                ) : (
+                  <>
+                    <button onClick={() => setPicking(true)} title="React">
+                      🙂
+                    </button>
+                    <button onClick={onReply} title="Reply">
+                      ↩
+                    </button>
+                    {mine && contentOf(event).msgtype === "m.text" && (
+                      <button onClick={onEdit} title="Edit">
+                        ✎
+                      </button>
+                    )}
+                    {!mine && onBlock && (
+                      <button
+                        onClick={onBlock}
+                        title={`Block ${event.getSender()}`}
+                        aria-label={`Block ${event.getSender()}`}
+                      >
+                        🚫
+                      </button>
+                    )}
+                    {mine && (
+                      <button
+                        title="Delete"
+                        onClick={() =>
+                          confirm("Delete this message?") && run(client.redactEvent(room.roomId, event.getId()!))
+                        }
+                      >
+                        🗑
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
           )}
-        </span>
+        </div>
         {reactions.size > 0 && (
           <div className="reactions">
             {[...reactions].map(([key, r]) => (
@@ -276,46 +329,6 @@ export function Message({ client, room, event, grouped, onReply, onEdit, onError
           </div>
         )}
       </div>
-      {sent && !event.isRedacted() && (
-        <div className={`actions ${picking ? "open" : ""}`}>
-          {picking ? (
-            QUICK.map((k) => (
-              <button key={k} onClick={() => react(k)}>
-                {k}
-              </button>
-            ))
-          ) : (
-            <>
-              <button onClick={() => setPicking(true)} title="React">
-                🙂
-              </button>
-              <button onClick={onReply} title="Reply">
-                ↩
-              </button>
-              {mine && contentOf(event).msgtype === "m.text" && (
-                <button onClick={onEdit} title="Edit">
-                  ✎
-                </button>
-              )}
-              {!mine && onBlock && (
-                <button onClick={onBlock} title={`Block ${event.getSender()}`} aria-label={`Block ${event.getSender()}`}>
-                  🚫
-                </button>
-              )}
-              {mine && (
-                <button
-                  title="Delete"
-                  onClick={() =>
-                    confirm("Delete this message?") && run(client.redactEvent(room.roomId, event.getId()!))
-                  }
-                >
-                  🗑
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      )}
     </div>
   );
 }
