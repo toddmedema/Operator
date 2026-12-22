@@ -10,10 +10,10 @@ import { CHAT_DRAG } from "../split";
 import { applyAction, matches, setNickname, type Action, type Chat } from "../chats";
 import { isMac, searchHint } from "../keys";
 import { Avatar, roomAvatar } from "./Avatar";
-import { ChatMatches, useTranscripts } from "./ChatMatches";
+import { ChatMatches } from "./ChatMatches";
 import { ChatText } from "./ChatText";
 import { Dropdown } from "./Dropdown";
-import { MessageResults, useMessageSearch } from "./Search";
+import { MessageResults, useHistorySearch } from "./Search";
 
 const FILTERS = ["all", "unread", "archived", "blocked"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -60,10 +60,8 @@ export function ChatList(props: Props) {
   const [status, setStatus] = useState("");
   const rangeStart = useRef<string | null>(null);
   const lastPicked = useRef<HTMLElement | null>(null);
-  const messages = useMessageSearch(client, chats);
   const [openHit, setOpenHit] = useState<string | null>(null);
   const [held, setHeld] = useState<{ ids: string[]; opened: string } | null>(null);
-  const list = useRef<HTMLUListElement>(null);
   const box = useRef<HTMLInputElement>(null);
 
   // The icons-only strip has no search box or tabs, so it always shows the main list.
@@ -78,27 +76,15 @@ export function ChatList(props: Props) {
     return tab !== "unread" || c.unread || c.id === selected || c.id === beside;
   });
   const term = compact ? "" : query.trim();
-  const searchable = !!onOpenMessage && !!term;
-  // The messages of the chats on screen are searched here, as you type. One letter would match nearly all of them.
+  // Messages are searched as you type, here. One letter would match nearly all of them.
+  const searching = !!onOpenMessage && term.length >= 2;
   const open = [selected, beside].filter((id): id is string => chats.some((c) => c.id === id && !c.failed));
-  // Opening a result mustn't rearrange the list under the pointer, so it goes on searching the same chats.
+  // Opening a result mustn't rearrange the list under the pointer, so it goes on listing the same chats apart.
   const kept = held && open.includes(held.opened) && open.every((id) => id === held.opened || held.ids.includes(id));
-  const local =
-    searchable && term.length >= 2
-      ? (kept ? held.ids : open).flatMap((id) => chats.find((c) => c.id === id) ?? [])
-      : [];
+  const local = searching ? (kept ? held.ids : open).flatMap((id) => chats.find((c) => c.id === id) ?? []) : [];
   const localIds = local.map((c) => c.id);
-  const transcripts = useTranscripts(client, local.map((c) => c.room), local.length > 0);
-  // Other chats are searched on the homeserver, so only when asked: until then nothing typed leaves here.
-  const results =
-    searchable && messages.search?.term === term && messages.search.skipped.every((id) => localIds.includes(id))
-      ? messages.search
-      : null;
-  const elsewhere = chats.some((c) => !c.failed && !localIds.includes(c.id));
-  const searchMessages = () => {
-    messages.run(term, localIds);
-    if (list.current && !local.length) list.current.scrollTop = 0;
-  };
+  // The chats on screen get a list each, and are read first. The rest share one.
+  const history = useHistorySearch(client, chats, searching ? term : "", localIds, localIds);
   const openResult = (chatId: string, eventId: string) => {
     setOpenHit(eventId);
     setHeld({ ids: localIds, opened: chatId });
@@ -116,16 +102,10 @@ export function ChatList(props: Props) {
   const changeQuery = (value: string) => {
     setQuery(value);
     setHeld(null);
-    if (value.trim() !== messages.search?.term) messages.clear();
   };
 
   useEffect(() => sessionStorage.setItem(SEARCH, query), [query]);
   useEffect(() => localStorage.setItem(FILTER, filter), [filter]);
-
-  // The server's results come in under this chat's own, so bring them into view.
-  useLayoutEffect(() => {
-    if (local.length && results) list.current?.querySelector(".elsewhere")?.scrollIntoView?.({ block: "start" });
-  }, [!!results, !!results?.hits.length]);
 
   useEffect(() => {
     if (!picking) return;
@@ -233,33 +213,6 @@ export function ChatList(props: Props) {
       </button>
     ));
 
-  /** Matches from the chats the homeserver searches, or the button that asks it to. */
-  const server = (
-    <>
-      {searchable && !results && elsewhere && (
-        <li className="search-ask">
-          <button onClick={searchMessages}>
-            {local.length ? "Search other chats" : "Search messages"} for “{term}”
-            <span className="muted small">
-              Or press Enter. Your homeserver {local.length ? "searches, and can’t read encrypted messages" : "does the search"}.
-            </span>
-          </button>
-        </li>
-      )}
-      {results && (
-        <MessageResults
-          client={client}
-          chats={chats}
-          search={results}
-          hide={localIds}
-          open={openHit}
-          onMore={messages.more}
-          onOpen={(hit) => openResult(hit.roomId, hit.eventId)}
-        />
-      )}
-    </>
-  );
-
   return (
     <>
       {!compact && (
@@ -272,9 +225,6 @@ export function ChatList(props: Props) {
               aria-label="Search"
               value={query}
               onChange={(e) => changeQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing && searchable && elsewhere) searchMessages();
-              }}
             />
             {/* The browser's own X is tiny, and hides when the box isn't in use. */}
             {query && (
@@ -314,9 +264,8 @@ export function ChatList(props: Props) {
         </ul>
       )}
 
-      <ul className="chats" hidden={!!blocked} ref={list}>
-        {!local.length && server}
-        {(results || local.length > 0) && visible.length > 0 && <li className="section">Chats</li>}
+      <ul className="chats" hidden={!!blocked}>
+        {searching && visible.length > 0 && <li className="section">Chats</li>}
         {visible.map((c) => (
           <li
             key={c.id}
@@ -373,8 +322,8 @@ export function ChatList(props: Props) {
             )}
           </li>
         ))}
-        {!visible.length && !compact && !results && !local.length && (
-          <li className="empty muted">{searchable ? "No chats match" : "Nothing here"}</li>
+        {!visible.length && !compact && !searching && (
+          <li className="empty muted">{q ? "No chats match" : "Nothing here"}</li>
         )}
         {local.map((c) => (
           <ChatMatches
@@ -383,13 +332,21 @@ export function ChatList(props: Props) {
             chat={c}
             term={term}
             first={local.length > 1 ? 4 : 8}
-            error={transcripts.errors[c.id]}
+            error={history.errors.get(c.id)}
             open={openHit}
             onOpen={(line) => openResult(c.id, line.eventId)}
-            onRetry={transcripts.retry}
+            onRetry={history.retry}
           />
         ))}
-        {local.length > 0 && server}
+        {history.count > 0 && (
+          <MessageResults
+            client={client}
+            search={history}
+            title={local.length ? "Messages in other chats" : "Messages"}
+            open={openHit}
+            onOpen={openResult}
+          />
+        )}
       </ul>
 
       {/* Below the list, so selecting a chat never shifts the rows under the pointer. */}

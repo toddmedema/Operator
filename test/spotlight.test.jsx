@@ -311,8 +311,7 @@ async function searching(more = {}) {
 }
 
 test("history is searched as you type, on this computer, and a match opens where it was said", async () => {
-  const search = vi.fn(client.search);
-  await searching({ search });
+  await searching();
   type("drive");
   await searched();
   expect(found()).toEqual(["Alice Example: I can drive if you like."]);
@@ -323,7 +322,6 @@ test("history is searched as you type, on this computer, and a match opens where
   expect(dialog()).toBeNull();
   await vi.waitFor(() => expect(document.querySelector(".found").textContent).toContain("I can drive"));
   expect(document.activeElement).toBe(composer());
-  expect(search).not.toHaveBeenCalled();
 });
 
 test("chats that aren't on screen are searched too, and open where the words were said, unread", async () => {
@@ -406,7 +404,7 @@ function writing(...numbers) {
   const view = () => (
     <Spotlight client={writer} chats={[chat]} open={["!a"]} onSelect={() => {}} onOpenMessage={() => {}} />
   );
-  return { arrive: (n) => sent.unshift(message(n)), authedRequest, view };
+  return { arrive: (n) => sent.unshift(message(n)), authedRequest, view, room };
 }
 
 test("the highlight stays on the top match until you move it, then stays on that message", async () => {
@@ -426,6 +424,25 @@ test("the highlight stays on the top match until you move it, then stays on that
   rerender(view());
   await vi.waitFor(() => expect(found()).toHaveLength(3));
   expect(picked()).toBe(rows("messages")[2]);
+});
+
+test("a chat that was never opened has its members loaded, for their names", async () => {
+  const { room, view } = writing(1);
+  let load;
+  room.loadMembersIfNeeded = () =>
+    new Promise((done) => {
+      load = () => {
+        room.getMember = () => ({ name: "Bob Sample" });
+        done(true);
+      };
+    });
+  render(view());
+  await shortcut();
+  type("note");
+  await searched("Searched all your chats.");
+  expect(found()).toEqual(["@bob:test: noon note 1"]);
+  await act(async () => load());
+  expect(found()).toEqual(["Bob Sample: noon note 1"]);
 });
 
 test("a chat that couldn't be read says so, and can be tried again from the keyboard", async () => {

@@ -326,9 +326,7 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 .new-chip { font-size: 10px; font-weight: 600; line-height: 16px; border-radius: 6px; padding: 0 6px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: color-mix(in srgb, var(--accent) 75%, var(--text)); }
 .blocked li { justify-content: space-between; gap: 8px; padding: 8px 12px; }
 .chats[hidden] { display: none; }
-/* Message search: the offer to run it, then its results above the chats that match by name. */
-.search-ask button { flex: 1; min-width: 0; text-align: left; background: none; border: 0; border-radius: 0; padding: 9px 12px; color: var(--accent); overflow-wrap: anywhere; }
-.search-ask span { display: block; }
+/* Message search results, under the chats that match by name. */
 .chats li.section { padding: 8px 12px 2px; font-size: 12px; font-weight: 600; color: var(--dim); }
 .chats li.search-state { flex-wrap: wrap; gap: 4px; padding: 8px 12px; }
 .excerpt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 12px; color: var(--dim); }

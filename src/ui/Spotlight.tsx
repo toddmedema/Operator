@@ -1,23 +1,11 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/MagnifyingGlass";
 import { searchChats, type Chat } from "../chats";
 import { isSearchKey } from "../keys";
-import { fold } from "../search";
-import { transcriptOf } from "../transcript";
 import { Avatar, roomAvatar } from "./Avatar";
-import { undecrypted, useReader } from "./ChatMatches";
 import { ChatText } from "./ChatText";
-import { HitText } from "./Search";
+import { HitText, useHistorySearch } from "./Search";
 
 // Few enough that the messages below them are in view.
 const CHATS = 3;
@@ -88,7 +76,6 @@ interface Section {
 const optionsIn = (rows: (Option | string)[]) => rows.filter((row): row is Option => typeof row !== "string");
 const notesIn = (rows: (Option | string)[]) => rows.filter((row) => typeof row === "string").join(" ");
 const found = (count: number) => (count ? `${count} ${count === 1 ? "message" : "messages"} found. ` : "");
-const chatsNamed = (count: number) => `${count} ${count === 1 ? "chat" : "chats"}`;
 
 function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }: PanelProps) {
   const input = useRef<HTMLInputElement>(null);
@@ -100,11 +87,9 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
   const [extra, setExtra] = useState(0);
   const term = query.trim();
 
-  // The history of every chat is searched here, as you type, so nothing typed leaves the browser. The chats
-  // on screen are read first and the archived ones last.
-  const turn = (c: Chat) => (open.includes(c.id) ? 0 : c.archived ? 2 : 1);
-  const searched = term ? chats.filter((c) => !c.failed).sort((a, b) => turn(a) - turn(b)) : [];
-  const reader = useReader(client, searched.map((c) => c.room), !!term);
+  // The history of every chat is searched here, as you type, the chats on screen read first.
+  const history = useHistorySearch(client, chats, term, open);
+  const { words, matches, reading } = history;
 
   // Closed first: while it's open, the chat behind can't take the cursor.
   const leaveFor = (go: () => void) => {
@@ -141,26 +126,6 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
     });
   }
 
-  // Gathered only when there is something else to find, not at every movement of the highlight.
-  const words = useMemo(() => fold(term).split(/\s+/).filter(Boolean), [term]);
-  const matches = useMemo(
-    () =>
-      words.length
-        ? searched
-            .flatMap((chat) => transcriptOf(client, chat.id).find(words).map((line) => ({ chat, line })))
-            .sort((a, b) => b.line.ts - a.line.ts)
-        : [],
-    [words, chats, reader.version],
-  );
-  const states = searched.map((chat) => ({
-    chat,
-    error: reader.errors.get(chat.id),
-    transcript: transcriptOf(client, chat.id),
-  }));
-  const failed = states.filter((s) => s.error);
-  const done = states.filter((s) => !s.error && s.transcript.complete && !s.transcript.behind).length;
-  const reading = done + failed.length < states.length;
-
   const pickedHit = picked?.startsWith("hit ") ? picked.slice(4) : undefined;
   // Never cut off the picked one, which newer matches can push down, though not without end.
   const pickedAt = pickedHit ? matches.findIndex((m) => m.line.eventId === pickedHit) : -1;
@@ -174,7 +139,7 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
     content: (
       <>
         <Avatar client={client} mxc={roomAvatar(chat.room)} name={chat.name} />
-        <HitText client={client} chat={chat} hit={line} words={words} anywhere plain={line.plain} />
+        <HitText client={client} chat={chat} line={line} words={words} />
       </>
     ),
   }));
@@ -189,27 +154,18 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
       },
     });
   }
-  if (failed.length) {
-    const which = failed.length === 1 ? failed[0].chat.name : chatsNamed(failed.length);
-    messageRows.push(`Couldn’t search all of ${which}: ${failed[0].error}`, {
+  if (history.failure) {
+    messageRows.push(history.failure, {
       id: "retry",
       className: "action",
       content: "Try again",
       run: () => {
-        reader.retry();
+        history.retry();
         setPicked(TOP);
       },
     });
   }
-  const progress = reading
-    ? `Searching… ${done} of ${chatsNamed(states.length)} done.`
-    : failed.length
-      ? ""
-      : matches.length
-        ? "Searched all your chats."
-        : "No matches in any chat.";
-  const note = (progress + undecrypted(states.reduce((sum, s) => sum + s.transcript.unreadable, 0))).trim();
-  if (term && note) messageRows.push(note);
+  if (term && history.note) messageRows.push(history.note);
 
   const sections: Section[] = [
     { id: "chats", label: "Chats", rows: chatRows },

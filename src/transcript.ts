@@ -73,8 +73,6 @@ export class Transcript {
   /** The chat's last event when newer pages were last read, until which there's nothing to ask for. */
   private checked?: string;
   private queue: Promise<unknown> = Promise.resolve();
-  /** Everyone waiting on a turn, so that all of them hear of what any turn reads. */
-  private watchers = new Set<() => void>();
   private matches?: { key: string; lines: Line[] };
   /** Whether everything back to the start has been read. */
   complete = false;
@@ -101,19 +99,16 @@ export class Transcript {
    * `restores` means keys have arrived. Without `check`, it only carries on back.
    */
   update(wanted: () => boolean, changed: () => void, restores = 0, pages = Infinity, check = true): Promise<void> {
-    this.watchers.add(changed);
-    // So that a second search of this chat fills in while the first one is still reading.
-    const tell = () => this.watchers.forEach((watcher) => watcher());
-    const turn = this.inTurn(async () => {
+    return this.inTurn(async () => {
       if (!wanted()) return;
-      if (await this.load()) tell();
+      if (await this.load()) changed();
       if (check) {
         if (this.current()) this.behind = false;
         else if (this.known.size || this.complete) {
           const last = this.live().at(-1)?.getId();
-          if (await this.readNewer(wanted, tell)) this.checked = last;
+          if (await this.readNewer(wanted, changed)) this.checked = last;
         }
-        await this.retry(wanted, tell, restores);
+        await this.retry(wanted, changed, restores);
       }
       await this.save();
       for (let n = 0; n < pages && !this.complete && wanted(); n++) {
@@ -127,14 +122,13 @@ export class Transcript {
           continue;
         }
         this.resumed = false;
-        await this.read(page.events, tell);
+        await this.read(page.events, changed);
         this.token = page.next;
         this.complete = !page.next;
         await this.save();
-        tell();
+        changed();
       }
     });
-    return turn.finally(() => void this.watchers.delete(changed));
   }
 
   /** Takes out a deleted message, from the disk too. */

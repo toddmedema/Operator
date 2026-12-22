@@ -352,18 +352,6 @@ test("history saved without saying which words were unencrypted is read again", 
   expect(written()).toContain('"tea",null,1]');
 });
 
-test("a second search of a chat hears of what the first one reads", async () => {
-  const events = Array.from({ length: 9 }, (_, i) => event(`$${i}`, `note ${i}`));
-  const { client } = server(events);
-  const transcript = new Transcript(client, "!a");
-  const second = vi.fn(() => transcript.find(["note"]).length);
-  const one = transcript.update(always, () => {});
-  const two = transcript.update(always, second);
-  await one;
-  expect(second.mock.results.map((r) => r.value)).toContain(3);
-  await two;
-});
-
 /** Several chats on one server, which hands out one message at a time. */
 function many(ids) {
   const chats = new Map(ids.map((id) => [id, [event(`${id}1`, "older"), event(`${id}2`, "latest")]]));

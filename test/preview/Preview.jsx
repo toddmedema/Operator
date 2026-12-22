@@ -162,29 +162,8 @@ const rooms = [
   }),
 ];
 
-// A stand-in for the homeserver's search and history, over the same invented messages.
+// A stand-in for the homeserver's history, over the same invented messages.
 const timeline = (room) => room.getLiveTimeline().getEvents();
-const search = async ({ body }) => {
-  const { search_term: term, filter } = body.search_categories.room_events;
-  const results = rooms
-    .filter((room) => filter.rooms.includes(room.roomId))
-    .flatMap((room) => timeline(room).map((event) => ({ room, event })))
-    .filter(({ event }) => event.getContent().body?.toLowerCase().includes(term.toLowerCase()))
-    .sort((a, b) => b.event.getTs() - a.event.getTs())
-    .slice(0, filter.limit)
-    .map(({ room, event }) => ({
-      result: {
-        event_id: event.getId(),
-        room_id: room.roomId,
-        sender: event.getSender(),
-        type: event.getType(),
-        origin_server_ts: event.getTs(),
-        content: event.getContent(),
-      },
-      context: { profile_info: { [event.getSender()]: { displayname: NAMES[event.getSender()] } } },
-    }));
-  return { search_categories: { room_events: { results, highlights: term.split(" ") } } };
-};
 
 // An event as a server sends it.
 const raw = (event) => ({
@@ -246,7 +225,6 @@ export const client = {
   }),
   mxcUrlToHttp: (mxc) => (mxc.endsWith("alice") ? picture(72, 72) : picture(320, 200)),
   getAccessToken: () => "none",
-  search,
   http: { authedRequest },
   getEventMapper: () => (event) => event,
   decryptEventIfNeeded: async () => {},
