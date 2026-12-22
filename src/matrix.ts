@@ -27,23 +27,31 @@ let secretStorageKey: [string, Uint8Array<ArrayBuffer>] | null = null;
 /** Invites that could not be accepted, by room ID, with the reason. */
 export const failedInvites = new Map<string, string>();
 
-export async function startClient(session: Session, onLoggedOut: () => void): Promise<MatrixClient> {
-  let store: MemoryStore = new MemoryStore({ localStorage: window.localStorage });
+/** Moves the client onto the on-disk sync cache, or leaves it in memory if IndexedDB can't be used. */
+async function openSyncCache(client: MatrixClient) {
+  const memory = client.store;
   try {
-    const idb = new IndexedDBStore({ indexedDB: window.indexedDB, dbName: SYNC_DB, localStorage: window.localStorage });
-    await idb.startup();
-    store = idb;
+    client.store = new IndexedDBStore({
+      indexedDB: window.indexedDB,
+      dbName: SYNC_DB,
+      localStorage: window.localStorage,
+    });
+    // Must follow the line above: restoring saved presence needs the store to have a client.
+    await client.store.startup();
   } catch (e) {
     console.warn("Sync cache unavailable, using memory", e);
+    client.store = memory;
   }
+}
 
+export async function startClient(session: Session, onLoggedOut: () => void): Promise<MatrixClient> {
   const client = createClient({
     baseUrl: session.baseUrl,
     fetchFn: boundedSdkFetch,
     userId: session.userId,
     deviceId: session.deviceId,
     accessToken: session.accessToken,
-    store,
+    store: new MemoryStore({ localStorage: window.localStorage }),
     timelineSupport: true,
     verificationMethods: ["m.sas.v1"],
     cryptoCallbacks: {
@@ -51,6 +59,7 @@ export async function startClient(session: Session, onLoggedOut: () => void): Pr
         secretStorageKey && keys[secretStorageKey[0]] ? secretStorageKey : null,
     },
   });
+  await openSyncCache(client);
 
   await initAsync();
   if (Tracing.isAvailable()) new Tracing(LoggerLevel.Warn).turnOn();
@@ -63,16 +72,19 @@ export async function startClient(session: Session, onLoggedOut: () => void): Pr
   return client;
 }
 
-/** Joins every invite as it arrives, one at a time to stay under rate limits. */
+/** Joins every invite the server reports, one at a time to stay under rate limits. */
 export function autoAccept(client: MatrixClient) {
   // Overflow remains in the SDK's room list and is picked up as space opens.
   const queue = new Map<string, Room>();
   const attempted = new WeakMap<Room, string>();
   let overflow = false;
   let running = false;
+  // The sync cache can hold invites answered since it was saved, so wait for the server.
+  let current = false;
   const me = client.getSafeUserId();
   const inviteId = (room: Room) => room.getMember(me)?.events.member?.getId?.() ?? room.roomId;
   function enqueue(room: Room) {
+    if (!current) return;
     if (room.getMyMembership() !== KnownMembership.Invite) {
       attempted.delete(room);
       return;
@@ -130,8 +142,10 @@ export function autoAccept(client: MatrixClient) {
     if (event.getType() === NEW_CONTACT) contactSynced(room);
   });
   client.on(RoomEvent.MyMembership, enqueue);
-  client.on(ClientEvent.Sync, (state) => {
-    if (state === "PREPARED") client.getRooms().forEach(enqueue);
+  client.on(ClientEvent.Sync, (state, _previous, data) => {
+    if (state !== "PREPARED" || data?.fromCache) return;
+    current = true;
+    client.getRooms().forEach(enqueue);
   });
 }
 

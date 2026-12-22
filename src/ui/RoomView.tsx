@@ -4,6 +4,7 @@ import { RoomStateEvent, type MatrixClient, type MatrixEvent } from "matrix-js-s
 import { ArrowLeftIcon } from "@phosphor-icons/react/ArrowLeft";
 import { ArrowUpIcon } from "@phosphor-icons/react/ArrowUp";
 import { CircleNotchIcon } from "@phosphor-icons/react/CircleNotch";
+import { InfoIcon } from "@phosphor-icons/react/Info";
 import { LockSimpleIcon } from "@phosphor-icons/react/LockSimple";
 import { PaperclipIcon } from "@phosphor-icons/react/Paperclip";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
@@ -14,6 +15,7 @@ import { confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, replied
 import { plainBody } from "../content";
 import { encryptionState, sendFile } from "../media";
 import { Avatar, roomAvatar } from "./Avatar";
+import { Dropdown } from "./Dropdown";
 import { NewMark } from "./NewMark";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Message } from "./Message";
@@ -36,6 +38,8 @@ export function RoomView({ client, chat, version, onBack }: Props) {
   const [atStart, setAtStart] = useState(false);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [changed, setChanged] = useState<string[]>([]);
+  // The info button, while the recipient list it opens is showing.
+  const [info, setInfo] = useState<HTMLElement | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   const anchor = useRef<number | null>(null);
@@ -227,7 +231,7 @@ export function RoomView({ client, chat, version, onBack }: Props) {
           <ArrowLeftIcon size={18} aria-hidden="true" />
         </button>
         <Avatar client={client} mxc={roomAvatar(room)} name={chat.name} />
-        <div>
+        <div className="title">
           <h2>
             {chat.name}
             {chat.isNew && <NewMark />}
@@ -243,37 +247,49 @@ export function RoomView({ client, chat, version, onBack }: Props) {
               "Not end-to-end encrypted"
             )}
             {chat.network && ` · ${chat.isNew ? "Unverified label: " : ""}${chat.network}`} · {room.getJoinedMemberCount()} members
-          </div>
-        </div>
-      </header>
-
-      {encrypted && recipients.length > 0 && (
-        <details className="recipients">
-          <summary>
-            {recipients.length} eligible recipients including you · {invited.length} invited
-            {blocked.length > 0 && (
+            {encrypted && blocked.length > 0 && (
               <>
                 {" · "}
                 <WarningIcon className="inline shield" size={12} weight="fill" aria-hidden="true" /> Blocked members can
                 still read messages
               </>
             )}
-          </summary>
+          </div>
+        </div>
+        {encrypted && recipients.length > 0 && (
           <button
-            className="link"
-            onClick={() => void revokeBridgeTrust(client, room).catch((e) => setError(e.message))}
+            className="room-info"
+            title="Eligible recipients"
+            aria-label="Eligible recipients"
+            aria-haspopup="dialog"
+            aria-expanded={!!info}
+            onClick={(e) => setInfo(info ? null : e.currentTarget)}
           >
+            <InfoIcon size={18} aria-hidden="true" />
+          </button>
+        )}
+      </header>
+      {info && (
+        <Dropdown anchor={info} role="dialog" label="Eligible recipients" onClose={() => setInfo(null)}>
+          <div className="recipients">
+            <strong>
+              {recipients.length} eligible recipients including you · {invited.length} invited
+            </strong>
+            {recipients.map((m) => (
+              <div key={m.id}>
+                {m.id}
+                {m.invited && " (invited)"}
+                {client.isUserIgnored(m.id) && " (blocked)"}
+              </div>
+            ))}
+          </div>
+          <hr />
+          <button onClick={() => void revokeBridgeTrust(client, room).catch((e) => setError(e.message))}>
             Review trusted bridge devices
           </button>
-          {recipients.map((m) => (
-            <div key={m.id}>
-              {m.id}
-              {m.invited && " (invited)"}
-              {client.isUserIgnored(m.id) && " (blocked)"}
-            </div>
-          ))}
-        </details>
+        </Dropdown>
       )}
+
       {chat.isNew && (
         <div className="banner">
           <span>
