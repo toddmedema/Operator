@@ -20,7 +20,22 @@ const get = (client: MatrixClient, room: Room, what: string, params: Record<stri
     filter: FILTER,
   });
 
-async function adopt(client: MatrixClient, room: Room, raw: any[]): Promise<MatrixEvent[]> {
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Reading far back is many requests, and a server may ask for a breather. */
+export async function patiently<T>(request: () => Promise<T>): Promise<T> {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await request();
+    } catch (e: any) {
+      if (e?.httpStatus !== 429 || tries >= 5) throw e;
+      await pause(Math.min(e.data?.retry_after_ms ?? 2000, 30_000));
+    }
+  }
+}
+
+/** Makes events of what the server sent, decrypted where they can be. */
+export async function adopt(client: MatrixClient, room: Room, raw: any[]): Promise<MatrixEvent[]> {
   const map = client.getEventMapper();
   const events = raw.map((data) => {
     const event = map(data); // Also starts decrypting, and applies an edit the server sends along.

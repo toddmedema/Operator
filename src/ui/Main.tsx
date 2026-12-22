@@ -32,6 +32,9 @@ interface PaneProps {
   onFlip: () => void;
   jump?: Jump;
   onLatest: (id: string) => void;
+  /** Whether the chat's attachments show in place of its messages. */
+  media: boolean;
+  onMedia: (id: string, open: boolean) => void;
 }
 
 // Moving between two chats must not redraw either: a redraw can scroll it while you select text to copy.
@@ -39,6 +42,7 @@ interface PaneProps {
 const ChatPane = memo(
   function ChatPane(props: PaneProps) {
     const { client, chat, version, drafts, autoFocus, split, stacked, onBack, onClose, onFlip, jump, onLatest } = props;
+    const { media, onMedia } = props;
     const controls = split ? { stacked, onFlip, onClose: () => onClose(chat.id) } : undefined;
     const problem = (why: string) => (
       <div className="center muted">
@@ -59,12 +63,19 @@ const ChatPane = memo(
           onBack={onBack}
           jump={jump}
           onLatest={() => onLatest(chat.id)}
+          media={media}
+          onMedia={(open) => onMedia(chat.id, open)}
         />
       </ErrorBoundary>
     );
   },
   (a, b) =>
-    a.chat === b.chat && a.version === b.version && a.split === b.split && a.stacked === b.stacked && a.jump === b.jump,
+    a.chat === b.chat &&
+    a.version === b.version &&
+    a.split === b.split &&
+    a.stacked === b.stacked &&
+    a.jump === b.jump &&
+    a.media === b.media,
 );
 
 export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: Drafts }) {
@@ -80,6 +91,8 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   // Chats showing a search result among its neighbours, instead of their latest messages.
   const [jumps, setJumps] = useState<Record<string, Jump>>({});
   const visits = useRef(0);
+  // Chats showing their attachments, instead of their messages.
+  const [media, setMedia] = useState<string[]>([]);
   const onePane = useOnePane();
   useStrayDropGuard();
   const live = client.getSyncState() === SyncState.Syncing;
@@ -119,7 +132,15 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
     if (id) focusChat(id);
   };
 
-  const toLatest = useCallback((id: string) => setJumps(({ [id]: _, ...rest }) => rest), []);
+  const showMedia = useCallback(
+    (id: string, open: boolean) =>
+      setMedia((ids) => (ids.includes(id) === open ? ids : open ? [...ids, id] : ids.filter((other) => other !== id))),
+    [],
+  );
+  const toLatest = useCallback((id: string) => {
+    setJumps(({ [id]: _, ...rest }) => rest);
+    showMedia(id, false);
+  }, []);
 
   // Picking a chat in the list is asking for its latest messages.
   const select = (id: string) => {
@@ -130,6 +151,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   const openMessage = (id: string, event: string) => {
     const jump = { event, n: ++visits.current };
     setJumps((now) => ({ ...now, [id]: jump }));
+    showMedia(id, false);
     go(show(latest.current, id), id);
   };
 
@@ -139,6 +161,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
       const kept = Object.entries(now).filter(([id]) => current.ids.includes(id));
       return kept.length === Object.keys(now).length ? now : Object.fromEntries(kept);
     });
+    setMedia((ids) => (ids.every((id) => current.ids.includes(id)) ? ids : ids.filter((id) => current.ids.includes(id))));
   }, [current.ids.join(" ")]);
 
   const openBeside = (id: string) => go(beside(latest.current, id), id);
@@ -229,6 +252,8 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
                 onFlip={flip}
                 jump={jumps[chat.id]}
                 onLatest={toLatest}
+                media={media.includes(chat.id)}
+                onMedia={showMedia}
               />
             ),
           }))}

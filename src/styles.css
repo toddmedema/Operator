@@ -42,7 +42,8 @@ h1 { font-size: 22px; } h2 { font-size: 16px; margin: 0; } h3 { margin-top: 0; }
 .verified svg { color: var(--accent); }
 /* Icon-only controls share one keyboard focus ring. */
 .back:focus-visible, .more:focus-visible, .actions button:focus-visible, .attach:has(input:focus-visible),
-.composer button:focus-visible, .compact .list-foot button:focus-visible, .pane-tools button:focus-visible {
+.composer button:focus-visible, .compact .list-foot button:focus-visible, .pane-tools button:focus-visible,
+.room-media:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px;
 }
 
@@ -229,7 +230,7 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 /* Any narrower and a chat's header and message box have no room, whatever share the line was left at. */
 .split.two > .pane { min-width: 260px; }
 @container pane (max-width: 339px) {
-  .split.two .room header { padding-inline: 10px; }
+  .split.two .room header { padding-inline: 10px; gap: 4px; }
   .split.two .room header .avatar { display: none; }
 }
 /* The side being worked in, which is where a click in the list opens. */
@@ -340,10 +341,43 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 .tabs button { padding: 5px 8px; }
 
 /* Who can read an encrypted chat, opened from the info button in its top bar. */
-.room-info { display: inline-flex; flex: none; margin-left: auto; padding: 6px; color: var(--dim); }
-.room-info[aria-expanded=true] { background: var(--line); color: var(--text); }
+.room-media, .room-info { display: inline-flex; flex: none; padding: 6px; color: var(--dim); }
+.room-media[aria-pressed=true], .room-info[aria-expanded=true] { background: var(--line); color: var(--text); }
 .recipients { flex: none; max-width: min(340px, calc(100vw - 16px)); max-height: min(50vh, 360px); overflow: auto; padding: 6px 10px; font-size: 13px; overflow-wrap: anywhere; }
 .recipients strong { display: block; margin-bottom: 4px; }
+/* Attachments, in a grid over the messages. The preview of one covers the window. */
+.room-main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.room-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.attachments { position: absolute; inset: 0; z-index: 2; overflow-y: auto; padding: 10px 14px; background: var(--bg); outline: none; scrollbar-color: var(--thumb) var(--bg); }
+.attachments-head, .tiles, .tiles-state { max-width: 912px; margin-inline: auto; }
+.attachments-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; list-style: none; margin-block: 0; padding: 0; }
+.tiles li { position: relative; aspect-ratio: 1; min-width: 0; }
+button.tile { display: block; width: 100%; height: 100%; padding: 0; overflow: hidden; background: var(--theirs); }
+button.tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tile-face { display: flex; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px; color: var(--dim); }
+.tile-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 12px; color: var(--text); }
+.tile-play { position: absolute; left: 6px; bottom: 6px; display: flex; padding: 5px; border-radius: 50%; background: rgb(0 0 0 / .6); color: #fff; }
+.tiles li > .mark { position: absolute; top: 4px; right: 4px; padding: 3px; border-radius: 6px; background: var(--pop); }
+.tiles-state { padding: 12px 0; text-align: center; }
+.tiles-state:empty { padding: 0; }
+.viewer { width: min(960px, calc(100vw - 32px)); height: calc(100vh - 32px); max-width: none; max-height: none; padding: 0; color: var(--text); background: var(--pop); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 24px 64px var(--shadow); }
+.viewer::backdrop { background: rgb(0 0 0 / .7); }
+.viewer-panel { display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 12px 14px; }
+.viewer header { display: flex; gap: 6px; align-items: center; }
+.viewer header > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.viewer header button { display: inline-flex; flex: none; padding: 6px; }
+.viewer-shown { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; text-align: center; }
+.viewer-shown img, .viewer-shown video { max-width: 100%; max-height: 100%; object-fit: contain; }
+.viewer-shown audio { width: min(360px, 100%); }
+.viewer-none { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.viewer p { margin: 0; max-height: 4.5em; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; text-align: center; }
+.viewer footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.viewer footer span { min-width: 0; overflow-wrap: anywhere; }
+.viewer footer a { flex: none; margin-left: auto; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
+.viewer footer a:hover { border-color: var(--accent); }
+
 /* A narrow chat list gives its width to names. Last, so it wins over the rules above. */
 @container side (max-width: 319px) {
   .chats .net { display: none; }
