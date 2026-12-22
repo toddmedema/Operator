@@ -60,8 +60,8 @@ export function ChatList(props: Props) {
   const [query, setQuery] = useState(() => sessionStorage.getItem(SEARCH) ?? "");
   const [filter, setFilter] = useState<Filter>(() => FILTERS.find((f) => f === localStorage.getItem(FILTER)) ?? "all");
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  // Which chat's menu is open. A null id is the menu for the selection.
-  const [menu, setMenu] = useState<{ id: string | null; anchor: HTMLElement } | null>(null);
+  // Which chat's menu is open. A null id is the menu for the selection. A right-click also gives the pointer.
+  const [menu, setMenu] = useState<{ id: string | null; anchor: HTMLElement; point?: { x: number; y: number } } | null>(null);
   const [status, setStatus] = useState("");
   const rangeStart = useRef<string | null>(null);
   const lastPicked = useRef<HTMLElement | null>(null);
@@ -235,6 +235,13 @@ export function ChatList(props: Props) {
           <li
             key={c.id}
             className={`${c.id === selected ? "on" : ""} ${c.id === beside ? "beside" : ""} ${c.unread ? "unread" : ""} ${picked.has(c.id) ? "picked" : ""}`}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              // A Mac turns Control-click into a context menu instead of a click.
+              if (e.ctrlKey) return click(c.id, e);
+              const row = e.currentTarget.querySelector<HTMLElement>(".chat")!;
+              setMenu({ id: c.id, anchor: row, point: { x: e.clientX, y: e.clientY } });
+            }}
           >
             <button
               className="chat"
@@ -250,12 +257,6 @@ export function ChatList(props: Props) {
                 onDrag?.(c.id);
               }}
               onDragEnd={() => onDrag?.(null)}
-              // A Mac turns Control-click into a context menu instead of a click.
-              onContextMenu={(e) => {
-                if (!e.ctrlKey) return;
-                e.preventDefault();
-                click(c.id, e);
-              }}
             >
               <span className="face">
                 <Avatar client={client} mxc={roomAvatar(c.room)} name={c.name} />
@@ -370,7 +371,13 @@ export function ChatList(props: Props) {
       )}
 
       {menu && menuChat && (
-        <Dropdown key={menuChat.id} anchor={menu.anchor} label={`Options for ${menuChat.name}`} onClose={() => setMenu(null)}>
+        <Dropdown
+          key={menuChat.id}
+          anchor={menu.anchor}
+          point={menu.point}
+          label={`Options for ${menuChat.name}`}
+          onClose={() => setMenu(null)}
+        >
           {onBeside && selected && menuChat.id !== selected && menuChat.id !== beside && (
             <button role="menuitem" onClick={() => onBeside(menuChat.id)}>
               Open beside <span className="key">{BESIDE_KEY}</span>

@@ -118,6 +118,54 @@ test("the menu survives another pane scrolling, and closes when the list does", 
   elsewhere.remove();
 });
 
+const items = () => screen.getAllByRole("menuitem").map((n) => n.textContent);
+
+test("right-clicking a chat opens the ⋯ menu at the pointer, without opening or picking the chat", () => {
+  const { onSelect } = list();
+  fireEvent.click(screen.getByLabelText("Options for Ben"));
+  const fromButton = items();
+  fireEvent.pointerDown(document.body);
+  // false means the browser's own menu was stopped.
+  expect(fireEvent.contextMenu(row("Ben"), { clientX: 40, clientY: 90 })).toBe(false);
+  const menu = screen.getByRole("menu");
+  expect(menu.getAttribute("aria-label")).toBe("Options for Ben");
+  expect(items()).toEqual(fromButton);
+  expect([menu.style.left, menu.style.top]).toEqual(["40px", "90px"]);
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(picked()).toEqual([]);
+  fireEvent.keyDown(document.activeElement, { key: "Escape" });
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(document.activeElement).toBe(row("Ben"));
+});
+
+test("a right-click menu closes on a press anywhere else, its own row included, and acts on that chat", async () => {
+  const { client } = list();
+  fireEvent.contextMenu(row("Ben"));
+  fireEvent.pointerDown(row("Ben"));
+  expect(screen.queryByRole("menu")).toBeNull();
+  fireEvent.contextMenu(row("Ben"));
+  fireEvent.pointerDown(row("Cat"));
+  expect(screen.queryByRole("menu")).toBeNull();
+  fireEvent.contextMenu(row("Cat"));
+  expect(screen.getByRole("menu").getAttribute("aria-label")).toBe("Options for Cat");
+  await act(async () => fireEvent.click(screen.getByText("Pin to top")));
+  expect(client.setRoomTag.mock.calls.map((c) => c[0])).toEqual(["!Cat"]);
+  expect(screen.queryByRole("menu")).toBeNull();
+});
+
+test("Control-click, which a Mac reports as a right-click, still picks instead of opening the menu", () => {
+  list();
+  fireEvent.contextMenu(row("Ben"), { ctrlKey: true });
+  expect(picked()).toEqual(["Ben"]);
+  expect(screen.queryByRole("menu")).toBeNull();
+});
+
+test("right-clicking works on the icons-only strip, which has no ⋯", () => {
+  list({ compact: true });
+  fireEvent.contextMenu(row("Ann"));
+  expect(screen.getByRole("menu").getAttribute("aria-label")).toBe("Options for Ann");
+});
+
 test("icons only drops the search, tabs and ⋯, and keeps names and unread counts", () => {
   const chats = [chat("Ann", { unread: true, count: 120 })];
   list({ chats, compact: true });
