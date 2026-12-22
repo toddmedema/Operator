@@ -79,7 +79,7 @@ button.more { border: 0; background: none; color: var(--dim); margin-right: 4px;
 .older { display: block; margin: 0 auto; }
 .day { text-align: center; color: var(--dim); font-size: 12px; margin: 14px 0 6px; }
 /* One reading column, so the two sides of a conversation stay close on wide windows. */
-.timeline > div, .composer > * { max-width: 760px; margin-inline: auto; }
+.timeline > div, .composer > * { width: 100%; max-width: 760px; margin-inline: auto; }
 .message { position: relative; display: flex; gap: 10px; margin-top: 16px; }
 .message.grouped { margin-top: 2px; }
 .gutter { width: 36px; flex: none; }
