@@ -21,8 +21,7 @@ The person asking is its only user and reads their real messages in it at <http:
 Other sessions work in parallel, so `main` may have moved since you branched.
 
 1. In your worktree, commit, then `git merge main` and resolve any conflicts.
-2. On the merged result, run `npx vitest run --dir test` and `npm run build` (it type checks). Plain
-   `npm test` in the main checkout would also run every worktree's tests.
+2. On the merged result, run `npm test` and `npm run build` (it type checks).
 3. `git -C /Users/todd/thematrix status --short --branch` must show `main` and no changes. If not, stop and say so.
 4. `git -C /Users/todd/thematrix merge --ff-only <your-branch>`. If it refuses, `main` moved: go back to step 1.
 5. `npm --prefix /Users/todd/thematrix run build` (`npm install` there first if dependencies changed).
@@ -41,47 +40,17 @@ account, and never put real names or message text in code, tests or commits.
 Use invented data and the cheapest check that can show the change working.
 
 - **Logic:** a vitest test in `test/`.
-- **Layout or rendering:** a temporary `zz-harness/index.html` and `main.tsx` that render the real component
-  with fake events, served by `npx vite --port 5181` at `/zz-harness/`. Delete it before committing.
+- **Layout or rendering:** the fake-data preview, the real signed-in screen with no server or sign-in. Start
+  `fake-data` from `.claude/launch.json` (or `npx vite --port 5181`) and open `/test/preview/`. Add the case
+  you need to `test/preview/Preview.jsx`.
 - **Anything CSP could block** (the dev server has none): the built app, with
   `npm run build && npx vite preview --port 5181`, signed in to the local Synapse if it needs a session.
-- **Sync, encryption, sign-in, verification:** the local Synapse below.
+- **Sync, encryption, sign-in, verification:** run `sh test/synapse.sh` in the background and wait for `ready`.
+  It starts a throwaway Synapse on 8008 with fake data and a second session; sign your test copy in to
+  `localhost:8008` as `tester` (password in `test/seed.mjs`). Stopping it deletes the data.
 
-Other sessions test too: if a port is taken, use another. Temporary entries in `.claude/launch.json` are fine;
-restore the file before committing. Stop the servers you started, and only those.
-
-### Local Synapse
-
-Its port, 8008, is fixed. If it's taken, another session is using it: wait, and don't seed against it.
-
-Install once, if `~/.cache/thematrix-synapse/venv` is missing:
-
-```bash
-mkdir -p ~/.cache/thematrix-synapse && cd ~/.cache/thematrix-synapse
-python3 -m venv boot && boot/bin/pip install -q uv
-boot/bin/uv venv -p 3.13 venv && boot/bin/uv pip install -q -p venv matrix-synapse
-```
-
-Run this in the background from a new, empty scratch folder (`seed.mjs setup` fails on a used database):
-
-```bash
-PY=~/.cache/thematrix-synapse/venv/bin/python
-$PY -m synapse.app.homeserver -c hs.yaml --server-name localhost --generate-config --report-stats=no
-cat >> hs.yaml <<'EOF'
-
-enable_registration: true
-enable_registration_without_verification: true
-rc_message: &fast {per_second: 1000, burst_count: 1000}
-rc_registration: *fast
-rc_login: {address: *fast, account: *fast}
-rc_joins: {local: *fast}
-rc_invites: {per_room: *fast, per_user: *fast, per_issuer: *fast}
-EOF
-$PY -m synapse.app.homeserver -c hs.yaml
-```
-
-Once it's up, run `node test/seed.mjs setup` in your worktree and leave `node test/peer.mjs` running as the other
-side. Sign your test copy of the app in to `localhost:8008` as `tester` (password in `test/seed.mjs`).
+Other sessions test too. If 5181 is taken, use another port; if 8008 is, wait. Temporary entries in
+`.claude/launch.json` are fine; restore the file before committing. Stop the servers you started, and only those.
 
 ## Keep
 
