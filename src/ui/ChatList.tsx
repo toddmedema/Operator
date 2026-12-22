@@ -175,7 +175,7 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed }: Props
                 <span className="row">
                   <span className="preview">{c.preview}</span>
                   {c.muted && <span title="Muted">🔕</span>}
-                  {c.network && <span className="net">{c.network}</span>}
+                  {c.network && <span className="net" title="Unverified network label supplied by the room">? {c.network}</span>}
                   {c.unread && <span className={`badge ${c.highlight ? "hl" : ""}`}>{c.count || ""}</span>}
                 </span>
               </span>

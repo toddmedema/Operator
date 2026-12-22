@@ -133,3 +133,6 @@ button.more { border: 0; background: none; color: var(--dim); margin-right: 4px;
 .blocked li { justify-content: space-between; gap: 8px; padding: 8px 12px; }
 .chats[hidden] { display: none; }
 .tabs button { padding: 5px 8px; }
+
+.recipients { padding: 5px 14px; font-size: 13px; border-bottom: 1px solid var(--line); max-height: 25%; overflow: auto; overflow-wrap: anywhere; }
+.recipients summary { cursor: pointer; }

@@ -19,16 +19,17 @@ Without that, older encrypted messages stay unreadable.
 
 ## What differs from Element
 
-- One list. No People/Rooms split, no network sidebar. Spaces are not listed. Bridged chats show a small network label.
+- One list. No People/Rooms split, no network sidebar. Spaces are not listed. A ? marks a network label supplied by the room. Anyone allowed to edit room state can claim a bridge.
 - Every invite is accepted automatically.
 - Per chat (⋯) or in bulk (Select): pin, mute, mark read or unread, archive, rename, leave.
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
   Archived chats stay archived when new messages arrive.
 - Custom names are kept only in this browser and are lost when you sign out.
-- Chats started by someone else's invite show 🆕 until you reply or mark them as known. This covers invites
+- Chats started by someone else's invite show 🆕 until you send a new message or mark them as known.
+  A local fallback keeps the warning visible while the homeserver write is pending or fails. This covers invites
   this app accepts, not ones accepted earlier in another app.
 - Block someone from a chat's ⋯ menu, the new-contact banner or 🚫 on a message. It uses Matrix's ignore list,
-  so it applies in Element too. One-to-one chats with blocked people are hidden. Unblock from the Blocked tab.
+  so it applies in Element too. One-to-one chats with blocked people are hidden. In groups, blocking hides their messages. They can still read yours. Unblock from the Blocked tab.
 
 Not included: calls, separate thread view, room settings and creation, people directory,
 verifying *other* users, desktop notifications.
@@ -40,13 +41,15 @@ verifying *other* users, desktop notifications.
   non-extractable browser key. Same-origin JavaScript can still use this key, so keep localhost:5180 dedicated to this app.
   Your password and recovery key are never persisted.
 - As in Element, the local sync cache is not encrypted: messages from **unencrypted** chats
-  (often bridged ones) sit readable in this browser profile. Signing out clears the local session and databases on reload.
+  (often bridged ones) sit readable in this browser profile. Signing out attempts to delete the session and databases before navigation. Incomplete cleanup is retried on startup.
   Retry any failed cleanup. If remote sign-out fails, revoke the session from another client.
 - Avatars are cached unencrypted in this browser profile for 30 days (Matrix never encrypts them), so each is
   downloaded once. A changed avatar shows immediately. Signing out deletes the cache.
 - The built app has a strict Content Security Policy, loads no third-party code or remote images
   from messages, and listens on localhost only. `npm run dev` has no such policy; use it only for development.
-- SSO callbacks are single-use and expire after ten minutes.
+- SSO callbacks are single-use and expire after ten minutes. The browser removes callback parameters before waiting for another tab.
+- Shared-history downloads are limited to 50 MiB each and use the media download slots.
+  Automatic joins run serially in batches of up to 64 queued rooms. Invitations beyond the batch stay in the SDK room list.
 - Media downloads are limited to four at once, 50 MiB per file, and 128 MiB of live blobs.
   Automatic downloads are limited to 1 MiB for avatars and 5 MiB for images. Images with
   unknown or larger declared sizes require a click.
@@ -54,6 +57,38 @@ verifying *other* users, desktop notifications.
   Block a user to stop their invites.
 - Warnings shown: unverified or unknown sender devices, unencrypted messages in encrypted chats,
   and changed user identities.
+
+### Encrypted recipients and bridges
+
+Expand **eligible recipients** to review Matrix IDs and invitees. The room's history settings can include
+pending invitees. Sending requires confirmation for invited or blocked targets and pauses on changed
+identities or failed checks. Already encrypted failed messages must be discarded and composed again.
+Reactions are visible to the homeserver. Only the built-in emoji can be sent from reaction buttons.
+
+Outgoing encryption normally uses owner-signed devices. Incoming unsigned messages remain readable for
+bridge compatibility. For a recipient with only unsigned devices, independently verify the user ID, device ID
+and fingerprint with the bridge operator before approving any device. Approval marks that specific device
+locally trusted across rooms in this browser. It does not cross-sign it. Review or revoke trust from
+**Review trusted bridge devices** in the recipient list. Revocation cannot recall previously shared keys.
+When bridge compatibility is needed, the SDK shares only with trusted devices. If that would exclude
+other signed recipients, the app offers signed-only delivery and warns that unsigned devices will miss it.
+
+The SDK version is pinned because the outgoing policy relies on synchronous strategy selection in
+RustCrypto.encryptEvent. Recheck that integration and repeat the signed/unsigned peer tests before upgrading.
+
+### Before serving publicly
+
+- Serve only the built `dist/` on a dedicated HTTPS origin with HSTS. Keep user uploads, unrelated apps,
+  development tools, third-party analytics, session replay and external scripts off that origin.
+- Apply the response headers from `vite.config.ts` at the host, including CSP `frame-ancestors 'none'`.
+  Remove the loopback exceptions from the public response CSP. Restrict HTTPS connections to approved
+  homeservers and media endpoints if the deployment has a fixed server list. Test login, WASM and media.
+- Configure the public SSO return URL. Disable caching of the callback and redact query strings (including
+  loginToken and state) from proxy, CDN, origin, monitoring and error logs before collection.
+- Protect release access with MFA and review. Build with `npm ci` and publish immutable artifacts.
+  Anyone able to replace JavaScript on this origin can read user sessions and secrets as they are entered.
+- Test real bridge/device configurations and external SSO in staging. Publish privacy, retention and
+  security contact information before onboarding other people.
 
 ## Testing
 

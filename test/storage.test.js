@@ -5,7 +5,7 @@ import { loadMedia } from "../src/media";
 import { encryptAttachment } from "matrix-encrypt-attachment";
 import { completeSso, startSso } from "../src/login";
 
-vi.mock("../src/session", () => ({ clearSession: vi.fn() }));
+vi.mock("../src/session", () => ({ clearSession: vi.fn(async () => {}) }));
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -60,7 +60,7 @@ test.each(["onblocked", "onerror"])("logout retries %s deletion and reports fail
   await finishLogout();
   expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/Revoke/));
   await finishLogout();
-  expect(window.alert).toHaveBeenCalledTimes(1);
+  expect(window.alert).toHaveBeenCalledTimes(2);
 });
 
 test("SSO binds the return URL and accepts the matching callback only once", async () => {
@@ -115,7 +115,11 @@ test("existing and live invites auto-join once with shared history", async () =>
   const { ClientEvent, RoomEvent } = await import("matrix-js-sdk");
   const invite = (roomId) => ({ roomId, getMyMembership: () => "invite", getMember: () => null });
   const first = invite("!first");
-  const c = Object.assign(new EventEmitter(), { getRooms: () => [first], joinRoom: vi.fn(), getSafeUserId: () => "@me:test" });
+  const c = Object.assign(new EventEmitter(), {
+    getRooms: () => [first],
+    joinRoom: vi.fn(),
+    getSafeUserId: () => "@me:test",
+  });
   autoAccept(c);
   c.emit(ClientEvent.Sync, "PREPARED");
   c.emit(RoomEvent.MyMembership, first);
@@ -125,4 +129,66 @@ test("existing and live invites auto-join once with shared history", async () =>
     ["!first", { acceptSharedHistory: true }],
     ["!live", { acceptSharedHistory: true }],
   ]);
+});
+
+test("sign out clears secrets and local databases before the next page loads", async () => {
+  browser();
+  const { clearSession } = await import("../src/session");
+  clearSession.mockClear();
+  const deleteDatabase = vi.fn(() => {
+    const req = {};
+    queueMicrotask(() => req.onsuccess());
+    return req;
+  });
+  vi.stubGlobal("indexedDB", { deleteDatabase });
+  await logout({
+    logout: async () => {
+      expect(clearSession).toHaveBeenCalled();
+    },
+  });
+  expect(deleteDatabase).toHaveBeenCalledWith("matrix-js-sdk:tm-sync");
+  expect(clearSession.mock.invocationCallOrder[0]).toBeLessThan(window.location.replace.mock.invocationCallOrder[0]);
+  expect(window.alert).not.toHaveBeenCalled();
+});
+
+test("invite bursts drain beyond the queue cap, once per room", async () => {
+  const { autoAccept } = await import("../src/matrix");
+  const { EventEmitter } = await import("node:events");
+  const { ClientEvent } = await import("matrix-js-sdk");
+  const rooms = Array.from({ length: 140 }, (_, i) => ({
+    roomId: "!" + i,
+    getMyMembership: () => "invite",
+    getMember: () => null,
+  }));
+  const client = Object.assign(new EventEmitter(), {
+    getSafeUserId: () => "@me:test",
+    getRooms: () => rooms,
+    joinRoom: vi.fn(),
+    setRoomAccountData: vi.fn(async () => {}),
+  });
+  browser();
+  autoAccept(client);
+  client.emit(ClientEvent.Sync, "PREPARED");
+  await vi.waitFor(() => expect(client.joinRoom).toHaveBeenCalledTimes(140));
+  expect(new Set(client.joinRoom.mock.calls.map(([id]) => id)).size).toBe(140);
+});
+
+test("failed IndexedDB cleanup still revokes the token, tries cache deletion and keeps retry state", async () => {
+  browser();
+  const { clearSession } = await import("../src/session");
+  clearSession.mockRejectedValue(new Error("unavailable"));
+  const revoke = vi.fn();
+  const deleteDatabase = vi.fn(() => {
+    const req = {};
+    queueMicrotask(() => req.onsuccess());
+    return req;
+  });
+  vi.stubGlobal("indexedDB", { deleteDatabase });
+  await logout({ logout: revoke });
+  expect(revoke).toHaveBeenCalledWith(true);
+  expect(deleteDatabase).toHaveBeenCalledWith("matrix-js-sdk:tm-sync");
+  expect(localStorage.getItem("tm-cleanup")).toBe("revoked");
+  clearSession.mockResolvedValue(undefined);
+  await finishLogout();
+  expect(localStorage.getItem("tm-cleanup")).toBeUndefined();
 });

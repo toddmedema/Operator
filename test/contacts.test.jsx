@@ -326,7 +326,11 @@ test("an accepted invite is marked as a new contact", async () => {
   autoAccept(client);
   client.emit(RoomEvent.MyMembership, invited("!a"));
   await waitFor(() =>
-    expect(client.setRoomAccountData).toHaveBeenCalledWith("!a", NEW_CONTACT, { new: true, inviter: EVIL }),
+    expect(client.setRoomAccountData).toHaveBeenCalledWith(
+      "!a",
+      NEW_CONTACT,
+      expect.objectContaining({ new: true, inviter: EVIL, since: expect.any(Number) }),
+    ),
   );
 });
 
@@ -350,7 +354,9 @@ test("the new mark stays until you reply or mark the chat known", () => {
 test("the list shows the new-contact icon", () => {
   const room = fakeRoom({ data: flagged });
   const client = fakeClient([room]);
-  render(<ChatList client={client} chats={buildChats(client)} selected={null} onSelect={() => {}} onRenamed={() => {}} />);
+  render(
+    <ChatList client={client} chats={buildChats(client)} selected={null} onSelect={() => {}} onRenamed={() => {}} />,
+  );
   screen.getByRole("img", { name: /New contact/ });
 });
 
@@ -375,10 +381,10 @@ test("block and unblock edit Matrix's ignore list", async () => {
   await expect(block(client, ME)).rejects.toThrow();
 });
 
-test("blocking a chat picks the other person, skipping bridge bots, else the inviter", async () => {
+test("blocking a chat never lets room bot metadata select a target", async () => {
   const client = fakeClient();
   const bridged = fakeRoom({ members: [ME, "@bot:test", "@ghost:test"], bots: "@bot:test" });
-  expect(await blockTarget(client, bridged)).toEqual({ userId: "@ghost:test", leave: true });
+  expect(await blockTarget(client, bridged)).toEqual({ userId: EVIL, leave: true });
   const group = fakeRoom({ members: [ME, EVIL, "@friend:test"] });
   expect(await blockTarget(client, group)).toEqual({ userId: EVIL, leave: true });
 });
@@ -395,7 +401,9 @@ test("Block in the list menu blocks, leaves and closes the chat", async () => {
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   const client = fakeClient([fakeRoom()]);
   const onSelect = vi.fn();
-  render(<ChatList client={client} chats={buildChats(client)} selected="!r" onSelect={onSelect} onRenamed={() => {}} />);
+  render(
+    <ChatList client={client} chats={buildChats(client)} selected="!r" onSelect={onSelect} onRenamed={() => {}} />,
+  );
   fireEvent.click(screen.getByLabelText("Options for Mom"));
   fireEvent.click(screen.getByText("Block…"));
   await waitFor(() => expect(onSelect).toHaveBeenCalledWith(null));
@@ -426,7 +434,7 @@ test("a one-to-one chat with a blocked person is hidden until unblocked", async 
   const group = fakeRoom({ members: [ME, EVIL, "@friend:test"] });
   const client = fakeClient([dm, bridged, group]);
   await block(client, EVIL);
-  expect(buildChats(client).map((c) => c.room)).toEqual([group]);
+  expect(buildChats(client).map((c) => c.room)).toEqual([bridged, group]);
   await unblock(client, EVIL);
   expect(buildChats(client)).toHaveLength(3);
 });
@@ -438,4 +446,70 @@ test("the Blocked tab lists people and unblocks them", async () => {
   screen.getByText(EVIL);
   await act(async () => fireEvent.click(screen.getByText("Unblock")));
   expect(client.getIgnoredUsers()).toEqual([]);
+});
+
+test("an offline account-data write keeps the new contact warning across reload", async () => {
+  const { clearPendingContacts } = await import("../src/contacts");
+  const room = { ...fakeRoom(), roomId: "!pending" };
+  const client = fakeClient([room]);
+  client.setRoomAccountData.mockRejectedValue(new Error("offline"));
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  autoAccept(client);
+  client.emit(RoomEvent.MyMembership, invited(room.roomId));
+  await waitFor(() => expect(client.setRoomAccountData).toHaveBeenCalled());
+  clearPendingContacts();
+  expect(buildChats(client)[0]).toMatchObject({ isNew: true, inviter: EVIL });
+  localStorage.clear();
+});
+
+test("a previous reply and reactions do not clear a re-invite", () => {
+  const room = fakeRoom({
+    data: { [NEW_CONTACT]: { new: true, inviter: EVIL, since: 1100 } },
+    events: [message(ME), message(ME, "react", { getTs: () => 1200, getType: () => "m.reaction" })],
+  });
+  expect(buildChats(fakeClient([room]))[0].isNew).toBe(true);
+});
+
+test("an arbitrary reaction cannot be retransmitted under my identity", () => {
+  const room = fakeRoom();
+  const client = fakeClient([room]);
+  client.sendEvent = vi.fn();
+  room.relations.getChildEventsForEvent = () => ({
+    getRelations: () => [
+      message(EVIL, "", {
+        getContent: () => ({ "m.relates_to": { key: "0123456789abcdef hidden content" } }),
+      }),
+    ],
+  });
+  render(<Message client={client} room={room} event={message(EVIL)} grouped />);
+  fireEvent.click(screen.getByText(/0123456789abcdef/));
+  expect(client.sendEvent).not.toHaveBeenCalled();
+});
+
+test("a claimed bot can still be blocked on its message", () => {
+  const room = fakeRoom({ bots: EVIL, events: [message(EVIL)] });
+  const client = fakeClient([room]);
+  render(<RoomView client={client} chat={buildChats(client)[0]} version={1} onBack={() => {}} />);
+  screen.getByLabelText("Block " + EVIL);
+});
+
+test("a successful account-data PUT cannot hide the warning before sync", async () => {
+  const room = { ...fakeRoom(), roomId: "!awaiting" };
+  const c = fakeClient([room]);
+  autoAccept(c);
+  c.emit(RoomEvent.MyMembership, invited(room.roomId));
+  await waitFor(() => expect(c.setRoomAccountData).toHaveBeenCalled());
+  expect(buildChats(c)[0].isNew).toBe(true);
+  const marker = c.setRoomAccountData.mock.calls[0][2];
+  room.getAccountData = (type) => (type === NEW_CONTACT ? { getContent: () => marker } : undefined);
+  c.emit(RoomEvent.AccountData, { getType: () => NEW_CONTACT }, room);
+  expect(localStorage.getItem("tm-pending:" + room.roomId)).toBeNull();
+  expect(buildChats(c)[0].isNew).toBe(true);
+});
+
+test("encrypted failed events cannot replay old ciphertext", () => {
+  const event = message(ME, "private", { status: "not_sent", isEncrypted: () => true });
+  render(<Message client={fakeClient()} room={fakeRoom()} event={event} grouped />);
+  expect(screen.queryByText("Retry")).toBeNull();
+  screen.getByText("Discard");
 });

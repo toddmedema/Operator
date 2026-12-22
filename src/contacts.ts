@@ -6,29 +6,79 @@ export const NEW_CONTACT = "com.thematrix.new_contact";
 interface NewContact {
   new?: boolean;
   inviter?: string;
+  since?: number;
 }
 
-const SENT = new Set(["m.room.message", "m.room.encrypted", "m.reaction", "m.sticker"]);
+const SENT = new Set(["m.room.message", "m.sticker"]);
+const pendingKey = (roomId: string) => "tm-pending:" + roomId;
+const pending = new Map<string, NewContact>();
 
-function record(room: Room): NewContact {
-  return (room.getAccountData(NEW_CONTACT as any)?.getContent() as NewContact) ?? {};
+export function rememberInvite(roomId: string, inviter: string | undefined, since: number) {
+  const marker = { new: true, inviter, since };
+  pending.set(roomId, marker);
+  try {
+    localStorage.setItem(pendingKey(roomId), JSON.stringify(marker));
+  } catch {
+    /* retain in memory */
+  }
+  return marker;
 }
 
-export function flagNewContact(client: MatrixClient, roomId: string, inviter: string) {
-  return client.setRoomAccountData(roomId, NEW_CONTACT as any, { new: true, inviter } as any);
+export function clearPendingContacts() {
+  pending.clear();
 }
 
-export function markKnown(client: MatrixClient, room: Room) {
-  return client.setRoomAccountData(room.roomId, NEW_CONTACT as any, { ...record(room), new: false } as any);
+function forgetMarker(roomId: string) {
+  pending.delete(roomId);
+  try {
+    localStorage.removeItem(pendingKey(roomId));
+  } catch {
+    /* Keep the warning if storage fails. */
+  }
+}
+
+export function record(room: Room): NewContact {
+  const synced = (room.getAccountData(NEW_CONTACT as any)?.getContent() as NewContact) ?? {};
+  let local = pending.get(room.roomId);
+  if (!local) {
+    try {
+      const saved = localStorage.getItem(pendingKey(room.roomId));
+      if (saved) local = JSON.parse(saved);
+    } catch {
+      /* storage unavailable */
+    }
+  }
+  if (local && (local.since ?? 0) > (synced.since ?? 0)) return local;
+  return synced;
+}
+
+// Only retire the local fallback once /sync has actually echoed the marker.
+export function contactSynced(room: Room) {
+  const synced = room.getAccountData(NEW_CONTACT as any)?.getContent() as NewContact | undefined;
+  if (synced?.since && record(room).since === synced.since) forgetMarker(room.roomId);
+}
+
+export async function flagNewContact(client: MatrixClient, roomId: string, marker: NewContact) {
+  await client.setRoomAccountData(roomId, NEW_CONTACT as any, marker as any);
+}
+
+export async function markKnown(client: MatrixClient, room: Room) {
+  const before = record(room);
+  await client.setRoomAccountData(room.roomId, NEW_CONTACT as any, { ...before, new: false } as any);
+  contactSynced(room);
 }
 
 export const isFlagged = (room: Room) => record(room).new === true;
 
 export function repliedIn(room: Room, me: string): boolean {
+  const since = record(room).since ?? 0;
   return room
     .getLiveTimeline()
     .getEvents()
-    .some((e) => e.getSender() === me && !e.status && SENT.has(e.getType()));
+    .some(
+      (e) =>
+        e.getSender() === me && !e.status && e.getTs() > since && SENT.has(e.getType()) && !e.isRelation("m.replace"),
+    );
 }
 
 export const isNewContact = (room: Room, me: string) => isFlagged(room) && !repliedIn(room, me);
@@ -56,21 +106,17 @@ const isPresent = (membership?: string) => membership === "join" || membership =
 export function isBlockedChat(client: MatrixClient, room: Room): boolean {
   if (!client.getIgnoredUsers().length) return false;
   const me = client.getSafeUserId();
-  const bots = botsIn(room);
   const present = room.getMembers().filter((m) => isPresent(m.membership) && m.userId !== me);
-  const people = present.filter((m) => !bots.has(m.userId));
-  // Members are loaded lazily, so trust the server's count over the list.
-  const total = room.getJoinedMemberCount() + room.getInvitedMemberCount() - (present.length - people.length);
-  return total <= 2 && people.length === 1 && client.isUserIgnored(people[0].userId);
+  const total = room.getJoinedMemberCount() + room.getInvitedMemberCount();
+  return total <= 2 && present.length === 1 && client.isUserIgnored(present[0].userId);
 }
 
 async function others(client: MatrixClient, room: Room): Promise<string[]> {
   await room.loadMembersIfNeeded();
   const me = client.getSafeUserId();
-  const bots = botsIn(room);
   return room
     .getMembers()
-    .filter((m) => isPresent(m.membership) && m.userId !== me && !bots.has(m.userId))
+    .filter((m) => isPresent(m.membership) && m.userId !== me)
     .map((m) => m.userId);
 }
 
@@ -109,9 +155,15 @@ export async function confirmAndBlock(
   userId: string,
   leave: boolean,
 ): Promise<"cancelled" | "blocked" | "left"> {
-  const effect = leave ? " You will also leave this chat, and its history will be removed for you." : "";
+  const effect = leave
+    ? " You will also leave this chat, and its history will be removed for you."
+    : " They can still read what you send in this room.";
   const bridged = leave && botsIn(room).size ? " On a bridged chat, leaving may also affect the other network." : "";
-  if (!window.confirm(`Block ${userId}? Their messages and invites will be hidden, here and in Element.${effect}${bridged}`))
+  if (
+    !window.confirm(
+      `Block ${userId}? Their messages and invites will be hidden, here and in Element.${effect}${bridged}`,
+    )
+  )
     return "cancelled";
   await block(client, userId);
   if (!leave) return "blocked";

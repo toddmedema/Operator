@@ -62,12 +62,16 @@ export function startSso(baseUrl: string) {
   window.location.assign(createClient({ baseUrl }).getSsoLoginUrl(redirect.href));
 }
 
-/** Completes an SSO redirect, but only one that this tab started. */
-export async function completeSso(): Promise<Session | null> {
+// Scrub the URL even if another tab owns the client lock or startup stalls.
+export function takeSsoCallback() {
   const params = new URLSearchParams(window.location.search);
+  if (params.has("loginToken") || params.has("state")) window.history.replaceState(null, "", "/");
   const pending = sessionStorage.getItem(SSO_KEY);
   sessionStorage.removeItem(SSO_KEY);
-  if (params.has("loginToken") || params.has("state")) window.history.replaceState(null, "", "/");
+  return { params, pending };
+}
+
+export async function completeSso({ params, pending } = takeSsoCallback()): Promise<Session | null> {
   const token = params.get("loginToken");
   if (!pending || !token || params.getAll("state").length !== 1 || params.getAll("loginToken").length !== 1)
     return null;

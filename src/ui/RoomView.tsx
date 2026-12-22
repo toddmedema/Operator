@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api";
 import { RoomStateEvent, type MatrixClient, type MatrixEvent } from "matrix-js-sdk";
 import { isDisplayable, markRead, type Chat } from "../chats";
-import { botsIn, confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, repliedIn } from "../contacts";
+import { audience, revokeBridgeTrust, type Recipient } from "../recipients";
+import { confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, repliedIn } from "../contacts";
 import { plainBody } from "../content";
 import { encryptionState, sendFile } from "../media";
 import { Avatar, roomAvatar } from "./Avatar";
@@ -26,6 +27,7 @@ export function RoomView({ client, chat, version, onBack }: Props) {
   const [busy, setBusy] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [atStart, setAtStart] = useState(false);
+  const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [changed, setChanged] = useState<string[]>([]);
   const scroller = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
@@ -122,14 +124,15 @@ export function RoomView({ client, chat, version, onBack }: Props) {
       while (live && pending) {
         pending = false;
         try {
-          const members = await room.getEncryptionTargetMembers();
+          const members = await audience(client, room);
           const flagged: string[] = [];
           for (const m of members) {
             if (!live) return;
-            const status = await client.getCrypto()!.getUserVerificationStatus(m.userId);
-            if (status.needsUserApproval) flagged.push(m.userId);
+            const status = await client.getCrypto()!.getUserVerificationStatus(m.id);
+            if (status.needsUserApproval) flagged.push(m.id);
           }
           if (live) {
+            setRecipients(members);
             setChanged(flagged);
             setIncomplete(false);
           }
@@ -141,11 +144,18 @@ export function RoomView({ client, chat, version, onBack }: Props) {
     };
     void scan();
     client.on(CryptoEvent.UserTrustStatusChanged, scan);
-    client.on(RoomStateEvent.Members, scan);
+    const stateChanged = (event: MatrixEvent) => {
+      if (
+        event.getRoomId() === room.roomId &&
+        (event.getType() === "m.room.member" || event.getType() === "m.room.history_visibility")
+      )
+        void scan();
+    };
+    client.on(RoomStateEvent.Events, stateChanged);
     return () => {
       live = false;
       client.off(CryptoEvent.UserTrustStatusChanged, scan);
-      client.off(RoomStateEvent.Members, scan);
+      client.off(RoomStateEvent.Events, stateChanged);
     };
   }, [client, room, encrypted]);
 
@@ -158,6 +168,7 @@ export function RoomView({ client, chat, version, onBack }: Props) {
   };
 
   const send = async () => {
+    if (preventSend) return;
     const body = text.trim();
     if (!body) return;
     setError("");
@@ -195,6 +206,12 @@ export function RoomView({ client, chat, version, onBack }: Props) {
     }
   };
 
+  const blocked = recipients.filter((m) => client.isUserIgnored(m.id));
+  const invited = recipients.filter((m) => m.invited);
+  const preventSend =
+    encrypted === null ||
+    (declared && !encrypted) ||
+    (encrypted && (incomplete || changed.length > 0 || !recipients.length));
   let day = "";
   return (
     <div className="room">
@@ -214,16 +231,42 @@ export function RoomView({ client, chat, version, onBack }: Props) {
               : encrypted
                 ? "🔒 End-to-end encrypted"
                 : "Not end-to-end encrypted"}
-            {chat.network && ` · ${chat.network}`} · {room.getJoinedMemberCount()} members
+            {chat.network && ` · Unverified label: ${chat.network}`} · {room.getJoinedMemberCount()} members
           </div>
         </div>
       </header>
 
+      {encrypted && recipients.length > 0 && (
+        <details className="recipients">
+          <summary>
+            {recipients.length} eligible recipients including you · {invited.length} invited
+            {blocked.length > 0 && " · ⚠ Blocked members can still read messages"}
+          </summary>
+          <button
+            className="link"
+            onClick={() => void revokeBridgeTrust(client, room).catch((e) => setError(e.message))}
+          >
+            Review trusted bridge devices
+          </button>
+          {recipients.map((m) => (
+            <div key={m.id}>
+              {m.id}
+              {m.invited && " (invited)"}
+              {client.isUserIgnored(m.id) && " (blocked)"}
+            </div>
+          ))}
+        </details>
+      )}
       {chat.isNew && (
         <div className="banner">
           <span>
-            New contact{chat.inviter && <>: invited by <strong>{chat.inviter}</strong></>}. Check the address before you
-            trust the name.
+            New contact
+            {chat.inviter && (
+              <>
+                : invited by <strong>{chat.inviter}</strong>
+              </>
+            )}
+            . Check the address before you trust the name.
           </span>
           <button onClick={() => void markKnown(client, room).catch((e) => setError(e.message))}>Mark as known</button>
           <button className="danger" onClick={() => void blockSender()}>
@@ -285,7 +328,7 @@ export function RoomView({ client, chat, version, onBack }: Props) {
                     setText(plainBody(event));
                   }}
                   onError={setError}
-                  onBlock={botsIn(room).has(event.getSender()!) ? undefined : () => void blockSender(event.getSender())}
+                  onBlock={() => void blockSender(event.getSender())}
                 />
               </ErrorBoundary>
             </div>
@@ -315,7 +358,7 @@ export function RoomView({ client, chat, version, onBack }: Props) {
             {busy ? "…" : "📎"}
             <input
               type="file"
-              disabled={busy}
+              disabled={busy || preventSend}
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 e.target.value = "";
@@ -337,7 +380,7 @@ export function RoomView({ client, chat, version, onBack }: Props) {
               }
             }}
           />
-          <button onClick={() => void send()} disabled={!text.trim()}>
+          <button onClick={() => void send()} disabled={!text.trim() || preventSend}>
             Send
           </button>
         </div>

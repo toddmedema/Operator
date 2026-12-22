@@ -1,6 +1,6 @@
 import { EventTimeline, KnownMembership, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { failedInvites } from "./matrix";
-import { isBlockedChat, isNewContact, NEW_CONTACT } from "./contacts";
+import { isBlockedChat, isNewContact, record } from "./contacts";
 import { plainBody } from "./content";
 
 export interface Chat {
@@ -119,7 +119,7 @@ export function buildChats(client: MatrixClient): Chat[] {
       muted: muted.has(room.roomId),
       failed,
       isNew: !!failed || isNewContact(room, me),
-      inviter: (room.getAccountData(NEW_CONTACT as any)?.getContent() as any)?.inviter ?? null,
+      inviter: record(room).inviter ?? null,
     });
   }
 

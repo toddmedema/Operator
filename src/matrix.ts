@@ -12,7 +12,9 @@ import {
 import { initAsync, LoggerLevel, Tracing } from "@matrix-org/matrix-sdk-crypto-wasm";
 import { decodeRecoveryKey, deriveRecoveryKeyFromPassphrase } from "matrix-js-sdk/lib/crypto-api";
 import { clearAvatarCache, pruneAvatarCache } from "./avatars";
-import { flagNewContact } from "./contacts";
+import { installDeliveryPolicy } from "./recipients";
+import { boundedSdkFetch } from "./media";
+import { clearPendingContacts, contactSynced, flagNewContact, rememberInvite, NEW_CONTACT } from "./contacts";
 import { SSO_KEY } from "./login";
 import { clearSession, type Session } from "./session";
 
@@ -37,6 +39,7 @@ export async function startClient(session: Session, onLoggedOut: () => void): Pr
 
   const client = createClient({
     baseUrl: session.baseUrl,
+    fetchFn: boundedSdkFetch,
     userId: session.userId,
     deviceId: session.deviceId,
     accessToken: session.accessToken,
@@ -52,6 +55,7 @@ export async function startClient(session: Session, onLoggedOut: () => void): Pr
   await initAsync();
   if (Tracing.isAvailable()) new Tracing(LoggerLevel.Warn).turnOn();
   await client.initRustCrypto({ storageKey: session.cryptoStorageKey, cryptoDatabasePrefix: CRYPTO_PREFIX });
+  installDeliveryPolicy(client);
   client.once(HttpApiEvent.SessionLoggedOut, onLoggedOut);
   autoAccept(client);
   void pruneAvatarCache().catch(() => {});
@@ -61,44 +65,73 @@ export async function startClient(session: Session, onLoggedOut: () => void): Pr
 
 /** Joins every invite as it arrives, one at a time to stay under rate limits. */
 export function autoAccept(client: MatrixClient) {
-  const queued = new Set<string>();
-  let chain = Promise.resolve();
-
-  const accept = (room: Room, attempt = 1) => {
-    if (room.getMyMembership() !== KnownMembership.Invite || queued.has(room.roomId)) return;
-    queued.add(room.roomId);
-    chain = chain.then(async () => {
-      try {
-        const me = client.getSafeUserId();
-        const inviter = room.getMember(me)?.events.member?.getSender();
-        if (inviter && client.isUserIgnored(inviter)) {
-          await client.leave(room.roomId);
-        } else {
-          await client.joinRoom(room.roomId, { acceptSharedHistory: true });
-          if (inviter && inviter !== me) {
-            await flagNewContact(client, room.roomId, inviter).catch((e) => {
-              console.warn("Could not mark a new contact", e);
-            });
+  // Overflow remains in the SDK's room list and is picked up as space opens.
+  const queue = new Map<string, Room>();
+  const attempted = new WeakMap<Room, string>();
+  let overflow = false;
+  let running = false;
+  const me = client.getSafeUserId();
+  const inviteId = (room: Room) => room.getMember(me)?.events.member?.getId?.() ?? room.roomId;
+  function enqueue(room: Room) {
+    if (room.getMyMembership() !== KnownMembership.Invite) {
+      attempted.delete(room);
+      return;
+    }
+    if (attempted.get(room) === inviteId(room) || queue.has(room.roomId)) return;
+    if (queue.size >= 64) {
+      overflow = true;
+      return;
+    }
+    queue.set(room.roomId, room);
+    if (!running) void drain();
+  }
+  async function drain() {
+    running = true;
+    while (queue.size) {
+      const room = queue.values().next().value!;
+      const id = room.roomId;
+      queue.delete(id);
+      const event = room.getMember(me)?.events.member;
+      const inviter = event?.getSender();
+      const invite = inviteId(room);
+      attempted.set(room, invite);
+      for (let attempt = 1; attempt <= 6; attempt++) {
+        if (room.getMyMembership() !== KnownMembership.Invite || inviteId(room) !== invite) break;
+        try {
+          if (inviter && client.isUserIgnored(inviter)) {
+            await client.leave(id);
+          } else {
+            const marker = rememberInvite(id, inviter, Date.now());
+            await client.joinRoom(id, { acceptSharedHistory: true });
+            await flagNewContact(client, id, marker).catch(() => console.warn("New contact marked locally only"));
+          }
+          failedInvites.delete(id);
+          break;
+        } catch (e: any) {
+          if (e?.httpStatus === 429 && attempt < 6) {
+            const wait = Math.min(60_000, Math.max(1000, Number(e?.data?.retry_after_ms) || 2000 * attempt));
+            await new Promise((resolve) => setTimeout(resolve, wait));
+          } else {
+            if (failedInvites.size >= 256) failedInvites.delete(failedInvites.keys().next().value!);
+            failedInvites.set(id, e?.data?.error ?? e?.message ?? "Join failed");
+            client.emit(ClientEvent.Room, room);
+            break;
           }
         }
-        failedInvites.delete(room.roomId);
-        queued.delete(room.roomId);
-      } catch (e: any) {
-        queued.delete(room.roomId);
-        if (e?.httpStatus === 429 && attempt < 6) {
-          const wait = e?.data?.retry_after_ms ?? 2000 * attempt;
-          setTimeout(() => accept(room, attempt + 1), wait);
-        } else {
-          failedInvites.set(room.roomId, e?.data?.error ?? e?.message ?? "Join failed");
-          client.emit(ClientEvent.Room, room);
-        }
       }
-    });
-  };
-
-  client.on(RoomEvent.MyMembership, (room) => accept(room));
+      if (!queue.size && overflow) {
+        overflow = false;
+        client.getRooms().forEach(enqueue);
+      }
+    }
+    running = false;
+  }
+  client.on(RoomEvent.AccountData, (event, room) => {
+    if (event.getType() === NEW_CONTACT) contactSynced(room);
+  });
+  client.on(RoomEvent.MyMembership, enqueue);
   client.on(ClientEvent.Sync, (state) => {
-    if (state === "PREPARED") client.getRooms().forEach((room) => accept(room));
+    if (state === "PREPARED") client.getRooms().forEach(enqueue);
   });
 }
 
@@ -249,22 +282,24 @@ function deleteDatabase(name: string): Promise<void> {
 }
 
 export async function wipeLocalData(): Promise<void> {
-  await clearSession();
+  clearPendingContacts();
+  failedInvites.clear();
   const names = new Set([
     "matrix-js-sdk:" + SYNC_DB,
     CRYPTO_PREFIX + "::matrix-sdk-crypto",
     CRYPTO_PREFIX + "::matrix-sdk-crypto-meta",
   ]);
   if (indexedDB.databases) {
-    for (const { name } of await indexedDB.databases()) {
+    for (const { name } of await indexedDB.databases().catch(() => [])) {
       if (name?.startsWith(CRYPTO_PREFIX + "::")) names.add(name);
     }
   }
-  await Promise.all([...Array.from(names, deleteDatabase), clearAvatarCache()]);
+  const results = await Promise.allSettled([clearSession(), ...Array.from(names, deleteDatabase), clearAvatarCache()]);
+  for (const result of results) if (result.status === "rejected") throw result.reason;
   localStorage.clear();
 }
 
-// Reload first so even a partially initialized SDK releases its IndexedDB handles.
+// Retry after navigation if an SDK handle prevented immediate deletion.
 // Keep the marker through failures so a subsequent boot retries before loading any account.
 const CLEANUP = "tm-cleanup";
 export async function finishLogout() {
@@ -279,19 +314,49 @@ export async function finishLogout() {
 }
 
 export async function logout(client: MatrixClient | null, expired = false): Promise<void> {
-  try {
-    localStorage.setItem(CLEANUP, expired ? "expired" : "unconfirmed");
-    sessionStorage.removeItem(SSO_KEY);
-    if (client && !expired) {
-      try {
-        await Promise.race([client.logout(true), new Promise<never>((_, reject) => setTimeout(reject, 15_000))]);
-        localStorage.setItem(CLEANUP, "revoked");
-      } catch {
-        // Retain the unconfirmed status across reload.
-      }
+  let status = expired ? "expired" : "unconfirmed";
+  const remember = () => {
+    try {
+      localStorage.setItem(CLEANUP, status);
+    } catch {
+      /* still try deletion and revocation */
     }
-    window.location.replace("/");
+  };
+  remember();
+  try {
+    sessionStorage.removeItem(SSO_KEY);
   } catch {
-    window.alert("Sign-out failed. Clear site data and revoke this session from another Matrix client.");
+    /* unavailable */
   }
+  // Revocation must not depend on IndexedDB being available, or vice versa.
+  const clearing = clearSession().catch(() => {});
+  if (client && !expired) {
+    try {
+      await Promise.race([client.logout(true), new Promise<never>((_, reject) => setTimeout(reject, 15_000))]);
+      status = "revoked";
+      remember();
+    } catch {
+      /* warn independently of local deletion */
+    }
+  }
+  await clearing;
+  try {
+    await client?.store?.destroy();
+  } catch {
+    /* deletion below will detect open handles */
+  }
+  try {
+    await wipeLocalData();
+    if (status === "unconfirmed")
+      window.alert(
+        "Local data cleared. Server sign-out could not be confirmed. Revoke this session from another Matrix client.",
+      );
+  } catch {
+    remember();
+    window.alert(
+      "Local cleanup incomplete. Close other tabs and reopen to retry, or clear site data." +
+        (status === "unconfirmed" ? " Revoke this session from another Matrix client." : ""),
+    );
+  }
+  window.location.replace("/");
 }
