@@ -3,9 +3,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createClient, Room } from "matrix-js-sdk";
 import { loadAround, loadMore } from "../src/history";
-import { excerpt, searchMessages } from "../src/search";
+import { excerpt } from "../src/search";
+import { buildChats } from "../src/chats";
+import { ChatList } from "../src/ui/ChatList";
 import { Main } from "../src/ui/Main";
 import { client as preview } from "./preview/Preview";
+import { disk } from "./fake-session";
 
 vi.mock("../src/session", () => import("./fake-session"));
 
@@ -21,64 +24,19 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  disk.clear();
   localStorage.clear();
   sessionStorage.clear();
   vi.restoreAllMocks();
   Object.assign(URL, { createObjectURL, revokeObjectURL });
 });
 
-const found = (id, content, over = {}) => ({
-  result: {
-    event_id: id,
-    room_id: "!a",
-    sender: "@alice:test",
-    type: "m.room.message",
-    origin_server_ts: 1,
-    content,
-    ...over,
-  },
-});
 const text = (body, more) => ({ msgtype: "m.text", body, ...more });
 const edit = (of, body) => text(`* ${body}`, { "m.new_content": text(body), "m.relates_to": { rel_type: "m.replace", event_id: of } });
 
-test("a search asks only about the listed chats, and shows each message's latest words once", async () => {
-  const bundled = (sender) => ({ unsigned: { "m.relations": { "m.replace": { sender, content: edit("$x", "newer words") } } } });
-  const results = [
-    found("$edit", edit("$old", "fixed words")),
-    found("$old", text("typo words")),
-    found("$bundled", text("older words"), bundled("@alice:test")),
-    found("$forged", text("honest words"), bundled("@mallory:test")),
-    found("$reply", text("> <@b:test> quoted\n\nanswer words", { "m.relates_to": { "m.in_reply_to": { event_id: "$q" } } })),
-    found("$ignored", text("blocked words"), { sender: "@dave:test" }),
-    found("$sealed", { ciphertext: "…" }, { type: "m.room.encrypted" }),
-    { result: null },
-  ];
-  const search = vi.fn(async () => ({ search_categories: { room_events: { results, next_batch: "more" } } }));
-  const client = { search, getIgnoredUsers: () => ["@dave:test"], isUserIgnored: (id) => id === "@dave:test" };
-
-  const page = await searchMessages(client, ["!a", "!b"], "some words");
-  expect(search.mock.calls[0][0].body.search_categories.room_events.filter).toEqual({
-    rooms: ["!a", "!b"],
-    limit: 20,
-    not_senders: ["@dave:test"],
-  });
-  expect(page.hits.map((h) => [h.eventId, h.text])).toEqual([
-    ["$old", "fixed words"],
-    ["$bundled", "newer words"],
-    ["$forged", "honest words"],
-    ["$reply", "answer words"],
-  ]);
-  expect(page.words).toEqual(["some", "words"]);
-  expect(page.next).toBe("more");
-
-  search.mockClear();
-  expect((await searchMessages(client, [], "words")).hits).toEqual([]);
-  expect(search).not.toHaveBeenCalled();
-});
-
-test("an excerpt centres on the match and marks only the starts of words", () => {
+test("an excerpt centres on the match and marks parts of words", () => {
   const marked = (parts) => parts.filter((p) => p.hit).map((p) => p.text);
-  expect(marked(excerpt("Plan the planet, not the airplane", ["plan"]))).toEqual(["Plan", "plan"]);
+  expect(marked(excerpt("Plan the planet, not the airplane", ["plan"]))).toEqual(["Plan", "plan", "plan"]);
   expect(marked(excerpt("cost (approx.) is fine", ["(approx.)"]))).toEqual(["(approx.)"]);
   const long = `${"filler ".repeat(40)}needle ${"after ".repeat(40)}`;
   const parts = excerpt(long, ["needle"]);
@@ -150,22 +108,23 @@ test("history loads around a message, apart from the chat's own timeline", async
 const row = (name) => screen.getByText(name, { selector: ".chats .name" }).closest("button");
 const searchBox = () => screen.getByRole("searchbox");
 const enter = (el) => act(async () => fireEvent.keyDown(el, { key: "Enter" }));
+const type = (value) => fireEvent.change(searchBox(), { target: { value } });
+// One of the invented messages has no key.
+const UNREAD = " 1 message couldn’t be decrypted.";
+/** Waits for the chats without a list of their own to be read through. */
+const othersSearched = () => screen.findByText("Searched all your other chats." + UNREAD);
 const press = (el) => act(async () => fireEvent.click(el));
 const results = () => [...document.querySelectorAll(".excerpt")];
 const history = () => document.querySelector(".past");
 
-test("search runs only when asked, and a result opens the chat there without marking it read", async () => {
-  const search = vi.fn(preview.search);
+test("chats that aren't on screen are searched as you type, and a result opens one there, unread", async () => {
   const sendReadReceipt = vi.fn(async () => {});
   const sendMessage = vi.fn(async () => {});
-  render(<Main client={{ ...preview, search, sendReadReceipt, sendMessage }} />);
+  render(<Main client={{ ...preview, sendReadReceipt, sendMessage }} />);
   await screen.findByText("Weekend plans");
 
-  fireEvent.change(searchBox(), { target: { value: "number 12" } });
-  expect(search).not.toHaveBeenCalled();
-  screen.getByText("Search other chats for “number 12”");
-  await enter(searchBox());
-  expect(search).toHaveBeenCalledTimes(1);
+  type("number 12");
+  await othersSearched();
   expect(results().map((r) => r.textContent.trim())).toEqual(["Bob Sample: Plan number 12"]);
   expect([...results()[0].querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["number", "12"]);
 
@@ -210,26 +169,12 @@ test("search runs only when asked, and a result opens the chat there without mar
   expect(history()).toBeNull();
 });
 
-test("a homeserver without search says so", async () => {
-  const search = vi.fn(async () => {
-    throw Object.assign(new Error("nope"), { errcode: "M_UNRECOGNIZED", httpStatus: 404 });
-  });
-  render(<Main client={{ ...preview, search }} />);
-  await screen.findByText("Weekend plans");
-  fireEvent.change(searchBox(), { target: { value: "noon" } });
-  await press(screen.getByText("Search other chats for “noon”"));
-  screen.getByText("Your homeserver doesn’t support message search.");
-  await press(screen.getByText("Try again"));
-  expect(search).toHaveBeenCalledTimes(2);
-});
-
 const sections = () => [...document.querySelectorAll(".chats .section")].map((li) => li.textContent);
 const matched = () => [...document.querySelectorAll(".chats .match .excerpt")].map((e) => e.textContent);
 
-test("the open chat is searched here as you type, back to its first message", async () => {
-  const search = vi.fn(preview.search);
+test("the open chat has a list of its own, back to its first message", async () => {
   const authedRequest = vi.fn(preview.http.authedRequest);
-  render(<Main client={{ ...preview, search, http: { authedRequest } }} />);
+  render(<Main client={{ ...preview, http: { authedRequest } }} />);
   await screen.findByText("Weekend plans");
   await press(row("Weekend plans"));
 
@@ -244,24 +189,24 @@ test("the open chat is searched here as you type, back to its first message", as
   expect(matched()).toHaveLength(8);
   await press(screen.getByText("Show more"));
   expect(matched().at(-1)).toBe("Plan number 3");
-  expect(search).not.toHaveBeenCalled();
+  expect(sections()).toContain("Messages in other chats");
+  await screen.findByText("No matches in other chats." + UNREAD);
 
   await press([...document.querySelectorAll(".chats .match")].at(-1));
   expect(document.querySelector(".found").textContent).toContain("Plan number 3");
 });
 
 test("opening a result leaves the list as it was", async () => {
-  render(<Main client={preview} />);
+  render(<Main client={{ ...preview }} />);
   await screen.findByText("Weekend plans");
-  fireEvent.change(searchBox(), { target: { value: "number 12" } });
-  await enter(searchBox());
-  await screen.findByText("Messages in other chats");
+  type("number 12");
+  await othersSearched();
   const before = sections();
   await press(results().at(-1).closest("button"));
   expect(document.querySelector("[data-chat]").dataset.chat).toBe("!Weekend plans");
   expect(sections()).toEqual(before);
-  // Typing again searches the chat now open, and the other list is asked for afresh.
-  fireEvent.change(searchBox(), { target: { value: "number 13" } });
+  // Typing again gives the chat now open the list of its own.
+  type("number 13");
   await screen.findByText("In Weekend plans · 1 match");
 });
 
@@ -276,8 +221,19 @@ test("a chat that can't be read says so, and can be tried again", async () => {
   await press(row("Weekend plans"));
   fireEvent.change(searchBox(), { target: { value: "noon" } });
   await screen.findByText(/Couldn’t search the whole chat: offline/);
+  screen.getByText("Couldn’t search all of 4 chats: offline");
   offline = false;
-  await press(screen.getByText("Try again"));
+  await press(screen.getAllByText("Try again")[0]);
   await screen.findByText("Searched the whole chat.");
   expect(matched()).toEqual(["Shall we say noon?"]);
+});
+
+test("with nothing open, every chat shares one list, which shows a few and then more", async () => {
+  render(<ChatList client={{ ...preview }} chats={buildChats(preview)} selected={null} onOpenMessage={() => {}} />);
+  type("number");
+  await screen.findByText("Searched all your chats." + UNREAD);
+  expect(sections()).toEqual(["Chats", "Messages"]);
+  expect(results()).toHaveLength(8);
+  await press(screen.getByText("Show more"));
+  expect(results()).toHaveLength(41);
 });

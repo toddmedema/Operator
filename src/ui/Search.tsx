@@ -1,84 +1,126 @@
-import { useEffect, useRef, useState } from "react";
-import type { MatrixClient } from "matrix-js-sdk";
+// Message search, which happens here, over history read onto this computer.
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { MatrixClient, Room } from "matrix-js-sdk";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { when, type Chat } from "../chats";
-import { excerpt, searchMessages, type Hit, type Results } from "../search";
+import { keyRestores } from "../matrix";
+import { excerpt, fold } from "../search";
+import { readerOf, transcriptOf, type Line } from "../transcript";
 import { Avatar, roomAvatar } from "./Avatar";
 import { Mark } from "./Mark";
 
-export interface Search extends Results {
-  term: string;
-  /** Chats the server isn't asked about, because they are searched here. */
-  skipped: string[];
-  busy: boolean;
-  error: string;
-}
+// Gathering matches from every chat again is worth doing only so often.
+const REDRAW = 300;
+// How many matching messages the list shows before being asked for more, and how many each asking adds.
+const FIRST = 8;
+const MORE = 50;
 
-function problem(e: any): string {
-  if (e?.errcode === "M_UNRECOGNIZED" || e?.httpStatus === 404)
-    return "Your homeserver doesn’t support message search.";
-  return `Search failed: ${e?.data?.error ?? e?.message ?? "try again in a moment."}`;
-}
+export const chatsNamed = (count: number) => `${count} ${count === 1 ? "chat" : "chats"}`;
 
-/** Searches messages through the homeserver. Nothing is sent until `run` is called. */
-export function useMessageSearch(client: MatrixClient, chats: Chat[]) {
-  const [search, setSearch] = useState<Search | null>(null);
-  const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
+/** What to add about messages that couldn't be searched for want of a key. */
+export const undecrypted = (count: number) =>
+  count ? ` ${count} ${count === 1 ? "message" : "messages"} couldn’t be decrypted.` : "";
 
-  const ask = async (term: string, skipped: string[], so?: Search) => {
-    request.current?.abort();
-    const { signal } = (request.current = new AbortController());
-    const sofar: Results = so ?? { hits: [], words: [] };
-    setSearch({ ...sofar, term, skipped, busy: true, error: "" });
-    try {
-      const rooms = chats.filter((c) => !c.failed && !skipped.includes(c.id)).map((c) => c.id);
-      const page = await searchMessages(client, rooms, term, sofar.next, signal);
-      if (signal.aborted) return;
-      const known = new Set(sofar.hits.map((h) => h.eventId));
-      setSearch({
-        term,
-        skipped,
-        busy: false,
-        error: "",
-        next: page.next,
-        words: [...new Set([...sofar.words, ...page.words])],
-        hits: [...sofar.hits, ...page.hits.filter((h) => !known.has(h.eventId))],
-      });
-    } catch (e) {
-      if (!signal.aborted) setSearch({ ...sofar, term, skipped, busy: false, error: problem(e) });
-    }
-  };
+/**
+ * Searches the history of every chat for the words in `term`, reading what hasn't been read: the `first`
+ * chats to begin with and the archived ones last. The reading carries on after this is gone. What comes
+ * back leaves out the `apart` chats, whose matches are listed separately.
+ */
+export function useHistorySearch(
+  client: MatrixClient,
+  chats: Chat[],
+  term: string,
+  first: (string | null)[],
+  apart: string[] = [],
+) {
+  const reader = readerOf(client);
+  // Changes whenever there is more to look through.
+  const [version, setVersion] = useState(0);
+  const restores = useSyncExternalStore(keyRestores.subscribe, keyRestores.count);
+  const words = useMemo(() => fold(term).split(/\s+/).filter(Boolean), [term]);
+  const turn = (c: Chat) => (first.includes(c.id) ? 0 : c.archived ? 2 : 1);
+  const searched = words.length ? chats.filter((c) => !c.failed).sort((a, b) => turn(a) - turn(b)) : [];
+  const rooms = searched.map((c) => c.room);
+  const ids = rooms.map((r) => r.roomId).join(" ");
+  // A new message in one of them is a reason to read again.
+  const latest = rooms.map((r) => r.getLiveTimeline().getEvents().at(-1)?.getId()).join(" ");
+
+  useEffect(() => {
+    if (!rooms.length) return;
+    let due: number | undefined;
+    let last = 0;
+    const unwatch = reader.watch(() => {
+      due ??= window.setTimeout(
+        () => {
+          due = undefined;
+          last = Date.now();
+          setVersion((n) => n + 1);
+        },
+        Math.max(0, last + REDRAW - Date.now()),
+      );
+    });
+    reader.read(rooms, restores);
+    return () => {
+      unwatch();
+      window.clearTimeout(due);
+    };
+  }, [reader, ids, latest, restores]);
+
+  const listed = searched.filter((c) => !apart.includes(c.id));
+  // Gathered only when there is something else to find, not at every movement of a highlight.
+  const matches = useMemo(
+    () =>
+      listed
+        .flatMap((chat) => transcriptOf(client, chat.id).find(words).map((line) => ({ chat, line })))
+        .sort((a, b) => b.line.ts - a.line.ts),
+    [words, chats, apart.join(" "), version],
+  );
+
+  const states = listed.map((chat) => ({
+    chat,
+    error: reader.errors.get(chat.id),
+    transcript: transcriptOf(client, chat.id),
+  }));
+  const failed = states.filter((s) => s.error);
+  const done = states.filter((s) => !s.error && s.transcript.complete && !s.transcript.behind).length;
+  const reading = done + failed.length < states.length;
+
+  const others = apart.length > 0;
+  const progress = reading
+    ? `Searching… ${done} of ${chatsNamed(states.length)} done.`
+    : failed.length
+      ? ""
+      : matches.length
+        ? `Searched all your ${others ? "other " : ""}chats.`
+        : `No matches in ${others ? "other chats" : "any chat"}.`;
 
   return {
-    search,
-    run: (term: string, skipped: string[]) => void ask(term, skipped),
-    /** The next page, or another go at the one that failed. */
-    more: () => search && void ask(search.term, search.skipped, search),
-    clear: () => {
-      request.current?.abort();
-      setSearch(null);
-    },
+    words,
+    /** Newest first. */
+    matches,
+    /** How many chats those are from. */
+    count: listed.length,
+    reading,
+    /** How far it has got, or what came of it. */
+    note: (progress + undecrypted(states.reduce((sum, s) => sum + s.transcript.unreadable, 0))).trim(),
+    /** What went wrong, if something did. */
+    failure: failed.length
+      ? `Couldn’t search all of ${failed.length === 1 ? failed[0].chat.name : chatsNamed(failed.length)}: ${failed[0].error}`
+      : "",
+    /** What went wrong with each chat that couldn't be read. */
+    errors: reader.errors,
+    retry: () => reader.read(rooms, restores),
   };
 }
 
-interface Props {
-  client: MatrixClient;
-  chats: Chat[];
-  search: Search;
-  /** Chats whose matches are listed elsewhere. */
-  hide: string[];
-  /** The result being shown, if one is. */
-  open: string | null;
-  onOpen: (hit: Hit) => void;
-  onMore: () => void;
+/** A chat not yet opened may not know its members, whose names results go by. */
+export function useMembers(room: Room) {
+  const [, setKnown] = useState(false);
+  useEffect(() => {
+    // Not worth failing the search over.
+    void room.loadMembersIfNeeded?.().then(() => setKnown(true), () => {});
+  }, [room]);
 }
-
-/** What there is to say once there are no more pages. */
-export const endNote = (search: Search) =>
-  search.hits.length
-    ? "No older results. Encrypted messages aren’t searched."
-    : "No messages found. Encrypted messages aren’t searched, and only whole words match.";
 
 /** Goes with a found message that was sent unencrypted in an encrypted chat. */
 export const Unencrypted = () => (
@@ -90,67 +132,80 @@ export const Unencrypted = () => (
 interface HitProps {
   client: MatrixClient;
   chat: Chat;
-  hit: Pick<Hit, "sender" | "senderName" | "ts" | "text">;
+  line: Line;
   words: string[];
-  /** Marks parts of words too, as the search of the open chats matches them. */
-  anywhere?: boolean;
-  /** Whether it was sent unencrypted, as everything the homeserver can find was. */
-  plain?: boolean;
 }
 
 /** A found message: its chat, when it was sent, and who said what around the match. */
-export function HitText({ client, chat, hit, words, anywhere, plain = true }: HitProps) {
-  const who =
-    hit.sender === client.getSafeUserId() ? "You" : (chat.room.getMember(hit.sender)?.name ?? hit.senderName ?? hit.sender);
+export function HitText({ client, chat, line, words }: HitProps) {
+  useMembers(chat.room);
+  const who = line.sender === client.getSafeUserId() ? "You" : (chat.room.getMember(line.sender)?.name ?? line.sender);
   return (
     <span className="chat-text">
       <span className="row">
         <span className="name">{chat.name}</span>
-        <span className="time">{when(hit.ts)}</span>
+        <span className="time">{when(line.ts)}</span>
       </span>
       <span className="excerpt">
-        {plain && chat.room.hasEncryptionStateEvent() && <Unencrypted />}{" "}
-        {who}: {excerpt(hit.text, words, anywhere).map((part, i) => (part.hit ? <mark key={i}>{part.text}</mark> : part.text))}
+        {line.plain && chat.room.hasEncryptionStateEvent() && <Unencrypted />}{" "}
+        {who}: {excerpt(line.text, words).map((part, i) => (part.hit ? <mark key={i}>{part.text}</mark> : part.text))}
       </span>
     </span>
   );
 }
 
-/** Matching messages, as rows of the chat list. */
-export function MessageResults({ client, chats, search, hide, open, onOpen, onMore }: Props) {
+interface Props {
+  client: MatrixClient;
+  search: ReturnType<typeof useHistorySearch>;
+  title: string;
+  /** The result being shown, if one is. */
+  open: string | null;
+  onOpen: (chatId: string, eventId: string) => void;
+}
+
+/** Matching messages from the chats without a list of their own, as rows of the chat list. */
+export function MessageResults({ client, search, title, open, onOpen }: Props) {
+  const [extra, setExtra] = useState(0);
+  useEffect(() => setExtra(0), [search.words]);
+  const shown = search.matches.slice(0, FIRST + extra);
+
   return (
     <>
-      <li className="section elsewhere">{search.skipped.length ? "Messages in other chats" : "Messages"}</li>
-      {search.hits.map((hit) => {
-        const chat = chats.find((c) => c.id === hit.roomId);
-        if (!chat || hide.includes(chat.id)) return null;
-        return (
-          <li key={hit.eventId} className={open === hit.eventId ? "on" : ""}>
-            <button className="chat" onClick={() => onOpen(hit)}>
-              <span className="face">
-                <Avatar client={client} mxc={roomAvatar(chat.room)} name={chat.name} />
-              </span>
-              <HitText client={client} chat={chat} hit={hit} words={search.words} />
-            </button>
-          </li>
-        );
-      })}
+      <li className="section">{title}</li>
+      {shown.map(({ chat, line }) => (
+        <li key={line.eventId} className={open === line.eventId ? "on" : ""}>
+          <button className="chat" onClick={() => onOpen(chat.id, line.eventId)}>
+            <span className="face">
+              <Avatar client={client} mxc={roomAvatar(chat.room)} name={chat.name} />
+            </span>
+            <HitText client={client} chat={chat} line={line} words={search.words} />
+          </button>
+        </li>
+      ))}
+      {search.matches.length > shown.length && (
+        <li className="search-state">
+          <button className="link small" onClick={() => setExtra(extra + MORE)}>
+            Show more
+          </button>
+        </li>
+      )}
       <li className="search-state muted small" role="status">
-        {search.busy ? (
-          "Searching…"
-        ) : search.error ? (
+        {search.failure && (
           <>
-            {search.error}
-            <button className="link" onClick={onMore}>
+            {search.failure}
+            <button className="link" onClick={search.retry}>
               Try again
             </button>
           </>
-        ) : search.next ? (
-          <button className="link" onClick={onMore}>
-            Show older results
-          </button>
+        )}
+        {/* The count of chats done changes too often to be read out. */}
+        {search.reading ? (
+          <>
+            <span aria-hidden="true">{search.note}</span>
+            <span className="sr-only">Searching…</span>
+          </>
         ) : (
-          endNote(search)
+          search.note && <span>{search.note}</span>
         )}
       </li>
     </>

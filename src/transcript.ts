@@ -1,4 +1,4 @@
-// The whole text of a chat, for searching it here. It is downloaded and decrypted when a chat is
+// The whole text of chats, for searching them here. A chat's is downloaded and decrypted when it is
 // first searched, and saved encrypted, so that later only what is new has to be fetched.
 import {
   ClientEvent,
@@ -38,9 +38,15 @@ const RETRY = 30_000;
 const BATCH = 100;
 // Past this many saved pieces, one is quicker to read back.
 const PIECES = 100;
-const FILTER = JSON.stringify({ types: ["m.room.message", "m.room.encrypted", "m.sticker", "m.room.redaction"] });
+// How many chats are read at once: enough to get on with it, without crowding out sync and sending.
+const AT_ONCE = 3;
+const TYPES = ["m.room.message", "m.room.encrypted", "m.sticker", "m.room.redaction"];
+const FILTER = JSON.stringify({ types: TYPES });
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** What to say of something that went wrong. */
+export const reason = (e: any): string => e?.data?.error ?? e?.message ?? "Try again in a moment.";
 
 export class Transcript {
   private messages = new Map<string, Wording>();
@@ -65,9 +71,9 @@ export class Transcript {
   private left = false;
   private retried = 0;
   private restores = 0;
+  /** The chat's last event when newer pages were last read, until which there's nothing to ask for. */
+  private checked?: string;
   private queue: Promise<unknown> = Promise.resolve();
-  /** Everyone waiting on a turn, so that all of them hear of what any turn reads. */
-  private watchers = new Set<() => void>();
   private matches?: { key: string; lines: Line[] };
   /** Whether everything back to the start has been read. */
   complete = false;
@@ -89,21 +95,24 @@ export class Transcript {
   }
 
   /**
-   * Reads whatever is new, then carries on back to the start of the chat, for as long as `wanted`.
-   * Calls take turns, and each picks up where the one before stopped. A new count of `restores`
-   * means keys have arrived.
+   * Reads whatever is new, then carries on back towards the start of the chat by up to `pages`, for as
+   * long as `wanted`. Calls take turns, and each picks up where the one before stopped. A new count of
+   * `restores` means keys have arrived. Without `check`, it only carries on back.
    */
-  update(wanted: () => boolean, changed: () => void, restores = 0): Promise<void> {
-    this.watchers.add(changed);
-    // So that a second search of this chat fills in while the first one is still reading.
-    const tell = () => this.watchers.forEach((watcher) => watcher());
-    const turn = this.inTurn(async () => {
+  update(wanted: () => boolean, changed: () => void, restores = 0, pages = Infinity, check = true): Promise<void> {
+    return this.inTurn(async () => {
       if (!wanted()) return;
-      if (await this.load()) tell();
-      if (this.known.size || this.complete) await this.readNewer(wanted, tell);
-      await this.retry(wanted, tell, restores);
+      if (await this.load()) changed();
+      if (check) {
+        if (this.current()) this.behind = false;
+        else if (this.known.size || this.complete) {
+          const last = this.live().at(-1)?.getId();
+          if (await this.readNewer(wanted, changed)) this.checked = last;
+        }
+        await this.retry(wanted, changed, restores);
+      }
       await this.save();
-      while (!this.complete && wanted()) {
+      for (let n = 0; n < pages && !this.complete && wanted(); n++) {
         let page;
         try {
           page = await this.page(this.token, this.token ? PAGE : SMALL);
@@ -114,14 +123,13 @@ export class Transcript {
           continue;
         }
         this.resumed = false;
-        await this.read(page.events, tell);
+        await this.read(page.events, changed);
         this.token = page.next;
         this.complete = !page.next;
         await this.save();
-        tell();
+        changed();
       }
     });
-    return turn.finally(() => void this.watchers.delete(changed));
   }
 
   /** Takes out a deleted message, from the disk too. */
@@ -141,8 +149,27 @@ export class Transcript {
 
   /** The messages that contain every one of the folded `words`, newest first. */
   find(words: string[]): Line[] {
-    const lines = this.matching(words);
-    return lines.filter((line) => !this.client.isUserIgnored(line.sender));
+    // Asked once for each sender, of what could be many thousands of messages.
+    const ignored = new Map<string, boolean>();
+    return this.matching(words).filter(({ sender }) => {
+      if (!ignored.has(sender)) ignored.set(sender, this.client.isUserIgnored(sender));
+      return !ignored.get(sender);
+    });
+  }
+
+  /** What sync has of the chat lately. */
+  private live(): MatrixEvent[] {
+    return this.client.getRoom?.(this.roomId)?.getLiveTimeline?.().getEvents() ?? [];
+  }
+
+  /** Whether the newest message sync knows of has been read, leaving nothing newer to ask for. */
+  private current(): boolean {
+    const events = this.live();
+    if (this.checked && events.at(-1)?.getId() === this.checked) return true;
+    for (let i = events.length - 1; i >= 0; i--) {
+      if (TYPES.includes(events[i].getWireType?.())) return this.known.has(events[i].getId()!);
+    }
+    return false;
   }
 
   private matching(words: string[]): Line[] {
@@ -253,7 +280,7 @@ export class Transcript {
     await dropHistory(this.roomId);
     for (const held of [this.messages, this.edits, this.removed, this.sealed, this.known]) held.clear();
     this.unsaved = [];
-    this.token = this.matches = undefined;
+    this.token = this.matches = this.checked = undefined;
     this.complete = this.resumed = this.behind = false;
     this.oldest = 0;
     this.saved = this.place();
@@ -305,7 +332,8 @@ export class Transcript {
     return { events: res.chunk ?? [], next: res.end !== from ? res.end : undefined };
   }
 
-  private async readNewer(wanted: () => boolean, changed: () => void) {
+  /** Takes in what is newer than all that is here. Says whether it got to the end of that. */
+  private async readNewer(wanted: () => boolean, changed: () => void): Promise<boolean> {
     const fresh: IEvent[] = [];
     for (let from: string | undefined; ; ) {
       const page = await this.page(from, from ? PAGE : SMALL);
@@ -314,10 +342,11 @@ export class Transcript {
       if (met >= 0 || !page.next) break;
       from = page.next;
       // Nothing is taken in until it joins up, or a gap would never be filled.
-      if (!wanted()) return;
+      if (!wanted()) return false;
     }
     await this.read(fresh, changed);
     this.behind = false;
+    return true;
   }
 
   private async retry(wanted: () => boolean, changed: () => void, restores: number) {
@@ -379,6 +408,71 @@ export function transcriptOf(client: MatrixClient, roomId: string): Transcript {
   let transcript = rooms.get(roomId);
   if (!transcript) rooms.set(roomId, (transcript = new Transcript(client, roomId)));
   return transcript;
+}
+
+/**
+ * Reads the history of many chats, a page of each in turn, so the newest of every chat is in early.
+ * Once started it carries on until all of it is read, whether or not anyone is watching.
+ */
+export class Reader {
+  private queue = new Map<string, { room: Room; check: boolean }>();
+  private workers = 0;
+  private restores = 0;
+  private watchers = new Set<() => void>();
+  /** Room ID → why it couldn't be read, until it is asked for again. */
+  readonly errors = new Map<string, string>();
+
+  constructor(private client: MatrixClient) {}
+
+  watch(watcher: () => void): () => void {
+    this.watchers.add(watcher);
+    return () => void this.watchers.delete(watcher);
+  }
+
+  /** Reads whatever is new or still unread in these chats, starting in the order given. */
+  read(rooms: Room[], restores = 0): void {
+    this.restores = restores;
+    for (const room of rooms) {
+      this.errors.delete(room.roomId);
+      this.queue.set(room.roomId, { room, check: true });
+    }
+    for (let n = this.workers; n < AT_ONCE && this.queue.size; n++) void this.work();
+    this.tell();
+  }
+
+  private tell() {
+    this.watchers.forEach((watcher) => watcher());
+  }
+
+  private async work() {
+    this.workers++;
+    for (let job; (job = this.queue.entries().next().value); ) {
+      const [id, { room, check }] = job;
+      this.queue.delete(id);
+      // Not after leaving the chat or signing out, which delete what was saved.
+      const wanted = () => this.client.clientRunning !== false && (room.getMyMembership?.() ?? "join") === "join";
+      if (!wanted()) continue;
+      const transcript = transcriptOf(this.client, id);
+      try {
+        await transcript.update(wanted, () => this.tell(), this.restores, 1, check);
+        // Round again for its next page, once every other chat has had a turn.
+        if (!transcript.complete && !this.queue.has(id)) this.queue.set(id, { room, check: false });
+      } catch (e) {
+        this.errors.set(id, reason(e));
+      }
+      this.tell();
+    }
+    this.workers--;
+  }
+}
+
+const readers = new WeakMap<MatrixClient, Reader>();
+
+/** The one reader of a client's chats. */
+export function readerOf(client: MatrixClient): Reader {
+  let reader = readers.get(client);
+  if (!reader) readers.set(client, (reader = new Reader(client)));
+  return reader;
 }
 
 /** Keeps what is saved true to the chats: deleted messages and chats that were left are taken out. */

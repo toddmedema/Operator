@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, test, vi } from "vitest";
 import { excerpt, fold } from "../src/search";
-import { keepSavedHistory, Transcript, transcriptOf } from "../src/transcript";
+import { keepSavedHistory, readerOf, Transcript, transcriptOf } from "../src/transcript";
 import { disk, keepSealed, written } from "./fake-session";
 
 vi.mock("../src/session", () => import("./fake-session"));
@@ -352,14 +352,63 @@ test("history saved without saying which words were unencrypted is read again", 
   expect(written()).toContain('"tea",null,1]');
 });
 
-test("a second search of a chat hears of what the first one reads", async () => {
-  const events = Array.from({ length: 9 }, (_, i) => event(`$${i}`, `note ${i}`));
-  const { client } = server(events);
-  const transcript = new Transcript(client, "!a");
-  const second = vi.fn(() => transcript.find(["note"]).length);
-  const one = transcript.update(always, () => {});
-  const two = transcript.update(always, second);
-  await one;
-  expect(second.mock.results.map((r) => r.value)).toContain(3);
-  await two;
+/** Several chats on one server, which hands out one message at a time. */
+function many(ids) {
+  const chats = new Map(ids.map((id) => [id, [event(`${id}1`, "older"), event(`${id}2`, "latest")]]));
+  const load = { running: 0, most: 0 };
+  const authedRequest = vi.fn(async (method, path, { from }) => {
+    load.most = Math.max(load.most, ++load.running);
+    await new Promise((done) => setTimeout(done, 1));
+    load.running--;
+    const events = chats.get(decodeURIComponent(path.split("/")[2]));
+    if (!events) throw new Error("offline");
+    const to = from === undefined ? events.length : Number(from);
+    return { chunk: events.slice(to - 1, to), end: to > 1 ? String(to - 1) : undefined };
+  });
+  const live = (id) => (chats.get(id) ?? []).map((e) => ({ getId: () => e.event_id, getWireType: () => e.type }));
+  const rooms = ids.map((roomId) => ({ roomId, getLiveTimeline: () => ({ getEvents: () => live(roomId) }) }));
+  const client = { ...server([]).client, http: { authedRequest }, getRoom: (id) => rooms.find((r) => r.roomId === id) };
+  const complete = () => ids.every((id) => transcriptOf(client, id).complete);
+  return { chats, rooms, client, authedRequest, load, complete };
+}
+
+const paths = (authedRequest) => authedRequest.mock.calls.map((call) => call[1].split("/")[2]);
+
+test("many chats are read a page of each in turn, three at once, and not again until they move on", async () => {
+  const ids = ["!a", "!b", "!c", "!d"];
+  const { chats, rooms, client, authedRequest, load, complete } = many(ids);
+  const reader = readerOf(client);
+  const watcher = vi.fn();
+  reader.watch(watcher);
+  reader.read(rooms);
+  await vi.waitFor(() => expect(complete()).toBe(true));
+  expect(watcher).toHaveBeenCalled();
+  expect(load.most).toBe(3);
+  // Every chat's latest page before any chat's older one.
+  expect(asked(authedRequest)).toEqual([...Array(4).fill(undefined), ...Array(4).fill("1")]);
+
+  authedRequest.mockClear();
+  chats.get("!b").push(event("!b3", "newest"));
+  reader.read(rooms);
+  await vi.waitFor(() => expect(found(transcriptOf(client, "!b"), "newest")).toHaveLength(1));
+  // One page for the new message, and one to meet what was already there. None for the other chats.
+  expect(paths(authedRequest)).toEqual(["!b", "!b"]);
+});
+
+test("a chat that fails doesn't stop the rest, and one that was left isn't read", async () => {
+  const { rooms, client, authedRequest } = many(["!a"]);
+  const reader = readerOf(client);
+  const left = { roomId: "!gone", getMyMembership: () => "leave" };
+  reader.read([left, { roomId: "!broken" }, ...rooms]);
+  await vi.waitFor(() => expect(transcriptOf(client, "!a").complete).toBe(true));
+  expect([...reader.errors]).toEqual([["!broken", "offline"]]);
+  expect(paths(authedRequest)).not.toContain("!gone");
+});
+
+test("nothing is read once signed out", async () => {
+  const { rooms, client, authedRequest } = many(["!a"]);
+  client.clientRunning = false;
+  readerOf(client).read(rooms);
+  await new Promise((done) => setTimeout(done, 5));
+  expect(authedRequest).not.toHaveBeenCalled();
 });

@@ -1,25 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
-import { ChatsIcon } from "@phosphor-icons/react/Chats";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/MagnifyingGlass";
 import { searchChats, type Chat } from "../chats";
-import { isMac, isMessagesKey, isSearchKey, messagesHint } from "../keys";
-import { fold } from "../search";
-import { transcriptOf } from "../transcript";
+import { isSearchKey } from "../keys";
 import { Avatar, roomAvatar } from "./Avatar";
-import { progress, useTranscripts } from "./ChatMatches";
 import { ChatText } from "./ChatText";
-import { endNote, HitText, useMessageSearch } from "./Search";
+import { HitText, useHistorySearch } from "./Search";
 
-// Few enough that what's below them is in view. Fewer once there are messages to show there.
-const CHATS = 5;
-const CHATS_ABOVE_MESSAGES = 3;
-// How many matches from the open chats show before being asked for more, and how many each asking adds.
+// Few enough that the messages below them are in view.
+const CHATS = 3;
+// How many matching messages show before being asked for more, and how many each asking adds.
 const MATCHES = 5;
 const MORE_MATCHES = 50;
-// Where the messages start: in the open chats, and in the others. Picked by name before there's a row there.
-const HERE = "here";
-const OTHERS = "others";
+// Picked by name: whichever message match is at the top.
+const TOP = "top";
 
 interface Props {
   client: MatrixClient;
@@ -70,7 +64,6 @@ interface Option {
   className: string;
   content: ReactNode;
   run: () => void;
-  keys?: string;
 }
 
 /** A named group of rows. A string is a note among them. */
@@ -80,7 +73,6 @@ interface Section {
   rows: (Option | string)[];
 }
 
-const optionAt = (at: number) => document.getElementById(`spotlight-${at}`);
 const optionsIn = (rows: (Option | string)[]) => rows.filter((row): row is Option => typeof row !== "string");
 const notesIn = (rows: (Option | string)[]) => rows.filter((row) => typeof row === "string").join(" ");
 const found = (count: number) => (count ? `${count} ${count === 1 ? "message" : "messages"} found. ` : "");
@@ -93,19 +85,11 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
   const [picked, setPicked] = useState<string>();
   const [allChats, setAllChats] = useState(false);
   const [extra, setExtra] = useState(0);
-  const messages = useMessageSearch(client, chats);
   const term = query.trim();
 
-  // The history of the chats on screen is searched here, as you type. Nothing typed leaves the browser for it.
-  const local = term ? open.flatMap((id) => chats.find((c) => c.id === id && !c.failed) ?? []) : [];
-  const localIds = local.map((c) => c.id);
-  const transcripts = useTranscripts(client, local.map((c) => c.room), local.length > 0);
-  // Other chats are searched on the homeserver, so only when asked.
-  const search =
-    messages.search?.term === term && messages.search.skipped.every((id) => localIds.includes(id))
-      ? messages.search
-      : null;
-  const elsewhere = !!term && chats.some((c) => !c.failed && !localIds.includes(c.id));
+  // The history of every chat is searched here, as you type, the chats on screen read first.
+  const history = useHistorySearch(client, chats, term, open);
+  const { words, matches, reading } = history;
 
   // Closed first: while it's open, the chat behind can't take the cursor.
   const leaveFor = (go: () => void) => {
@@ -113,15 +97,9 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
     go();
   };
 
-  const searchOthers = () => {
-    messages.run(term, localIds);
-    setPicked(OTHERS);
-  };
-
   const matched = searchChats(chats, query);
   // Never cut off the picked one, which a new message can push further down.
-  const cap = local.length || search ? CHATS_ABOVE_MESSAGES : CHATS;
-  const fit = Math.max(cap, matched.findIndex((c) => c.id === picked) + 1);
+  const fit = Math.max(CHATS, matched.findIndex((c) => c.id === picked) + 1);
   // Folding away a single chat would save less than the row that brings it back.
   const listed = allChats || matched.length <= fit + 1 ? matched : matched.slice(0, fit);
   const chatRows: Option[] = listed.map((c) => ({
@@ -148,32 +126,25 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
     });
   }
 
-  const words = fold(term).split(/\s+/).filter(Boolean);
-  const matches = words.length
-    ? local
-        .flatMap((chat) => transcriptOf(client, chat.id).find(words).map((line) => ({ chat, line })))
-        .sort((a, b) => b.line.ts - a.line.ts)
-    : [];
-  const failure = local.map((c) => transcripts.errors[c.id]).find(Boolean);
-  const reading = local.some((c) => {
-    const { complete, behind } = transcriptOf(client, c.id);
-    return !transcripts.errors[c.id] && (!complete || behind);
-  });
-  const room = Math.max(MATCHES + extra, matches.findIndex((m) => `hit ${m.line.eventId}` === picked) + 1);
+  const pickedHit = picked?.startsWith("hit ") ? picked.slice(4) : undefined;
+  // Never cut off the picked one, which newer matches can push down, though not without end.
+  const pickedAt = pickedHit ? matches.findIndex((m) => m.line.eventId === pickedHit) : -1;
+  const room = Math.max(MATCHES + extra, Math.min(pickedAt + 1, MATCHES + extra + MORE_MATCHES));
   const shown = matches.length <= room + 1 ? matches : matches.slice(0, room);
-  const hereRows: (Option | string)[] = shown.map(({ chat, line }) => ({
+  const messageRows: (Option | string)[] = shown.map(({ chat, line }) => ({
+    // Kept apart from the chats' own ids.
     id: `hit ${line.eventId}`,
     className: "result",
     run: () => leaveFor(() => onOpenMessage(chat.id, line.eventId)),
     content: (
       <>
         <Avatar client={client} mxc={roomAvatar(chat.room)} name={chat.name} />
-        <HitText client={client} chat={chat} hit={line} words={words} anywhere plain={line.plain} />
+        <HitText client={client} chat={chat} line={line} words={words} />
       </>
     ),
   }));
   if (matches.length > shown.length) {
-    hereRows.push({
+    messageRows.push({
       id: "more-matches",
       className: "action",
       content: "Show more matches",
@@ -183,116 +154,30 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
       },
     });
   }
-  if (failure) {
-    hereRows.push(`Couldn’t search the whole chat: ${failure}`, {
+  if (history.failure) {
+    messageRows.push(history.failure, {
       id: "retry",
       className: "action",
       content: "Try again",
       run: () => {
-        transcripts.retry();
-        setPicked(HERE);
+        history.retry();
+        setPicked(TOP);
       },
     });
-  } else if (local.length) {
-    hereRows.push(progress(local.map((c) => transcriptOf(client, c.id)), matches.length));
   }
-
-  const otherRows: (Option | string)[] = [];
-  if (elsewhere && !search) {
-    otherRows.push({
-      id: OTHERS,
-      className: "ask",
-      run: searchOthers,
-      keys: isMac() ? "Meta+Enter" : "Control+Enter",
-      content: (
-        <>
-          <span className="face">
-            <ChatsIcon size={20} aria-hidden="true" />
-          </span>
-          <span className="chat-text">
-            <span className="row">
-              <span className="name">
-                {local.length ? "Search other chats" : "Search messages"} for “{term}”
-              </span>
-            </span>
-            <span className="row">
-              <span className="preview">
-                Your homeserver {local.length ? "searches, and can’t read encrypted messages." : "does the search."}
-              </span>
-            </span>
-          </span>
-          <kbd aria-hidden="true">{messagesHint()}</kbd>
-        </>
-      ),
-    });
-  }
-  let elsewhereFound = 0;
-  for (const hit of search?.hits ?? []) {
-    const chat = chats.find((c) => c.id === hit.roomId);
-    if (!chat || localIds.includes(chat.id)) continue;
-    elsewhereFound++;
-    otherRows.push({
-      // An edit's sender writes the id it stands for, so it is kept apart from the other rows' ids.
-      id: `found ${hit.eventId}`,
-      className: "result",
-      run: () => leaveFor(() => onOpenMessage(hit.roomId, hit.eventId)),
-      content: (
-        <>
-          <Avatar client={client} mxc={roomAvatar(chat.room)} name={chat.name} />
-          <HitText client={client} chat={chat} hit={hit} words={search!.words} />
-        </>
-      ),
-    });
-  }
-  if (search) {
-    // The last one with a row: a hit from a chat that isn't listed has none to stay on.
-    const last = optionsIn(otherRows).at(-1)?.id ?? OTHERS;
-    const further = (content: string): Option => ({
-      id: "further",
-      className: "action",
-      content,
-      run: () => {
-        messages.more();
-        // Stay by what is already here, with the new ones arriving below.
-        setPicked(last);
-      },
-    });
-    if (search.busy) otherRows.push("Searching…");
-    // What went wrong reads above the row that tries again.
-    else if (search.error) otherRows.push(search.error, further("Try again"));
-    else if (search.next) otherRows.push(further("Show older results"));
-    else otherRows.push(endNote(search));
-  }
+  if (term && history.note) messageRows.push(history.note);
 
   const sections: Section[] = [
     { id: "chats", label: "Chats", rows: chatRows },
-    {
-      id: HERE,
-      label: local.length > 1 ? "Messages in your open chats" : `Messages in ${local[0]?.name}`,
-      rows: hereRows,
-    },
-    { id: OTHERS, label: local.length ? "Messages in other chats" : "Messages", rows: otherRows },
+    { id: "messages", label: "Messages", rows: messageRows },
   ].filter((section) => section.rows.length);
   const options = sections.flatMap((section) => optionsIn(section.rows));
-  const firstOf = (rows: (Option | string)[]) => options.indexOf(optionsIn(rows)[0]);
 
   let at = options.findIndex((o) => o.id === picked);
-  // Picked before there was a row there. While one is on the way nothing is picked, rather than something
-  // you didn't mean: not another chat, and not the offer to send your words to the homeserver.
-  if (at < 0 && picked === OTHERS && search) at = firstOf(otherRows);
-  if (at < 0 && picked === HERE && (matches.length || !reading)) at = firstOf([...hereRows, ...otherRows]);
-
-  // Once there is a match to stand on, stay with it as newer ones arrive above.
-  const first = matches[0]?.line.eventId;
-  useLayoutEffect(() => {
-    if (picked === HERE && first) setPicked(`hit ${first}`);
-  }, [picked, first]);
-
-  // Brings a section to the top of the list, so as much of it shows as fits.
-  const showSection = (id: string) => {
-    const group = document.getElementById(`spotlight-${id}`)?.parentElement;
-    if (group) list.current!.scrollTop += group.getBoundingClientRect().top - list.current!.getBoundingClientRect().top;
-  };
+  // A message pick without a row of its own goes to the top match. While the first one is still on the way
+  // nothing is picked, rather than something you didn't mean.
+  if (at < 0 && (picked === TOP || pickedHit) && (matches.length || !reading))
+    at = options.indexOf(optionsIn(messageRows)[0]);
 
   // Modal, so the page behind is out of reach, and closing it puts the cursor back where it was.
   useLayoutEffect(() => {
@@ -302,19 +187,11 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
     return () => el.close();
   }, []);
 
-  // What was asked for arrives further down, maybe out of sight.
-  useLayoutEffect(() => {
-    if (!search || search.busy || picked !== OTHERS) return;
-    if (local.length) showSection(OTHERS);
-    else optionAt(at)?.scrollIntoView?.({ block: "nearest" });
-  }, [search?.busy]);
-
   const change = (value: string) => {
     setQuery(value);
     setAllChats(false);
     setExtra(0);
-    setPicked(searchChats(chats, value)[0]?.id ?? HERE);
-    if (value.trim() !== messages.search?.term) messages.clear();
+    setPicked(searchChats(chats, value)[0]?.id ?? TOP);
     // Left scrolled down, the list would hide the result that Enter opens.
     list.current!.scrollTop = 0;
   };
@@ -330,21 +207,13 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
       const from = at < 0 && step < 0 ? 0 : at;
       const next = (from + step + options.length) % options.length;
       setPicked(options[next].id);
-      optionAt(next)?.scrollIntoView?.({ block: "nearest" });
+      document.getElementById(`spotlight-${next}`)?.scrollIntoView?.({ block: "nearest" });
     } else if (e.key === "Tab") {
       // The box is the only stop. Leaving it and coming back would select the query, to be typed over.
       e.preventDefault();
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (e.repeat) return;
-      if (!term || !isMessagesKey(e.nativeEvent)) options[at]?.run();
-      else if (elsewhere && !search) searchOthers();
-      else {
-        // Nothing left to ask for, so go to the messages.
-        const section = search ? OTHERS : HERE;
-        setPicked(section);
-        showSection(section);
-      }
+      if (!e.repeat) options[at]?.run();
     } else if (e.key === "Escape") {
       e.preventDefault();
       // As in Spotlight, Escape clears the search first and closes second.
@@ -362,7 +231,7 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
         </div>
       );
     }
-    const { id, className, content, run, keys } = r;
+    const { id, className, content, run } = r;
     const i = index++;
     return (
       <div
@@ -370,7 +239,6 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
         id={`spotlight-${i}`}
         role="option"
         aria-selected={i === at}
-        aria-keyshortcuts={keys}
         className={className}
         // Movement, not arrival: a list scrolling under a resting pointer must not take over from the keys.
         onPointerMove={() => setPicked(id)}
@@ -381,14 +249,9 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
     );
   };
 
-  // What a screen reader is told: once a search is done, how much it found, and what is written under that.
-  // Not how far back it has got, which changes too often to be read out.
-  const said = [
-    local.length ? (reading ? "Searching…" : found(matches.length) + notesIn(hereRows)) : "",
-    search ? (search.busy ? "Searching…" : (search.error ? "" : found(elsewhereFound)) + notesIn(otherRows)) : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  // What a screen reader is told: once the search is done, how much it found, and what is written under that.
+  // Not how far it has got, which changes too often to be read out.
+  const said = !term ? "" : reading ? "Searching…" : found(matches.length) + notesIn(messageRows);
 
   return (
     <dialog

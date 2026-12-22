@@ -60,20 +60,20 @@ const dialog = () => screen.queryByRole("dialog", { name: "Search chats and mess
 const box = () => screen.getByRole("combobox", { name: "Search chats and messages" });
 const type = (value) => fireEvent.change(box(), { target: { value } });
 const press = (key, init) => act(async () => void fireEvent.keyDown(box(), { key, ...init }));
-/** The chats or messages found, without the rows that act, such as "Show older results". */
+/** The chats or messages found, without the rows that act, such as "Show more matches". */
 const rows = (section) => [...document.querySelectorAll('[aria-labelledby="spotlight-' + section + '"] .result')];
 const options = () => rows("chats").map((o) => o.querySelector(".name").textContent);
-const excerpts = (section) => rows(section).map((o) => o.querySelector(".excerpt").textContent.trim());
-/** Matches from the chats on screen, and from the others, which the homeserver searches. */
-const found = () => excerpts("here");
-const elsewhere = () => excerpts("others");
+const found = () => rows("messages").map((o) => o.querySelector(".excerpt").textContent.trim());
+const every = () => screen.getAllByRole("option");
 const picked = () => screen.queryByRole("option", { selected: true });
 const chosen = () => picked().querySelector(".name").textContent;
 const open = () => [...document.querySelectorAll("[data-chat] h2")].map((h) => h.textContent);
 const composer = () => screen.getByRole("textbox", { name: "Message" });
-/** Waits for the open chat's history to be read through. */
-const searched = (note = "Searched the whole chat.") => within(dialog()).findByText(note, { selector: ".note" });
-const nothingHere = () => searched("No matches in the whole chat.");
+// One of the invented messages has no key.
+const UNREAD = " 1 message couldn’t be decrypted.";
+/** Waits for every chat's history to be read through. */
+const searched = (note = "Searched all your chats." + UNREAD) =>
+  within(dialog()).findByText(note, { selector: ".note" });
 /** What a screen reader is told about the message search. */
 const said = () => within(dialog()).getByRole("status").textContent;
 
@@ -114,9 +114,10 @@ test("arrows and Enter pick a chat, which opens with the cursor in its message b
   const all = options();
   expect(all.length).toBeGreaterThan(2);
   expect(chosen()).toBe(all[0]);
-  // Past the top is the bottom, where the offer to search the other chats is.
+  await searched();
+  // Past the top is the bottom, among the messages.
   await press("ArrowUp");
-  expect(chosen()).toBe("Search other chats for “e”");
+  expect(picked()).toBe(every().at(-1));
   await press("ArrowDown");
   await press("ArrowDown");
   expect(chosen()).toBe(all[1]);
@@ -182,8 +183,9 @@ test("closing the search gives the message box its cursor back, and it knows", a
 test("a chat that moves while the search is open is still the one Enter opens", async () => {
   const onSelect = vi.fn();
   const chats = buildChats(client);
+  const mine = { ...client };
   const view = (list) => (
-    <Spotlight client={client} chats={list} open={[]} onSelect={onSelect} onOpenMessage={() => {}} />
+    <Spotlight client={mine} chats={list} open={[]} onSelect={onSelect} onOpenMessage={() => {}} />
   );
   const { rerender } = render(view(chats));
   await shortcut();
@@ -297,54 +299,51 @@ test("chats named for the search come first, and otherwise keep the list's order
   expect(searchChats(chats, "  ")).toEqual([]);
 });
 
-/** The server's answer for these messages, all in one chat. */
-const answer = (ids, next_batch) => ({
-  search_categories: {
-    room_events: {
-      next_batch,
-      results: ids.map((n) => ({
-        result: {
-          event_id: "$" + n,
-          room_id: "!Weekend plans",
-          sender: "@bob:test",
-          type: "m.room.message",
-          origin_server_ts: n,
-          content: { msgtype: "m.text", body: "noon note " + n },
-        },
-        context: { profile_info: { "@bob:test": { displayname: "Bob Sample" } } },
-      })),
-    },
-  },
-});
+/** Every chat's room, in the order its history was asked for. */
+const asked = (authedRequest) => [
+  ...new Set(authedRequest.mock.calls.map(([, path]) => decodeURIComponent(path.split("/")[2]))),
+];
 
-async function searching(search, more = {}) {
-  render(<Main client={{ ...client, search, ...more }} />);
+async function searching(more = {}) {
+  render(<Main client={{ ...client, ...more }} />);
   await act(async () => {});
   await shortcut();
 }
 
-test("the open chat's history is searched as you type, and a match opens where it was said", async () => {
-  const search = vi.fn(client.search);
-  await searching(search);
-  type("d");
-  await searched();
-  expect(found().length).toBeGreaterThan(1);
-
+test("history is searched as you type, on this computer, and a match opens where it was said", async () => {
+  await searching();
   type("drive");
+  await searched();
   expect(found()).toEqual(["Alice Example: I can drive if you like."]);
-  screen.getByRole("group", { name: "Messages in Alice Example" });
-  expect(picked()).toBe(rows("here")[0]);
-  expect(said()).toBe("1 message found. Searched the whole chat.");
+  screen.getByRole("group", { name: "Messages" });
+  expect(picked()).toBe(rows("messages")[0]);
+  expect(said()).toBe("1 message found. Searched all your chats." + UNREAD);
   await press("Enter");
   expect(dialog()).toBeNull();
   await vi.waitFor(() => expect(document.querySelector(".found").textContent).toContain("I can drive"));
   expect(document.activeElement).toBe(composer());
-  expect(search).not.toHaveBeenCalled();
 });
 
-test("nothing is picked until there is a match, so Enter can't send the words by surprise", async () => {
-  const search = vi.fn(client.search);
-  await searching(search);
+test("chats that aren't on screen are searched too, and open where the words were said, unread", async () => {
+  const sendReadReceipt = vi.fn(async () => {});
+  await searching({ sendReadReceipt });
+  type("bye");
+  await searched();
+  expect(found()).toEqual(["Carol Placeholder: Bye"]);
+  type("number 12");
+  expect(screen.queryByRole("group", { name: "Chats" })).toBeNull();
+  expect(found()).toEqual(["Bob Sample: Plan number 12"]);
+  expect([...picked().querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["number", "12"]);
+
+  sendReadReceipt.mockClear();
+  await press("Enter");
+  expect(open()).toEqual(["Weekend plans"]);
+  await vi.waitFor(() => expect(document.querySelector(".found").textContent).toContain("Plan number 12"));
+  expect(sendReadReceipt).not.toHaveBeenCalled();
+});
+
+test("nothing is picked until there is a match or all has been read", async () => {
+  await searching();
   type("drive");
   expect(said()).toBe("Searching…");
   expect(picked()).toBeNull();
@@ -352,136 +351,45 @@ test("nothing is picked until there is a match, so Enter can't send the words by
   await press("Enter");
   expect(dialog()).toBeTruthy();
   await searched();
-  expect(picked()).toBe(rows("here")[0]);
-  expect(search).not.toHaveBeenCalled();
+  expect(picked()).toBe(rows("messages")[0]);
+
+  type("nobody at all");
+  expect(said()).toBe("No matches in any chat." + UNREAD);
 });
 
-test("other chats are searched only when asked, then open where the words were said, unread", async () => {
-  const search = vi.fn(client.search);
-  const sendReadReceipt = vi.fn(async () => {});
-  await searching(search, { sendReadReceipt });
-  type("number 12");
-  expect(screen.queryByRole("group", { name: "Chats" })).toBeNull();
-  await nothingHere();
-  expect(chosen()).toBe("Search other chats for “number 12”");
-  expect(search).not.toHaveBeenCalled();
-
-  await press("Enter");
-  expect(search).toHaveBeenCalledTimes(1);
-  const { rooms } = search.mock.calls[0][0].body.search_categories.room_events.filter;
-  expect(rooms).toContain("!Weekend plans");
-  expect(rooms).not.toContain("!Alice Example");
-  expect(elsewhere()).toEqual(["Bob Sample: Plan number 12"]);
-  expect([...picked().querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["number", "12"]);
-
-  sendReadReceipt.mockClear();
-  await press("Enter");
-  expect(dialog()).toBeNull();
-  expect(open()).toEqual(["Weekend plans"]);
-  await vi.waitFor(() => expect(document.querySelector(".found").textContent).toContain("Plan number 12"));
-  expect(sendReadReceipt).not.toHaveBeenCalled();
+test("an unencrypted message found in an encrypted chat is marked as one", async () => {
+  await searching();
+  type("was not encrypted");
+  await searched();
+  expect(rows("messages")[0].querySelector(".shield").getAttribute("aria-label")).toBe("Sent without encryption");
 });
 
-test("Ctrl+Enter asks the other chats from anywhere, and they follow the open one", async () => {
-  const search = vi.fn(client.search);
-  await searching(search);
-  type("noon");
-  expect(options()).toEqual(["Weekend plans"]);
-  expect(chosen()).toBe("Weekend plans");
-  await press("Enter", { ctrlKey: true });
-  expect(search).toHaveBeenCalledTimes(1);
-  expect(dialog()).toBeTruthy();
-  expect(screen.getAllByRole("group").map((g) => g.getAttribute("aria-labelledby"))).toEqual([
-    "spotlight-chats",
-    "spotlight-here",
-    "spotlight-others",
-  ]);
-  expect(elsewhere()).toEqual(["You: Shall we say noon?"]);
-  expect(picked()).toBe(rows("others")[0]);
-
-  // Back up in the chats, the same key returns to the messages without asking again.
-  await press("ArrowUp");
-  expect(picked()).toBe(rows("chats")[0]);
-  await press("Enter", { ctrlKey: true });
-  expect(picked()).toBe(rows("others")[0]);
-  expect(search).toHaveBeenCalledTimes(1);
-
-  // Other words are another question, which waits to be asked.
-  type("noon?");
-  expect(elsewhere()).toEqual([]);
-  screen.getByText("Search other chats for “noon?”");
-  expect(search).toHaveBeenCalledTimes(1);
-});
-
-test("nothing is picked while the other chats' matches are on the way, and a late answer is dropped", async () => {
-  let answered;
-  const search = vi.fn(() => new Promise((resolve) => (answered = resolve)));
-  await searching(search);
-  type("noon");
-  await nothingHere();
-  await press("Enter", { ctrlKey: true });
-  expect(said()).toBe("No matches in the whole chat. Searching…");
-  expect(picked()).toBeNull();
-  await press("Enter");
-  expect(dialog()).toBeTruthy();
-  await press("ArrowUp");
-  expect(picked()).toBe(rows("chats")[0]);
-
-  type("other");
-  await act(async () => answered(answer([1])));
-  expect(elsewhere()).toEqual([]);
-  expect(search.mock.calls[0][1].aborted).toBe(true);
-});
-
-test("older results and another try are picked like any other row", async () => {
-  const search = vi.fn(async () => answer([2], "page2"));
-  await searching(search);
-  type("note");
-  await nothingHere();
-  await press("Enter");
-  expect(elsewhere()).toEqual(["Bob Sample: noon note 2"]);
-  search.mockRejectedValueOnce(new Error("offline"));
-  await press("ArrowDown");
-  expect(picked().textContent).toBe("Show older results");
-  await press("Enter");
-  expect(said()).toBe("No matches in the whole chat. Search failed: offline");
-  expect(elsewhere()).toHaveLength(1);
-  // What went wrong comes before the row that tries again.
-  const retry = screen.getByRole("option", { name: "Try again" });
-  expect(retry.previousElementSibling.textContent).toBe("Search failed: offline");
-
-  search.mockResolvedValueOnce(answer([1]));
-  await press("ArrowDown");
-  expect(picked().textContent).toBe("Try again");
-  await press("Enter");
-  expect(search.mock.calls[2][0].next_batch).toBe("page2");
-  expect(elsewhere()).toEqual(["Bob Sample: noon note 2", "Bob Sample: noon note 1"]);
-  // Still by the old ones, with the new ones below.
-  expect(picked()).toBe(rows("others")[0]);
-  expect(said()).toBe(
-    "No matches in the whole chat. 2 messages found. No older results. Encrypted messages aren’t searched.",
+test("the chats on screen are read first and the archived ones last", async () => {
+  const authedRequest = vi.fn(client.http.authedRequest);
+  const mine = { ...client, http: { authedRequest } };
+  const open = ["!Carol Placeholder"];
+  render(
+    <Spotlight client={mine} chats={buildChats(client)} open={open} onSelect={() => {}} onOpenMessage={() => {}} />,
   );
-});
-
-test("an unencrypted message found in an encrypted chat is marked as one, wherever it was found", async () => {
-  const shield = (section) => rows(section)[0].querySelector(".shield").getAttribute("aria-label");
-  await searching(client.search);
-  type("was not encrypted");
-  await nothingHere();
-  await press("Enter");
-  expect(shield("others")).toBe("Sent without encryption");
   await shortcut();
-
-  await act(async () => void fireEvent.click(screen.getByText("Carol Placeholder", { selector: ".name" })));
-  await shortcut();
-  type("was not encrypted");
-  await searched("Searched the whole chat. 1 message couldn’t be decrypted.");
-  expect(shield("here")).toBe("Sent without encryption");
+  expect(authedRequest).not.toHaveBeenCalled();
+  type("s");
+  await searched();
+  expect(asked(authedRequest)).toHaveLength(5);
+  expect(asked(authedRequest)[0]).toBe("!Carol Placeholder");
+  expect(asked(authedRequest)[4]).toMatch(/^!Old archive/);
 });
 
 /** A chat with these messages, newest first, which a test can add to. */
 function writing(...numbers) {
-  const sent = numbers.map((n) => answer([n]).search_categories.room_events.results[0].result);
+  const message = (n) => ({
+    event_id: "$" + n,
+    sender: "@bob:test",
+    type: "m.room.message",
+    origin_server_ts: n,
+    content: { msgtype: "m.text", body: "noon note " + n },
+  });
+  const sent = numbers.map(message);
   const room = {
     roomId: "!a",
     getMxcAvatarUrl: () => null,
@@ -496,21 +404,45 @@ function writing(...numbers) {
   const view = () => (
     <Spotlight client={writer} chats={[chat]} open={["!a"]} onSelect={() => {}} onOpenMessage={() => {}} />
   );
-  return { sent, authedRequest, view };
+  return { arrive: (n) => sent.unshift(message(n)), authedRequest, view, room };
 }
 
-test("the highlighted match stays put when a newer one turns up above it", async () => {
-  const { sent, view } = writing(1);
+test("the highlight stays on the top match until you move it, then stays on that message", async () => {
+  const { arrive, view } = writing(1);
   const { rerender } = render(view());
   await shortcut();
   type("note");
-  await searched();
-  expect(picked()).toBe(rows("here")[0]);
+  await searched("Searched all your chats.");
 
-  sent.unshift(answer([2]).search_categories.room_events.results[0].result);
+  arrive(2);
   rerender(view());
   await vi.waitFor(() => expect(found()).toEqual(["@bob:test: noon note 2", "@bob:test: noon note 1"]));
-  expect(picked()).toBe(rows("here")[1]);
+  expect(picked()).toBe(rows("messages")[0]);
+
+  await press("ArrowDown");
+  arrive(3);
+  rerender(view());
+  await vi.waitFor(() => expect(found()).toHaveLength(3));
+  expect(picked()).toBe(rows("messages")[2]);
+});
+
+test("a chat that was never opened has its members loaded, for their names", async () => {
+  const { room, view } = writing(1);
+  let load;
+  room.loadMembersIfNeeded = () =>
+    new Promise((done) => {
+      load = () => {
+        room.getMember = () => ({ name: "Bob Sample" });
+        done(true);
+      };
+    });
+  render(view());
+  await shortcut();
+  type("note");
+  await searched("Searched all your chats.");
+  expect(found()).toEqual(["@bob:test: noon note 1"]);
+  await act(async () => load());
+  expect(found()).toEqual(["Bob Sample: noon note 1"]);
 });
 
 test("a chat that couldn't be read says so, and can be tried again from the keyboard", async () => {
@@ -519,47 +451,54 @@ test("a chat that couldn't be read says so, and can be tried again from the keyb
   render(view());
   await shortcut();
   type("note");
-  await searched("Couldn’t search the whole chat: offline");
+  await searched("Couldn’t search all of Chat: offline");
   expect(picked().textContent).toBe("Try again");
   await press("Enter");
+  await searched("Searched all your chats.");
+  expect(picked()).toBe(rows("messages")[0]);
+});
+
+test("how many chats are done shows while the rest are read, and their matches are already there", async () => {
+  const chats = buildChats(client);
+  const slow = "!Weekend plans";
+  let release;
+  const held = new Promise((done) => (release = done));
+  const authedRequest = async (method, path, params) => {
+    if (decodeURIComponent(path).includes(slow)) await held;
+    return client.http.authedRequest(method, path, params);
+  };
+  const mine = { ...client, http: { authedRequest } };
+  render(<Spotlight client={mine} chats={chats} open={[]} onSelect={() => {}} onOpenMessage={() => {}} />);
+  await shortcut();
+  type("e");
+  await searched("Searching… 4 of 5 chats done." + UNREAD);
+  expect(found().length).toBeGreaterThan(0);
+  expect(said()).toBe("Searching…");
+  await act(async () => release());
   await searched();
-  expect(picked()).toBe(rows("here")[0]);
 });
 
 test("a long list of matches shows a few, and the rest on request", async () => {
-  await searching(client.search);
-  await shortcut();
-  await act(async () => void fireEvent.click(screen.getByText("Weekend plans", { selector: ".name" })));
-  await shortcut();
+  await searching();
   type("number");
   await searched();
   expect(found()).toHaveLength(5);
+  // Past the chat whose last message has the word, to the row under the matches.
   for (let i = 0; i < 6; i++) await press("ArrowDown");
   expect(picked().textContent).toBe("Show more matches");
   await press("Enter");
-  expect(found()).toHaveLength(40);
+  expect(found()).toHaveLength(41);
   // Carries on from the first of the ones just shown.
-  expect(picked()).toBe(rows("here")[5]);
-});
-
-test("with two chats on screen, both are searched, newest matches first", async () => {
-  const chats = buildChats(client);
-  const both = ["!Alice Example", "!Weekend plans"];
-  render(
-    <Spotlight client={{ ...client }} chats={chats} open={both} onSelect={() => {}} onOpenMessage={() => {}} />,
-  );
-  await shortcut();
-  type("say");
-  await searched("Searched both chats.");
-  screen.getByRole("group", { name: "Messages in your open chats" });
-  expect(found()).toEqual(["You: Shall we say noon?"]);
-  type("s");
-  const names = rows("here").map((row) => row.querySelector(".name").textContent);
-  expect(new Set(names)).toEqual(new Set(["Weekend plans", "Alice Example"]));
+  expect(picked()).toBe(rows("messages")[5]);
 });
 
 test("only a few chats show until asked, so messages stay in view, and the picked one is never cut off", async () => {
-  const room = { getMxcAvatarUrl: () => null, getAvatarFallbackMember: () => null };
+  const room = (roomId) => ({
+    roomId,
+    getMxcAvatarUrl: () => null,
+    getAvatarFallbackMember: () => null,
+    getLiveTimeline: () => ({ getEvents: () => [] }),
+  });
   const chats = Array.from({ length: 8 }, (_, i) => ({
     id: "!" + i,
     name: "Chat " + i,
@@ -567,71 +506,31 @@ test("only a few chats show until asked, so messages stay in view, and the picke
     network: null,
     preview: "",
     ts: 0,
-    room,
+    room: room("!" + i),
   }));
+  const mine = { ...client, http: { authedRequest: async () => ({ chunk: [] }) } };
   const view = (list) => (
-    <Spotlight client={client} chats={list} open={[]} onSelect={() => {}} onOpenMessage={() => {}} />
+    <Spotlight client={mine} chats={list} open={[]} onSelect={() => {}} onOpenMessage={() => {}} />
   );
   const { rerender } = render(view(chats));
   await shortcut();
   type("chat");
-  expect(options()).toHaveLength(5);
-  for (let i = 0; i < 4; i++) await press("ArrowDown");
-  expect(chosen()).toBe("Chat 4");
+  expect(options()).toHaveLength(3);
+  for (let i = 0; i < 2; i++) await press("ArrowDown");
+  expect(chosen()).toBe("Chat 2");
   // A new message moves it further down the list.
-  rerender(view([...chats.slice(0, 4), ...chats.slice(5), chats[4]]));
-  expect(chosen()).toBe("Chat 4");
+  rerender(view([...chats.slice(0, 2), ...chats.slice(3), chats[2]]));
+  expect(chosen()).toBe("Chat 2");
   rerender(view(chats));
 
   await press("ArrowDown");
-  expect(picked().textContent).toBe("Show 3 more chats");
+  expect(picked().textContent).toBe("Show 5 more chats");
   await press("Enter");
   expect(options()).toHaveLength(8);
-  expect(chosen()).toBe("Chat 5");
+  expect(chosen()).toBe("Chat 3");
   // A new search starts short again.
   type("chat ");
-  expect(options()).toHaveLength(5);
-  // Once messages are asked for, they need the room.
-  await press("Enter", { ctrlKey: true });
   expect(options()).toHaveLength(3);
-});
-
-test("a message can't pass itself off as another row by the id it claims to edit", async () => {
-  // An edit's target is whatever its sender wrote there: here a chat's id, and another row's.
-  const page = answer([2, 1], "page2");
-  for (const [i, of] of ["!Weekend plans", "further"].entries()) {
-    const { content } = page.search_categories.room_events.results[i].result;
-    Object.assign(content, {
-      "m.new_content": { body: content.body },
-      "m.relates_to": { rel_type: "m.replace", event_id: of },
-    });
-  }
-  await searching(vi.fn(async () => page));
-  type("noon");
-  await press("Enter", { ctrlKey: true });
-  expect(picked()).toBe(rows("others")[0]);
-  await press("ArrowDown");
-  expect(picked()).toBe(rows("others")[1]);
-  await press("ArrowDown");
-  expect(picked().textContent).toBe("Show older results");
-  fireEvent.pointerMove(rows("others")[0]);
-  expect(picked()).toBe(rows("others")[0]);
-});
-
-test("after older results are asked for, a message that has a row stays picked", async () => {
-  // The server also searches the rooms a chat was upgraded from, which aren't listed.
-  const page = answer([2, 1], "page2");
-  page.search_categories.room_events.results[1].result.room_id = "!Before the upgrade";
-  const search = vi.fn(async () => answer([])).mockResolvedValueOnce(page);
-  await searching(search);
-  type("note");
-  await nothingHere();
-  await press("Enter");
-  await press("ArrowDown");
-  expect(picked().textContent).toBe("Show older results");
-  await press("Enter");
-  expect(search).toHaveBeenCalledTimes(2);
-  expect(picked()).toBe(rows("others")[0]);
 });
 
 test("arrows with Shift or ⌘ are left to the text box", async () => {
@@ -645,13 +544,10 @@ test("arrows with Shift or ⌘ are left to the text box", async () => {
   expect(chosen()).toBe(before);
 });
 
-test("the Enter that ends a composition in Safari doesn't send the words anywhere", async () => {
-  const search = vi.fn(client.search);
-  await searching(search);
-  type("にほん");
-  await nothingHere();
-  expect(picked().textContent).toContain("Search other chats");
+test("the Enter that ends a composition in Safari doesn't pick anything", async () => {
+  await start();
+  await shortcut();
+  type("alice");
   await press("Enter", { keyCode: 229 });
-  await press("Enter", { keyCode: 229, ctrlKey: true });
-  expect(search).not.toHaveBeenCalled();
+  expect(dialog()).toBeTruthy();
 });
