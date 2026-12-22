@@ -403,13 +403,13 @@ test("declining the confirmation changes nothing", async () => {
 test("Block in the list menu blocks, leaves and closes the chat", async () => {
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   const client = fakeClient([fakeRoom()]);
-  const onSelect = vi.fn();
+  const onClose = vi.fn();
   render(
-    <ChatList client={client} chats={buildChats(client)} selected="!r" onSelect={onSelect} onRenamed={() => {}} />,
+    <ChatList client={client} chats={buildChats(client)} selected="!r" onClose={onClose} onRenamed={() => {}} />,
   );
   fireEvent.click(screen.getByLabelText("Options for Mom"));
   fireEvent.click(screen.getByText("Block…"));
-  await waitFor(() => expect(onSelect).toHaveBeenCalledWith(null));
+  await waitFor(() => expect(onClose).toHaveBeenCalledWith(["!r"]));
   expect(confirm.mock.calls[0][0]).toContain(EVIL);
   expect(client.getIgnoredUsers()).toEqual([EVIL]);
   expect(client.forget).toHaveBeenCalledWith("!r");

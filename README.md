@@ -22,6 +22,11 @@ Without that, older encrypted messages stay unreadable.
 - One list. No People/Rooms split, no network sidebar. Spaces are not listed. Bridged chats show the network name the room supplies. Anyone allowed to edit room state can claim a bridge, so for new contacts the chat header and a tooltip call the label unverified.
 - Every invite is accepted automatically, once the server has confirmed it is still open.
 - Opening the app opens the chat at the top of the list, once the server has answered, and marks it read.
+- Two chats at once: ⌥-click (Alt-click) a chat, drag it onto the open one, or pick **Open beside** from its ⋯ menu.
+  Where you drop it puts them side by side or stacked, and a button in either top bar switches. A click in the list
+  replaces the side you're working in, marked by a line along its top. Drag the line between them to resize, and ✕ closes a side.
+  A narrow window stacks them, and at phone width only one shows. The pair isn't reopened after a reload.
+- Unsent text, replies and edits are kept for each chat until you reload, in memory only.
 - Per chat (⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
   select several and do any of these but rename to all of them.
 - Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
@@ -59,6 +64,7 @@ verifying *other* users, desktop notifications.
 - Auto-accept means anyone who can invite you appears in your list, and can see that you joined.
   Block a user to stop their invites. If their chat is at the top when you open the app, it opens by
   itself and sends them a read receipt.
+- With two chats open, both are marked read as messages arrive, even while you're looking at only one of them.
 - Warnings shown: unverified or unknown sender devices, unencrypted messages in encrypted chats,
   and changed user identities.
 

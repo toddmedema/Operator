@@ -23,7 +23,7 @@ function savedWidth(): number {
   return saved ? snapWidth(saved) : DEFAULT;
 }
 
-function useOnePane(): boolean {
+export function useOnePane(): boolean {
   const [onePane, setOnePane] = useState(() => !!window.matchMedia?.(ONE_PANE).matches);
   useEffect(() => {
     const query = window.matchMedia?.(ONE_PANE);
