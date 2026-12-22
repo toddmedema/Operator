@@ -2,10 +2,7 @@ import { useEffect, useState } from "react";
 import { FileIcon } from "@phosphor-icons/react/File";
 import { XCircleIcon } from "@phosphor-icons/react/XCircle";
 import { MAX_SAVED } from "../drafts";
-import { canShow, objectUrl } from "../media";
-
-const sizeLabel = (bytes: number) =>
-  bytes < 1000 ? `${bytes} B` : bytes < 1e6 ? `${Math.round(bytes / 1e3)} KB` : `${(bytes / 1e6).toFixed(1)} MB`;
+import { canShow, objectUrl, sizeLabel } from "../media";
 
 function Item({ file, onRemove }: { file: File; onRemove: () => void }) {
   const [src, setSrc] = useState<string>();

@@ -40,6 +40,10 @@ Without that, older encrypted messages stay unreadable.
   Only the chats named are searched, and they're downloaded ahead of the rest.
 - A search result opens the chat at that message without marking anything read; **Jump to latest** goes back. Old
   messages there can't be edited or deleted.
+- The picture button at the top of a chat shows everything shared in it (pictures, videos, audio and files) as a grid,
+  newest first. It reads back through the history as you scroll, encrypted messages included. Click one to see it large
+  and download it; ← and → step through them, and Esc closes. Stickers aren't listed, nor is anything in messages this
+  browser has no key for. Looking there marks nothing as read.
 - Two chats at once: ⌥-click (Alt-click) a chat, drag it onto the open one, or pick **Open beside** from its menu.
   Where you drop it puts them side by side or stacked, and a button in either top bar switches. A click in the list
   replaces the side you're working in, marked by a line along its top. Drag the line between them to resize (side by side, it stops before either gets too narrow to use), and ✕ closes a side.
@@ -102,6 +106,9 @@ verifying *other* users, desktop notifications.
 - Media downloads are limited to four at once, 50 MiB per file, and 128 MiB of live blobs.
   Automatic downloads are limited to 1 MiB for avatars and 5 MiB for images. Images with
   unknown or larger declared sizes require a click.
+- The attachments grid fetches a small picture for each tile as it comes into view, within those limits. For an
+  unencrypted picture your homeserver scales it down first, so this covers ones of any size. Opening a tile downloads
+  the whole file. Nothing fetched for the grid is saved to disk.
 - Auto-accept means anyone who can invite you appears in your list, and can see that you joined.
   Block a user to stop their invites. If their chat is at the top when you first open the app after
   signing in, it opens by itself and sends them a read receipt.

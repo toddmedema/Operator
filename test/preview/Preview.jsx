@@ -8,11 +8,19 @@ const NAMES = { [ME]: "Me", "@alice:test": "Alice Example", "@bob:test": "Bob Sa
 const start = Date.now() - 2 * 24 * 60 * 60_000;
 let count = 0;
 
-function picture(width, height) {
+/** A plain picture with a disc on it, coloured by what it's called. */
+function picture(width, height, name = "") {
   const canvas = document.createElement("canvas");
   Object.assign(canvas, { width, height });
   const g = canvas.getContext("2d");
-  if (g) Object.assign(g, { fillStyle: "#0a7d63" }).fillRect(0, 0, width, height);
+  if (g) {
+    const hue = [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 160);
+    Object.assign(g, { fillStyle: `hsl(${hue} 55% 40%)` }).fillRect(0, 0, width, height);
+    g.fillStyle = `hsl(${hue} 70% 75%)`;
+    g.beginPath();
+    g.arc(width / 2, height / 2, Math.min(width, height) / 4, 0, 2 * Math.PI);
+    g.fill();
+  }
   return canvas.toDataURL() ?? "";
 }
 
@@ -95,6 +103,16 @@ function chat(name, events, { members = 2, bridge, tags = {}, unread = 0, data =
 }
 
 const question = say("alice", "Are we still on for Saturday?");
+const shared = (who, msgtype, body, info = {}) =>
+  say(who, { msgtype, body, url: `mxc://test/${body}`, info: { size: 240_000, ...info } });
+// Enough to fill the attachments grid. Made when used, like `last`.
+const album = () => [
+  shared("alice", "m.file", "itinerary.pdf"),
+  ...["hills", "lake", "garden", "harbour", "market", "station"].map((name, i) =>
+    shared(i % 2 ? "me" : "alice", "m.image", `${name}.png`, { mimetype: "image/png" }),
+  ),
+  shared("alice", "m.video", "waves.mp4", { thumbnail_url: "mxc://test/waves-still" }),
+];
 // Made when used, so they land after what comes before them.
 let last, noon;
 const rooms = [
@@ -114,6 +132,7 @@ const rooms = [
         formatted_body: "<p>Gate code:</p><pre><code>0000 then the green button, then wait for the buzzer</code></pre>",
       }),
       say("alice", "👍"),
+      ...album(),
       (last = say("me", "See you Saturday")),
     ],
     { tags: { "m.favourite": {} }, reactions: { [question.getId()]: ["🎉"] }, read: { alice: last.getId() }, typing: ["alice"] },
@@ -223,10 +242,11 @@ export const client = {
     getUserVerificationStatus: async () => ({ needsUserApproval: false }),
     isEncryptionEnabledInRoom: async (id) => id === "!Carol Placeholder",
   }),
-  mxcUrlToHttp: (mxc) => (mxc.endsWith("alice") ? picture(72, 72) : picture(320, 200)),
+  mxcUrlToHttp: (mxc) => (mxc.endsWith("alice") ? picture(72, 72) : picture(320, 200, mxc)),
   getAccessToken: () => "none",
   http: { authedRequest },
-  getEventMapper: () => (event) => event,
+  // Searching and listing attachments get events as a server sends them, the rest as they are.
+  getEventMapper: () => (data) => (data.getId ? data : rooms.flatMap(timeline).find((e) => e.getId() === data.event_id)),
   decryptEventIfNeeded: async () => {},
   ...Object.fromEntries(
     [

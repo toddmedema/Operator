@@ -11,6 +11,7 @@ import {
   type Room,
 } from "matrix-js-sdk";
 import { contentOf, stripReplyFallback } from "./content";
+import { patiently } from "./history";
 import { dropHistory, readHistory, savedRooms, writeHistory, type Entry } from "./saved";
 import { fold } from "./search";
 
@@ -327,16 +328,8 @@ export class Transcript {
   private async page(from: string | undefined, limit: string): Promise<{ events: IEvent[]; next?: string }> {
     const path = `/rooms/${encodeURIComponent(this.roomId)}/messages`;
     const params = { dir: "b", limit, filter: FILTER, ...(from ? { from } : {}) };
-    for (let tries = 0; ; tries++) {
-      try {
-        const res = await this.client.http.authedRequest<any>(Method.Get, path, params);
-        return { events: res.chunk ?? [], next: res.end !== from ? res.end : undefined };
-      } catch (e: any) {
-        // A long chat is many requests, and a server may ask for a breather.
-        if (e?.httpStatus !== 429 || tries >= 5) throw e;
-        await pause(Math.min(e.data?.retry_after_ms ?? 2000, 30_000));
-      }
-    }
+    const res = await patiently(() => this.client.http.authedRequest<any>(Method.Get, path, params));
+    return { events: res.chunk ?? [], next: res.end !== from ? res.end : undefined };
   }
 
   /** Takes in what is newer than all that is here. Says whether it got to the end of that. */

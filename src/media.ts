@@ -36,6 +36,9 @@ export function pastedImages(data: Pick<DataTransfer, "files" | "getData">): Fil
 }
 
 const MiB = 1024 * 1024;
+
+export const sizeLabel = (bytes: number) =>
+  bytes < 1000 ? `${bytes} B` : bytes < 1e6 ? `${Math.round(bytes / 1e3)} KB` : `${(bytes / 1e6).toFixed(1)} MB`;
 const queue = new Set<() => void>();
 let running = 0;
 let retainedBytes = 0;

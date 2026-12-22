@@ -5,6 +5,7 @@ import { ArrowLeftIcon } from "@phosphor-icons/react/ArrowLeft";
 import { ArrowUpIcon } from "@phosphor-icons/react/ArrowUp";
 import { CircleNotchIcon } from "@phosphor-icons/react/CircleNotch";
 import { ColumnsIcon } from "@phosphor-icons/react/Columns";
+import { ImageIcon } from "@phosphor-icons/react/Image";
 import { InfoIcon } from "@phosphor-icons/react/Info";
 import { LockSimpleIcon } from "@phosphor-icons/react/LockSimple";
 import { PaperclipIcon } from "@phosphor-icons/react/Paperclip";
@@ -20,6 +21,7 @@ import { plainBody } from "../content";
 import { canShow, encryptionState, pastedImages, sendFile } from "../media";
 import { Drafts, type Draft } from "../drafts";
 import { replaceRange } from "../emoji";
+import { Attachments } from "./Attachments";
 import { Avatar, roomAvatar } from "./Avatar";
 import { Dropdown } from "./Dropdown";
 import { EmojiPicker } from "./EmojiPicker";
@@ -54,10 +56,13 @@ interface Props {
   jump?: Jump;
   /** Goes back to the latest messages. */
   onLatest?: () => void;
+  /** Whether the chat's attachments show in place of its messages. */
+  media?: boolean;
+  onMedia?: (open: boolean) => void;
 }
 
 export function RoomView(props: Props) {
-  const { client, chat, version, onBack, drafts, autoFocus = true, split, jump, onLatest } = props;
+  const { client, chat, version, onBack, drafts, autoFocus = true, split, jump, onLatest, media, onMedia } = props;
   const { room } = chat;
   const [store] = useState(() => drafts ?? new Drafts());
   const [saved] = useState(() => store.get(room.roomId));
@@ -179,14 +184,21 @@ export function RoomView(props: Props) {
 
   useEffect(() => {
     const read = () => {
-      // Looking back through history says nothing about having seen what's new.
-      if (!jump && stuck.current && document.visibilityState === "visible")
+      // Looking back through history or attachments says nothing about having seen what's new.
+      if (!jump && !media && stuck.current && document.visibilityState === "visible")
         void markRead(client, room).catch(console.warn);
     };
     read();
     document.addEventListener("visibilitychange", read);
     return () => document.removeEventListener("visibilitychange", read);
-  }, [client, room, events.at(-1)?.getId(), jump]);
+  }, [client, room, events.at(-1)?.getId(), jump, media]);
+
+  // Back from the attachments, the cursor returns to the message box.
+  const covered = useRef(media);
+  useEffect(() => {
+    if (covered.current && !media) box.current?.focus();
+    covered.current = media;
+  }, [media]);
 
   // Answering someone, here or in another app, makes them a known contact.
   const answered = chat.isNew === false && isFlagged(room) && repliedIn(room, client.getSafeUserId());
@@ -308,6 +320,7 @@ export function RoomView(props: Props) {
 
   // Nothing attached or pasted is posted until Send, so a stray paste or a wrong pick never is.
   const add = (added: File[]) => {
+    onMedia?.(false); // So the message box, where they wait, is in view.
     if (editing) return setError("Cancel the edit before adding a file.");
     setError("");
     setFiles((now) => [...now, ...added]);
@@ -346,7 +359,7 @@ export function RoomView(props: Props) {
   const ready = !!text.trim() || (!editing && files.length > 0);
   const uploading = uploads > 0 && !ready;
   return (
-    <div className="room">
+    <div className="room" onKeyDown={(e) => e.key === "Escape" && media && !e.defaultPrevented && onMedia?.(false)}>
       <header>
         <button className="back" onClick={onBack} title="Back to list" aria-label="Back to list">
           <ArrowLeftIcon size={18} aria-hidden="true" />
@@ -389,6 +402,15 @@ export function RoomView(props: Props) {
             <InfoIcon size={18} aria-hidden="true" />
           </button>
         )}
+        <button
+          className="room-media"
+          title="Attachments"
+          aria-label="Attachments"
+          aria-pressed={!!media}
+          onClick={() => onMedia?.(!media)}
+        >
+          <ImageIcon size={18} aria-hidden="true" />
+        </button>
         {split && (
           <div className="pane-tools">
             <button
@@ -453,171 +475,177 @@ export function RoomView(props: Props) {
         </div>
       ))}
 
-      <div
-        className="timeline"
-        // Kept while the history shows, so it's as you left it.
-        hidden={!!jump}
-        ref={scroller}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          // A scroll still on its way when the chat changes size says nothing about where you meant to be.
-          if (!size.current || size.current === sizeOf(el))
-            stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-          if (el.scrollTop < 100) void loadOlder();
-        }}
-        // Images have no height until they load, which would push the newest message out of view.
-        onLoadCapture={(e) => {
-          if (stuck.current) e.currentTarget.scrollTop = e.currentTarget.scrollHeight;
-        }}
-      >
-        {!atStart && (
-          <button className="link older" onClick={() => void loadOlder()} disabled={loadingOlder}>
-            {loadingOlder ? "Loading…" : "Load older messages"}
-          </button>
-        )}
-        <Rows events={events}>
-          {(event, grouped) => (
-            <Message
+      <div className="room-main">
+        {/* Still laid out under the attachments, so that it's as you left it afterwards. */}
+        <div className="room-chat" inert={media}>
+          <div
+            className="timeline"
+            // Kept while the history shows, so it's as you left it.
+            hidden={!!jump}
+            ref={scroller}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              // A scroll still on its way when the chat changes size says nothing about where you meant to be.
+              if (!size.current || size.current === sizeOf(el))
+                stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+              if (el.scrollTop < 100) void loadOlder();
+            }}
+            // Images have no height until they load, which would push the newest message out of view.
+            onLoadCapture={(e) => {
+              if (stuck.current) e.currentTarget.scrollTop = e.currentTarget.scrollHeight;
+            }}
+          >
+            {!atStart && (
+              <button className="link older" onClick={() => void loadOlder()} disabled={loadingOlder}>
+                {loadingOlder ? "Loading…" : "Load older messages"}
+              </button>
+            )}
+            <Rows events={events}>
+              {(event, grouped) => (
+                <Message
+                  client={client}
+                  room={room}
+                  event={event}
+                  grouped={grouped}
+                  onReply={() => reply(event)}
+                  seen={seen.get(event.getId()!)}
+                  onEdit={() => {
+                    noticeTyping(false);
+                    setReplyTo(null);
+                    setEditing(event.getId()!);
+                    setText(plainBody(event));
+                  }}
+                  onError={setError}
+                  onBlock={() => void blockSender(event.getSender())}
+                />
+              )}
+            </Rows>
+            {typing && (
+              <div className="typing muted small" role="status">
+                {typing}
+              </div>
+            )}
+          </div>
+          {jump && (
+            <History
+              key={jump.n}
               client={client}
               room={room}
-              event={event}
-              grouped={grouped}
-              onReply={() => reply(event)}
-              seen={seen.get(event.getId()!)}
-              onEdit={() => {
-                noticeTyping(false);
-                setReplyTo(null);
-                setEditing(event.getId()!);
-                setText(plainBody(event));
+              eventId={jump.event}
+              onReply={(event) => {
+                reply(event);
+                setAnswering(event);
+                box.current?.focus();
               }}
               onError={setError}
-              onBlock={() => void blockSender(event.getSender())}
+              onBlock={(userId) => void blockSender(userId)}
+              onLatest={() => onLatest?.()}
             />
           )}
-        </Rows>
-        {typing && (
-          <div className="typing muted small" role="status">
-            {typing}
-          </div>
-        )}
-      </div>
-      {jump && (
-        <History
-          key={jump.n}
-          client={client}
-          room={room}
-          eventId={jump.event}
-          onReply={(event) => {
-            reply(event);
-            setAnswering(event);
-            box.current?.focus();
-          }}
-          onError={setError}
-          onBlock={(userId) => void blockSender(userId)}
-          onLatest={() => onLatest?.()}
-        />
-      )}
 
-      <div className="composer">
-        {error && <div className="error">{error}</div>}
-        <div className="compose-field">
-          {suggest.list}
-          {(replyTo || editing) && (
-            <div className="context">
-              <span>
-                {editing
-                  ? "Editing your message"
-                  : quoted
-                    ? `Replying to: ${plainBody(quoted).slice(0, 80)}`
-                    : "Replying to an earlier message"}
-              </span>
-              <button
-                title="Cancel"
-                aria-label="Cancel"
-                onClick={() => {
-                  if (editing) setText("");
-                  setReplyTo(null);
-                  setEditing(null);
-                }}
-              >
-                <XCircleIcon size={18} weight="fill" aria-hidden="true" />
-              </button>
-            </div>
-          )}
-          {files.length > 0 && (
-            <Staged
-              files={files}
-              onRemove={(index) => {
-                setFiles((now) => now.filter((_, i) => i !== index));
-                box.current?.focus(); // So Enter still sends.
-              }}
-            />
-          )}
-          <div className="compose-row">
-            <textarea
-              ref={box}
-              rows={Math.min(6, text.split("\n").length)}
-              value={text}
-              // With two chats up, the box says which one it sends to.
-              placeholder={split ? `Message ${chat.name}` : "Message"}
-              aria-label="Message"
-              autoFocus={autoFocus}
-              {...suggest.boxProps}
-              onChange={(e) => {
-                write(e.target.value);
-                suggest.follow(e.target);
-              }}
-              onPaste={paste}
-              onKeyDown={(e) => {
-                if (suggest.key(e)) return;
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  // A held Enter, say one that just picked this chat from search, must not send its draft.
-                  if (!e.repeat) void send();
-                }
-              }}
-            />
-            <button
-              className="emoji-open"
-              title="Emoji"
-              aria-label="Emoji"
-              aria-haspopup="dialog"
-              aria-expanded={!!emoji}
-              onClick={(e) => {
-                setEmoji(emoji ? null : e.currentTarget);
-                if (emoji) box.current?.focus();
-              }}
-            >
-              <SmileyIcon size={18} aria-hidden="true" />
-            </button>
-            <label className="attach" title="Attach files">
-              <PaperclipIcon size={18} aria-hidden="true" />
-              <input
-                type="file"
-                multiple
-                aria-label="Attach files"
-                onChange={(e) => {
-                  const picked = [...(e.target.files ?? [])];
-                  e.target.value = "";
-                  if (picked.length) add(picked);
-                }}
-              />
-            </label>
-            <button
-              className="send"
-              title={uploading ? "Uploading…" : "Send"}
-              aria-label={uploading ? "Uploading…" : "Send"}
-              onClick={() => void send()}
-              disabled={!ready || preventSend}
-            >
-              {uploading ? (
-                <CircleNotchIcon className="spin" size={16} aria-hidden="true" />
-              ) : (
-                <ArrowUpIcon size={16} weight="bold" aria-hidden="true" />
+          <div className="composer">
+            {error && <div className="error">{error}</div>}
+            <div className="compose-field">
+              {suggest.list}
+              {(replyTo || editing) && (
+                <div className="context">
+                  <span>
+                    {editing
+                      ? "Editing your message"
+                      : quoted
+                        ? `Replying to: ${plainBody(quoted).slice(0, 80)}`
+                        : "Replying to an earlier message"}
+                  </span>
+                  <button
+                    title="Cancel"
+                    aria-label="Cancel"
+                    onClick={() => {
+                      if (editing) setText("");
+                      setReplyTo(null);
+                      setEditing(null);
+                    }}
+                  >
+                    <XCircleIcon size={18} weight="fill" aria-hidden="true" />
+                  </button>
+                </div>
               )}
-            </button>
+              {files.length > 0 && (
+                <Staged
+                  files={files}
+                  onRemove={(index) => {
+                    setFiles((now) => now.filter((_, i) => i !== index));
+                    box.current?.focus(); // So Enter still sends.
+                  }}
+                />
+              )}
+              <div className="compose-row">
+                <textarea
+                  ref={box}
+                  rows={Math.min(6, text.split("\n").length)}
+                  value={text}
+                  // With two chats up, the box says which one it sends to.
+                  placeholder={split ? `Message ${chat.name}` : "Message"}
+                  aria-label="Message"
+                  autoFocus={autoFocus}
+                  {...suggest.boxProps}
+                  onChange={(e) => {
+                    write(e.target.value);
+                    suggest.follow(e.target);
+                  }}
+                  onPaste={paste}
+                  onKeyDown={(e) => {
+                    if (suggest.key(e)) return;
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      // A held Enter, say one that just picked this chat from search, must not send its draft.
+                      if (!e.repeat) void send();
+                    }
+                  }}
+                />
+                <button
+                  className="emoji-open"
+                  title="Emoji"
+                  aria-label="Emoji"
+                  aria-haspopup="dialog"
+                  aria-expanded={!!emoji}
+                  onClick={(e) => {
+                    setEmoji(emoji ? null : e.currentTarget);
+                    if (emoji) box.current?.focus();
+                  }}
+                >
+                  <SmileyIcon size={18} aria-hidden="true" />
+                </button>
+                <label className="attach" title="Attach files">
+                  <PaperclipIcon size={18} aria-hidden="true" />
+                  <input
+                    type="file"
+                    multiple
+                    aria-label="Attach files"
+                    onChange={(e) => {
+                      const picked = [...(e.target.files ?? [])];
+                      e.target.value = "";
+                      if (picked.length) add(picked);
+                    }}
+                  />
+                </label>
+                <button
+                  className="send"
+                  title={uploading ? "Uploading…" : "Send"}
+                  aria-label={uploading ? "Uploading…" : "Send"}
+                  onClick={() => void send()}
+                  disabled={!ready || preventSend}
+                >
+                  {uploading ? (
+                    <CircleNotchIcon className="spin" size={16} aria-hidden="true" />
+                  ) : (
+                    <ArrowUpIcon size={16} weight="bold" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
+        {media && <Attachments client={client} room={room} onClose={() => onMedia?.(false)} />}
       </div>
       {emoji && (
         <EmojiPicker
