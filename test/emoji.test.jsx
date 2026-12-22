@@ -69,6 +69,8 @@ test("among equal matches the much-used come first", () => {
   expect(chars("de")[0]).toBe("🇩🇪");
   // Nor a keyword it happens to be, like the "fi" of Wi-Fi.
   expect(chars("fi")[0]).toBe("🔥");
+  // One letter is no keyword: T-Rex and T-shirt don't lead.
+  expect(chars("t")).toEqual(["😂", "👍", "🎉"]);
 });
 
 test("a colon starts a name only where one could be", () => {
@@ -112,7 +114,8 @@ test("a bare colon or first letter counts only after a space", () => {
   expect(word("so :")).toBe("");
   expect(word("one\n:")).toBe("");
   expect(word("so :t")).toBe("t");
-  for (const text of ["note:", "at 10:", "(:", ">:", "::", " ::", " :)", " :-", " :1", " :ta", "http:"])
+  // A capital makes a face, not a name.
+  for (const text of ["note:", "at 10:", "(:", ">:", "::", " ::", " :)", " :-", " :1", " :ta", "http:", " :D", ":P"])
     expect(word(text)).toBeNull();
   expect(word("so :tada", 4)).toBeNull();
 });
@@ -244,11 +247,14 @@ test("a colon after a space offers what was used last, then the name takes over"
 test("one letter shows matches but leaves Enter to the message, so emoticons still send", async () => {
   const sent = await start();
   type("yay :D");
+  expect(options()).toEqual([]);
+  await key("Enter");
+  type("yay :p");
   expect(options().length).toBeGreaterThan(0);
   expect(chosen()).toEqual([]);
   expect(box().getAttribute("aria-activedescendant")).toBeNull();
   await key("Enter");
-  expect(sent()).toEqual(["yay :D"]);
+  expect(sent()).toEqual(["yay :D", "yay :p"]);
 
   type(":t");
   await key("ArrowUp");

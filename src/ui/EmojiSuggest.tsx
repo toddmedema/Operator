@@ -46,7 +46,9 @@ export function useEmojiSuggest(
   const at = picked && picked.query === query ? picked.at : query?.length === 1 ? -1 : 0;
 
   useEffect(() => {
-    list.current?.querySelector("[aria-selected=true]")?.scrollIntoView?.({ block: "nearest" });
+    // Back to the very top for the first row, so the heading shows, and for new matches with none chosen.
+    if (at <= 0) list.current?.scrollTo?.(0, 0);
+    else list.current?.querySelector("[aria-selected=true]")?.scrollIntoView?.({ block: "nearest" });
   }, [at, query]);
 
   const insert = (from: number, to: number, value: string) => {

@@ -85,7 +85,8 @@ export function searchEmoji(query: string, limit = Infinity): Match[] {
     if (emoji === exact) name = q;
     else if (emoji.names.includes(q)) [name, rank] = [q, 1];
     // Two letters are more likely the start of a name than a keyword, like the "fi" of Wi-Fi or a country code.
-    else if (emoji.words.includes(q))
+    // One letter is no keyword at all, or the "t" of T-Rex would lead everything else under it.
+    else if (q.length > 1 && emoji.words.includes(q))
       [name, rank] = [named(), q.length === 2 && !commonness.has(emoji.char) ? 3.5 : 2];
     // A long description that's only a second name, like :smiling_face_with_closed_eyes:, goes after the rest.
     else if ((name = emoji.names.find((n) => n.startsWith(q))))
@@ -149,7 +150,8 @@ export function colonWord(text: string, caret: number): { start: number; query: 
 }
 
 // After a space, or at the very start, a colon on its own or with one letter can be the start of a name too.
-const OPENING = /(?<!\S):([a-z]?)$/i;
+// Not with a capital: :D and :P are faces, and a list popping up over the chat for each would be noise.
+const OPENING = /(?<!\S):([a-z]?)$/;
 
 /** A colon that a name has barely been started on, too little for `colonWord`. */
 export function colonOpening(text: string, caret: number): { start: number; query: string } | null {
