@@ -22,14 +22,14 @@ Without that, older encrypted messages stay unreadable.
 - One list. No People/Rooms split, no network sidebar. Spaces are not listed. Bridged chats show the network name the room supplies. Anyone allowed to edit room state can claim a bridge, so for new contacts the chat header and a tooltip call the label unverified.
 - Every invite is accepted automatically, once the server has confirmed it is still open.
 - Opening the app opens the chat at the top of the list, once the server has answered, and marks it read.
-- Two chats at once: ⌥-click (Alt-click) a chat, drag it onto the open one, or pick **Open beside** from its ⋯ menu.
+- Two chats at once: ⌥-click (Alt-click) a chat, drag it onto the open one, or pick **Open beside** from its menu.
   Where you drop it puts them side by side or stacked, and a button in either top bar switches. A click in the list
   replaces the side you're working in, marked by a line along its top. Drag the line between them to resize, and ✕ closes a side.
   A narrow window stacks them, and at phone width only one shows. The pair isn't reopened after a reload.
 - Paste a copied image into the message box and it waits there with a preview. Nothing is sent until you press Send
   or Enter. Anything you typed with it follows as its own message.
 - Unsent text, pasted images, replies and edits are kept for each chat until you reload, in memory only.
-- Per chat (⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
+- Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
   select several and do any of these but rename to all of them.
 - Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
@@ -38,7 +38,7 @@ Without that, older encrypted messages stay unreadable.
 - Chats started by someone else's invite show a "New" chip before the message preview (and an icon in the chat header) until you send a new message or mark them as known.
   A local fallback keeps the warning visible while the homeserver write is pending or fails. This covers invites
   this app accepts, not ones accepted earlier in another app.
-- Block someone from a chat's ⋯ menu, the new-contact banner or the block button on a message. It uses Matrix's ignore list,
+- Block someone from a chat's menu, the new-contact banner or the block button on a message. It uses Matrix's ignore list,
   so it applies in Element too. One-to-one chats with blocked people are hidden. In groups, blocking hides their messages. They can still read yours. Unblock from the Blocked tab.
 
 Not included: calls, separate thread view, room settings and creation, people directory,
