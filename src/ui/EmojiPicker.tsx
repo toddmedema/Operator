@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
-import { EMOJI, GROUPS, moveInGrid, searchEmoji, type Match } from "../emoji";
+import { EMOJI, GROUPS, keepRecent, moveInGrid, recentEmoji, searchEmoji, type Match } from "../emoji";
 import { useCloseForSearch } from "./hooks";
 
 const GAP = 6;
@@ -17,7 +17,10 @@ const browse = GROUPS.map((group) => ({
   matches: EMOJI.filter((e) => e.group === group.id).map((emoji): Match => ({ emoji, name: emoji.names[0]! })),
 }));
 
-/** Every emoji by category, or a search. Floats above the message box, lined up with the button that opened it. */
+/**
+ * Those used last, then every emoji by category, or a search. Floats above the message box, lined up with the
+ * button that opened it.
+ */
 export function EmojiPicker({ anchor, onPick, onClose }: {
   anchor: HTMLElement;
   onPick: (char: string) => void;
@@ -28,16 +31,21 @@ export function EmojiPicker({ anchor, onPick, onClose }: {
   const search = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
+  // As they were when it opened.
+  const home = useMemo(() => {
+    const matches = recentEmoji();
+    return matches.length ? [{ id: -2, title: "Recently used", icon: "🕘", matches }, ...browse] : browse;
+  }, []);
   // The one cell that Tab reaches and the arrows move from.
   const [active, setActive] = useState(0);
   const [shown, setShown] = useState<Match | null>(null);
-  const [group, setGroup] = useState(GROUPS[0]!.id);
+  const [group, setGroup] = useState(home[0]!.id);
   const close = useRef(onClose);
   close.current = onClose;
 
   const sections = useMemo(
-    () => (query.trim() ? [{ id: -1, title: "Search results", matches: searchEmoji(query) }] : browse),
-    [query],
+    () => (query.trim() ? [{ id: -1, title: "Search results", matches: searchEmoji(query) }] : home),
+    [query, home],
   );
   const all = useMemo(() => sections.flatMap((s) => s.matches), [sections]);
   const preview = shown ?? (query.trim() ? all[0] : undefined);
@@ -84,6 +92,7 @@ export function EmojiPicker({ anchor, onPick, onClose }: {
   };
 
   const pick = (match: Match) => {
+    keepRecent(match.emoji.char);
     onPick(match.emoji.char);
     onClose(false);
   };
@@ -99,8 +108,8 @@ export function EmojiPicker({ anchor, onPick, onClose }: {
   const jump = (index: number) => {
     const section = grid.current!.children[index] as HTMLElement;
     grid.current!.scrollTop = section.offsetTop;
-    setGroup(GROUPS[index]!.id);
-    setActive(browse.slice(0, index).reduce((sum, s) => sum + s.matches.length, 0));
+    setGroup(home[index]!.id);
+    setActive(home.slice(0, index).reduce((sum, s) => sum + s.matches.length, 0));
   };
 
   const key = (e: KeyboardEvent) => {
@@ -189,13 +198,13 @@ export function EmojiPicker({ anchor, onPick, onClose }: {
           setQuery(e.target.value);
           setActive(0);
           setShown(null);
-          setGroup(GROUPS[0]!.id);
+          setGroup(home[0]!.id);
           grid.current!.scrollTop = 0;
         }}
       />
       {!query.trim() && (
         <div className="emoji-tabs" role="group" aria-label="Categories">
-          {GROUPS.map((g, i) => (
+          {home.map((g, i) => (
             <button key={g.id} title={g.title} aria-label={g.title} aria-pressed={g.id === group} onClick={() => jump(i)}>
               {g.icon}
             </button>
@@ -224,7 +233,7 @@ export function EmojiPicker({ anchor, onPick, onClose }: {
           const top = e.currentTarget.scrollTop;
           const sectionsNow = [...e.currentTarget.children] as HTMLElement[];
           const index = sectionsNow.findLastIndex((s) => s.offsetTop <= top + 8);
-          setGroup(GROUPS[Math.max(0, index)]!.id);
+          setGroup(home[Math.max(0, index)]!.id);
         }}
       >
         {cells}

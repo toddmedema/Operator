@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { EventStatus, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { contentOf, plainBody, safeHtml } from "../content";
+import { keepRecent } from "../emoji";
 import { CryptoEvent, DecryptionFailureCode, EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
 import { ArrowBendUpLeftIcon } from "@phosphor-icons/react/ArrowBendUpLeft";
 import { DownloadSimpleIcon } from "@phosphor-icons/react/DownloadSimple";
@@ -237,6 +238,7 @@ export function Message(props: Props) {
     setPicking(false);
     const own = reactions.get(key)?.own;
     if (own ? past : !QUICK.includes(key)) return;
+    if (!own) keepRecent(key);
     run(
       own
         ? client.redactEvent(room.roomId, own)

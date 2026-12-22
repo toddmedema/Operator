@@ -1,11 +1,21 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import { colonWord, emojiNamed, replaceRange, searchEmoji, type Match } from "../emoji";
+import {
+  colonOpening,
+  colonWord,
+  emojiNamed,
+  keepRecent,
+  recentEmoji,
+  replaceRange,
+  searchEmoji,
+  type Match,
+} from "../emoji";
 
 const SHOWN = 8;
 
 /**
- * Offers emoji while a `:name` is being typed in the message box. Enter or Tab takes one and Escape
- * puts the list away. A name typed in full, closing colon and all, becomes its emoji.
+ * Offers emoji while a `:name` is being typed in the message box: those you used last at the colon, then
+ * matches for the name. Enter or Tab takes one and Escape puts the list away. A name typed in full,
+ * closing colon and all, becomes its emoji.
  */
 export function useEmojiSuggest(
   box: RefObject<HTMLTextAreaElement | null>,
@@ -18,16 +28,25 @@ export function useEmojiSuggest(
   const [focused, setFocused] = useState(false);
   // Where the colon is that Escape was pressed on.
   const [dismissed, setDismissed] = useState<number | null>(null);
-  const [picked, setPicked] = useState({ query: "", at: 0 });
-  const word = colonWord(text, caret);
-  if (!word && dismissed !== null) setDismissed(null);
-  const query = word && word.start !== dismissed ? word.query : "";
-  const matches = useMemo(() => (query ? searchEmoji(query, SHOWN) : []), [query]);
+  // The row chosen with the arrows or the mouse, and what was typed at the time.
+  const [picked, setPicked] = useState<{ query: string; at: number } | null>(null);
+  const word = colonWord(text, caret) ?? colonOpening(text, caret);
+  if (!word) {
+    if (dismissed !== null) setDismissed(null);
+    if (picked) setPicked(null);
+  }
+  const query = word && word.start !== dismissed ? word.query : null;
+  // Read again on each return to the box, since a reaction or the other chat may have used one.
+  const matches = useMemo(
+    () => (query === null ? [] : query ? searchEmoji(query, SHOWN) : recentEmoji().slice(0, SHOWN)),
+    [query, focused],
+  );
   const open = focused && matches.length > 0;
-  const at = picked.query === query ? picked.at : 0;
+  // One letter may be the mouth of an emoticon, like :D, so nothing is chosen until you do, and Enter sends.
+  const at = picked && picked.query === query ? picked.at : query?.length === 1 ? -1 : 0;
 
   useEffect(() => {
-    list.current?.children[at]?.scrollIntoView?.({ block: "nearest" });
+    list.current?.querySelector("[aria-selected=true]")?.scrollIntoView?.({ block: "nearest" });
   }, [at, query]);
 
   const insert = (from: number, to: number, value: string) => {
@@ -36,7 +55,10 @@ export function useEmojiSuggest(
     setCaret(el.selectionStart);
   };
 
-  const take = ({ emoji }: Match) => insert(word!.start, caret, emoji.char + (/^\s/.test(text.slice(caret)) ? "" : " "));
+  const take = ({ emoji }: Match) => {
+    keepRecent(emoji.char);
+    insert(word!.start, caret, emoji.char + (/^\s/.test(text.slice(caret)) ? "" : " "));
+  };
 
   /** Returns whether the key was used up, so the box shouldn't act on it too. */
   const key = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
@@ -47,14 +69,17 @@ export function useEmojiSuggest(
       const emoji = typed && emojiNamed(typed.query);
       if (!emoji) return false;
       e.preventDefault();
+      keepRecent(emoji);
       insert(typed.start, el.selectionStart, emoji);
       return true;
     }
     if (!open) return false;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      const step = e.key === "ArrowDown" ? 1 : -1;
-      setPicked({ query, at: (at + step + matches.length) % matches.length });
-    } else if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) take(matches[at]!);
+      const down = e.key === "ArrowDown";
+      // With nothing chosen, up starts from the bottom.
+      const from = at < 0 && !down ? 0 : at;
+      setPicked({ query: query!, at: (from + (down ? 1 : -1) + matches.length) % matches.length });
+    } else if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && at >= 0) take(matches[at]!);
     else if (e.key === "Escape") {
       setDismissed(word!.start);
       e.stopPropagation();
@@ -78,10 +103,21 @@ export function useEmojiSuggest(
       onBlur: () => setFocused(false),
       "aria-autocomplete": "list" as const,
       "aria-controls": open ? id : undefined,
-      "aria-activedescendant": open ? `${id}-${at}` : undefined,
+      "aria-activedescendant": open && at >= 0 ? `${id}-${at}` : undefined,
     },
     list: open && (
-      <ul ref={list} id={id} className="emoji-suggest" role="listbox" aria-label="Emoji suggestions">
+      <ul
+        ref={list}
+        id={id}
+        className="emoji-suggest"
+        role="listbox"
+        aria-label={query ? "Emoji suggestions" : "Recently used emoji"}
+      >
+        {!query && (
+          <li className="head" role="presentation" onMouseDown={(e) => e.preventDefault()}>
+            Recently used
+          </li>
+        )}
         {matches.map((match, i) => (
           <li
             key={match.emoji.char}
@@ -90,7 +126,7 @@ export function useEmojiSuggest(
             aria-selected={i === at}
             // Keeps the cursor in the message box.
             onMouseDown={(e) => e.preventDefault()}
-            onMouseMove={() => setPicked({ query, at: i })}
+            onMouseMove={() => setPicked({ query: query!, at: i })}
             onClick={() => take(match)}
           >
             <span className="glyph">{match.emoji.char}</span>

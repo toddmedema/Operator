@@ -43,9 +43,12 @@ Without that, older encrypted messages stay unreadable.
 - Unsent text, attached files, replies and edits are kept for each chat, through reloads and restarts, until you send
   them or sign out. A file over 50 MiB is not kept through a reload, and the box says so. Neither is something
   already on its way when you reload.
-- The smiley button beside the paperclip opens an emoji picker with categories and search. In the message box, `:` and
-  two or more characters of a name offers matches: ↑ and ↓ choose, Enter or Tab inserts, Esc dismisses. A name typed
-  in full, such as `:tada:`, becomes its emoji. Emoji and names are bundled with the app, so nothing is fetched.
+- The smiley button beside the paperclip opens an emoji picker with categories and search, topped by up to two rows of
+  the emoji you used last: picked, typed by name, or added as a reaction. In the message box, a `:` after a space lists
+  them too, and typing a name turns the list into matches: ↑ and ↓ choose, Enter or Tab inserts, Esc dismisses. After
+  a single letter nothing is chosen until you pick one, so Enter still sends an emoticon like `:D`. A name typed in
+  full, such as `:tada:`, becomes its emoji. Emoji and names are bundled with the app, so nothing is fetched. Which
+  ones you used is kept only in this browser, until you sign out.
 - ⌘K (Ctrl+K on Windows and Linux) opens a search in the middle of the window, archived chats included. **Chats**
   come first, matched by name, network and latest message as you type. **Messages** follow: pick **Search messages**,
   or press ⌘↩ (Ctrl+↩), to search every chat's history through your homeserver, which can't read encrypted messages.

@@ -353,10 +353,11 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 
 /* Emoji matches sit on top of the message box. The picker, placed by EmojiPicker.tsx, floats over the page. */
 .emoji-suggest, .emoji-picker { background: var(--pop); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px var(--shadow); }
-.emoji-suggest { position: absolute; z-index: 5; left: 0; bottom: calc(100% + 6px); width: min(320px, 100%); max-height: min(280px, 40vh); overflow-y: auto; margin: 0; padding: 4px; list-style: none; scrollbar-width: thin; scrollbar-color: var(--thumb) var(--pop); }
+.emoji-suggest { position: absolute; z-index: 5; left: 0; bottom: calc(100% + 6px); width: min(320px, 100%); max-height: min(296px, 40vh); overflow-y: auto; margin: 0; padding: 4px; list-style: none; scrollbar-width: thin; scrollbar-color: var(--thumb) var(--pop); }
 /* Eight of these fit without scrolling, unless the window is short. */
 .emoji-suggest li { display: flex; gap: 10px; align-items: center; height: 32px; padding: 0 8px; border-radius: 8px; cursor: pointer; }
 .emoji-suggest li[aria-selected=true] { background: var(--on); }
+.emoji-suggest li.head { height: 24px; font-size: 12px; font-weight: 600; color: var(--dim); cursor: default; }
 .emoji-suggest .glyph { flex: none; width: 24px; font-size: 18px; text-align: center; }
 .emoji-picker { position: fixed; z-index: 9; width: min(312px, calc(100vw - 12px)); display: flex; flex-direction: column; overflow: hidden; outline: none; }
 .emoji-picker input[type=search] { flex: none; width: auto; margin: 8px 8px 4px; }

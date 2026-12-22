@@ -1,7 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { colonWord, COMMON, EMOJI, emojiNamed, GROUPS, moveInGrid, searchEmoji } from "../src/emoji";
+import {
+  colonOpening,
+  colonWord,
+  COMMON,
+  EMOJI,
+  emojiNamed,
+  GROUPS,
+  keepRecent,
+  moveInGrid,
+  recentEmoji,
+  searchEmoji,
+} from "../src/emoji";
 import { Main } from "../src/ui/Main";
 import { client } from "./preview/Preview";
 
@@ -74,6 +85,38 @@ test("a colon starts a name only where one could be", () => {
   expect(word(":smile", 3)).toBeNull();
 });
 
+test("recently used emoji are kept, the latest first, two rows of them", () => {
+  const recent = () => recentEmoji().map((m) => m.emoji.char);
+  expect(recent()).toEqual([]);
+  keepRecent("🎉");
+  keepRecent("🔥");
+  keepRecent("🎉");
+  expect(recent()).toEqual(["🎉", "🔥"]);
+  // With or without the presentation selector, it's the one emoji. Anything else is ignored.
+  keepRecent("👍\uFE0F");
+  keepRecent("not an emoji");
+  expect(recent()).toEqual(["👍", "🎉", "🔥"]);
+  for (const { char } of EMOJI.slice(0, 30)) keepRecent(char);
+  expect(recent()).toHaveLength(16);
+  expect(recent()[0]).toBe(EMOJI[29].char);
+  // Nonsense in storage does no harm.
+  localStorage.setItem("tm-recent-emoji", "{");
+  expect(recent()).toEqual([]);
+  localStorage.setItem("tm-recent-emoji", JSON.stringify([1, "x", "🔥", "🔥"]));
+  expect(recent()).toEqual(["🔥"]);
+});
+
+test("a bare colon or first letter counts only after a space", () => {
+  const word = (text, caret = text.length) => colonOpening(text, caret)?.query ?? null;
+  expect(word(":")).toBe("");
+  expect(word("so :")).toBe("");
+  expect(word("one\n:")).toBe("");
+  expect(word("so :t")).toBe("t");
+  for (const text of ["note:", "at 10:", "(:", ">:", "::", " ::", " :)", " :-", " :1", " :ta", "http:"])
+    expect(word(text)).toBeNull();
+  expect(word("so :tada", 4)).toBeNull();
+});
+
 test("arrows move through rows that restart with each category", () => {
   // Two sections, of 10 and 5, in rows of 8.
   const go = (at, key) => moveInGrid([10, 5], at, key, 8);
@@ -107,7 +150,7 @@ async function start() {
 
 test("a name being typed offers emoji, and Enter takes one instead of sending", async () => {
   const sent = await start();
-  type("lunch :t");
+  type("lunch:t");
   expect(options()).toEqual([]);
   type("lunch :tad");
   expect(options()[0]).toBe("🎉:tada:");
@@ -168,6 +211,95 @@ test("the list goes when the box loses the cursor", async () => {
   expect(options()).toEqual([]);
 });
 
+const chosen = () => screen.queryAllByRole("option", { selected: true }).map((o) => o.textContent);
+
+test("a colon after a space offers what was used last, then the name takes over", async () => {
+  const sent = await start();
+  type("hi :");
+  expect(options()).toEqual([]); // Nothing used yet.
+
+  type(":tada");
+  await key("Enter");
+  type(":fire");
+  await key(":"); // Typed in full.
+
+  type("go :");
+  expect(screen.getByRole("listbox", { name: "Recently used emoji" })).toBeTruthy();
+  expect(options()).toEqual(["🔥:fire:", "🎉:tada:"]);
+  expect(chosen()).toEqual(["🔥:fire:"]);
+  await key("ArrowDown");
+  await key("Enter");
+  expect(box().value).toBe("go 🎉 ");
+
+  // The one just taken now leads, and Enter takes it.
+  type(""); // jsdom only: React would miss a change back to what was last typed.
+  type("go :");
+  expect(chosen()).toEqual(["🎉:tada:"]);
+  type("go :smi");
+  expect(screen.getByRole("listbox", { name: "Emoji suggestions" })).toBeTruthy();
+  expect(options()).not.toContain("🎉:tada:");
+  expect(sent()).toEqual([]);
+});
+
+test("one letter shows matches but leaves Enter to the message, so emoticons still send", async () => {
+  const sent = await start();
+  type("yay :D");
+  expect(options().length).toBeGreaterThan(0);
+  expect(chosen()).toEqual([]);
+  expect(box().getAttribute("aria-activedescendant")).toBeNull();
+  await key("Enter");
+  expect(sent()).toEqual(["yay :D"]);
+
+  type(":t");
+  await key("ArrowUp");
+  const all = options();
+  expect(chosen()).toEqual([all.at(-1)]);
+  await key("Enter");
+  expect(box().value).toBe(`${all.at(-1).split(":")[0]} `);
+
+  // Not turned into the emoji of that one-letter name.
+  type(":x");
+  expect(fireEvent.keyDown(box(), { key: ":" })).toBe(true);
+});
+
+test("Escape puts the recently used away for that colon", async () => {
+  keepRecent("🎉");
+  await start();
+  type("a :");
+  expect(options()).toEqual(["🎉:tada:"]);
+  await key("Escape");
+  expect(options()).toEqual([]);
+  type("a :smi");
+  expect(options()).toEqual([]);
+});
+
+test("the picker leads with what was used last, in at most two rows", async () => {
+  await start();
+  await press(opener());
+  expect(within(picker()).queryByRole("button", { name: "Recently used" })).toBeNull();
+  await press(within(picker()).getByRole("button", { name: "party popper" }));
+
+  await press(opener());
+  expect(within(picker()).getAllByRole("heading").map((h) => h.textContent)).toEqual([
+    "Recently used",
+    ...GROUPS.map((g) => g.title),
+  ]);
+  expect(cells()[0].textContent).toBe("🎉");
+  const tab = within(picker()).getByRole("button", { name: "Recently used" });
+  expect(tab.getAttribute("aria-pressed")).toBe("true");
+  // Down from the recent row lands on the first category.
+  await act(async () => fireEvent.keyDown(search(), { key: "ArrowDown" }));
+  await act(async () => fireEvent.keyDown(cells()[0], { key: "ArrowDown" }));
+  expect(document.activeElement).toBe(cells()[1]);
+});
+
+test("reacting counts as using an emoji, and taking a reaction back does not", async () => {
+  await start();
+  await press(screen.getAllByRole("button", { name: "React" })[0]);
+  await press(screen.getByRole("button", { name: "😮" }));
+  expect(recentEmoji().map((m) => m.emoji.char)).toEqual(["😮"]);
+});
+
 const picker = () => screen.queryByRole("dialog", { name: "Emoji" });
 const opener = () => screen.getByRole("button", { name: "Emoji" });
 const search = () => screen.getByRole("searchbox", { name: "Search emoji" });
@@ -201,6 +333,7 @@ test("the picker searches, moves with the keyboard, and closes", async () => {
   expect(box().value).toBe("🎉");
   expect(picker()).toBeNull();
 
+  localStorage.clear(); // Without a recently used section, to count cells from the first category.
   await press(opener());
   await act(async () => fireEvent.keyDown(search(), { key: "ArrowDown" }));
   expect(document.activeElement).toBe(cells()[0]);

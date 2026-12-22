@@ -100,6 +100,41 @@ export function searchEmoji(query: string, limit = Infinity): Match[] {
 
 export const emojiNamed = (name: string): string | undefined => byName.get(name.toLowerCase())?.char;
 
+const plain = (char: string) => char.replace(/\uFE0F/g, "");
+const byChar = new Map(EMOJI.map((e) => [plain(e.char), e]));
+
+// Which emoji you reach for stays in this browser, and signing out clears it.
+const RECENT = "tm-recent-emoji";
+/** Two rows of the picker. */
+const KEPT = 16;
+
+function recentChars(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(RECENT) ?? "[]");
+    return Array.isArray(saved) ? saved.filter((c) => typeof c === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The emoji you used last, latest first. */
+export function recentEmoji(): Match[] {
+  const found = new Set(recentChars().flatMap((char) => byChar.get(plain(char)) ?? []));
+  return [...found].slice(0, KEPT).map((emoji) => ({ emoji, name: emoji.names[0]! }));
+}
+
+/** Call when an emoji is used. Anything that isn't one of the built-in emoji is ignored. */
+export function keepRecent(char: string) {
+  const used = byChar.get(plain(char))?.char;
+  if (!used) return;
+  const all = [used, ...recentChars().filter((c) => c !== used)].slice(0, KEPT);
+  try {
+    localStorage.setItem(RECENT, JSON.stringify(all));
+  } catch {
+    /* no room: this is only a convenience */
+  }
+}
+
 // A colon after a letter, number, colon or slash is a time, an address or code, not the start of a name.
 const COLON = /(?<![\p{L}\p{N}_:/\\]):([\w+-]{2,})$/u;
 
@@ -111,6 +146,16 @@ export function colonWord(text: string, caret: number): { start: number; query: 
   // Numbers alone are a time or a score, apart from the thumbs.
   if (!/[a-z]/i.test(query) && query !== "+1" && query !== "-1") return null;
   return { start: match.index, query };
+}
+
+// After a space, or at the very start, a colon on its own or with one letter can be the start of a name too.
+const OPENING = /(?<!\S):([a-z]?)$/i;
+
+/** A colon that a name has barely been started on, too little for `colonWord`. */
+export function colonOpening(text: string, caret: number): { start: number; query: string } | null {
+  const match = OPENING.exec(text.slice(0, caret));
+  if (!match || /^[\w+-]/.test(text.slice(caret))) return null;
+  return { start: match.index, query: match[1]! };
 }
 
 /**
