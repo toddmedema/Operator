@@ -24,6 +24,10 @@ Without that, older encrypted messages stay unreadable.
 - After signing in, the app opens the chat at the top of the list, once the server has answered, and marks it read.
   From then on a reload brings back the chats you had open and how they were arranged, plus the list's tab and, in the
   same browser tab, its search. They're marked read as any open chat is. If none of them is still there, the top chat opens.
+- Typing in the search box filters chats by name, network and latest message. Press Enter to also search message
+  history through your homeserver; your search text is sent to it only then. It finds whole words in **unencrypted**
+  messages in chats you're in. Encrypted messages aren't searched. A result opens the chat at that message without
+  marking anything read; **Jump to latest** goes back. Old messages there can't be edited or deleted.
 - Two chats at once: ⌥-click (Alt-click) a chat, drag it onto the open one, or pick **Open beside** from its ⋯ menu.
   Where you drop it puts them side by side or stacked, and a button in either top bar switches. A click in the list
   replaces the side you're working in, marked by a line along its top. Drag the line between them to resize, and ✕ closes a side.

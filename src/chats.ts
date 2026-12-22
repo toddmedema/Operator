@@ -22,6 +22,17 @@ export interface Chat {
   inviter: string | null;
 }
 
+/** A time today, or a date before that. */
+export function when(ts: number): string {
+  if (!ts) return "";
+  const d = new Date(ts);
+  if (d.toDateString() === new Date().toDateString()) {
+    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString([], { month: "short", day: "numeric", year: sameYear ? undefined : "2-digit" });
+}
+
 export const PIN_TAG = "m.favourite";
 export const ARCHIVE_TAG = "m.lowpriority";
 const MARKED_UNREAD = "m.marked_unread";

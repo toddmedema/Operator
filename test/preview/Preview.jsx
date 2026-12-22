@@ -32,6 +32,7 @@ function say(who, body, over = {}) {
     sender: { name: NAMES[sender], getMxcAvatarUrl: () => (who === "alice" ? "mxc://test/alice" : null) },
     getContent: () => content,
     getWireContent: () => content,
+    getRelation: () => null,
     status: null,
     isRedacted: () => false,
     isRelation: () => false,
@@ -161,6 +162,54 @@ const rooms = [
   }),
 ];
 
+// A stand-in for the homeserver's search and history, over the same invented messages.
+const timeline = (room) => room.getLiveTimeline().getEvents();
+const search = async ({ body }) => {
+  const { search_term: term, filter } = body.search_categories.room_events;
+  const results = rooms
+    .filter((room) => filter.rooms.includes(room.roomId))
+    .flatMap((room) => timeline(room).map((event) => ({ room, event })))
+    .filter(({ event }) => event.getContent().body?.toLowerCase().includes(term.toLowerCase()))
+    .sort((a, b) => b.event.getTs() - a.event.getTs())
+    .slice(0, filter.limit)
+    .map(({ room, event }) => ({
+      result: {
+        event_id: event.getId(),
+        room_id: room.roomId,
+        sender: event.getSender(),
+        type: event.getType(),
+        origin_server_ts: event.getTs(),
+        content: event.getContent(),
+      },
+      context: { profile_info: { [event.getSender()]: { displayname: NAMES[event.getSender()] } } },
+    }));
+  return { search_categories: { room_events: { results, highlights: term.split(" ") } } };
+};
+
+// Pages are small here, so there is something to load in both directions. A token is a position.
+const authedRequest = async (method, path, params) => {
+  const [, , roomId, what, eventId] = path.split("/").map(decodeURIComponent);
+  const events = timeline(rooms.find((r) => r.roomId === roomId));
+  if (what === "context") {
+    const at = events.findIndex((e) => e.getId() === eventId);
+    const from = Math.max(0, at - 8);
+    return {
+      events_before: events.slice(from, at).reverse(),
+      event: events[at],
+      events_after: events.slice(at + 1, at + 9),
+      start: from > 0 ? String(from) : undefined,
+      end: String(Math.min(events.length, at + 9)),
+    };
+  }
+  const from = Number(params.from);
+  if (params.dir === "b") {
+    const to = Math.max(0, from - 10);
+    return { chunk: events.slice(to, from).reverse(), end: to > 0 ? String(to) : undefined };
+  }
+  const chunk = events.slice(from, from + 10);
+  return { chunk, end: chunk.length ? String(from + chunk.length) : undefined };
+};
+
 const nothing = async () => {};
 export const client = {
   on() {},
@@ -182,6 +231,9 @@ export const client = {
   }),
   mxcUrlToHttp: (mxc) => (mxc.endsWith("alice") ? picture(72, 72) : picture(320, 200)),
   getAccessToken: () => "none",
+  search,
+  http: { authedRequest },
+  getEventMapper: () => (event) => event,
   ...Object.fromEntries(
     [
       "scrollback",

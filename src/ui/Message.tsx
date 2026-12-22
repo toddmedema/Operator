@@ -26,6 +26,13 @@ interface Props {
   onEdit: () => void;
   onError: (message: string) => void;
   onBlock?: () => void;
+  /**
+   * Set when this is being read in the chat's history, where a change to an old message wouldn't
+   * show, so there's no editing or deleting.
+   */
+  past?: boolean;
+  /** Where to look up the message this one answers, if not in the chat's own timeline. */
+  find?: (eventId: string) => MatrixEvent | undefined;
 }
 
 const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
@@ -195,7 +202,8 @@ export function Shield({ client, event }: { client: MatrixClient; event: MatrixE
   return warning(why);
 }
 
-export function Message({ client, room, event, grouped, seen: seenBy, onReply, onEdit, onError, onBlock }: Props) {
+export function Message(props: Props) {
+  const { client, room, event, grouped, seen: seenBy, onReply, onEdit, onError, onBlock, past, find } = props;
   const [picking, setPicking] = useState(false);
   const me = client.getSafeUserId();
   const sender = event.sender?.name ?? event.getSender()!;
@@ -205,7 +213,7 @@ export function Message({ client, room, event, grouped, seen: seenBy, onReply, o
   const replyId =
     event.getWireContent()["m.relates_to"]?.["m.in_reply_to"]?.event_id ??
     contentOf(event)["m.relates_to"]?.["m.in_reply_to"]?.event_id;
-  const replied = replyId ? room.findEventById(replyId) : undefined;
+  const replied = replyId ? (find ? find(replyId) : room.findEventById(replyId)) : undefined;
 
   const reactions = new Map<string, { count: number; own?: string }>();
   const related = event.getId()
@@ -228,7 +236,7 @@ export function Message({ client, room, event, grouped, seen: seenBy, onReply, o
   const react = (key: string) => {
     setPicking(false);
     const own = reactions.get(key)?.own;
-    if (!own && !QUICK.includes(key)) return;
+    if (own ? past : !QUICK.includes(key)) return;
     run(
       own
         ? client.redactEvent(room.roomId, own)
@@ -310,7 +318,7 @@ export function Message({ client, room, event, grouped, seen: seenBy, onReply, o
                     <button onClick={onReply} title="Reply" aria-label="Reply">
                       <ArrowBendUpLeftIcon size={16} aria-hidden="true" />
                     </button>
-                    {mine && contentOf(event).msgtype === "m.text" && (
+                    {mine && !past && contentOf(event).msgtype === "m.text" && (
                       <button onClick={onEdit} title="Edit" aria-label="Edit">
                         <PencilSimpleIcon size={16} aria-hidden="true" />
                       </button>
@@ -325,7 +333,7 @@ export function Message({ client, room, event, grouped, seen: seenBy, onReply, o
                         <ProhibitIcon size={16} aria-hidden="true" />
                       </button>
                     )}
-                    {mine && (
+                    {mine && !past && (
                       <button
                         className="destructive"
                         title="Delete"
@@ -348,7 +356,7 @@ export function Message({ client, room, event, grouped, seen: seenBy, onReply, o
             {[...reactions].map(([key, r]) => (
               <button
                 key={key}
-                disabled={!r.own && !QUICK.includes(key)}
+                disabled={r.own ? past : !QUICK.includes(key)}
                 title="Reactions are public to the homeserver"
                 className={r.own ? "on" : ""}
                 onClick={() => react(key)}

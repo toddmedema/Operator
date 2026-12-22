@@ -21,12 +21,19 @@ import { Drafts, type Draft } from "../drafts";
 import { Avatar, roomAvatar } from "./Avatar";
 import { Dropdown } from "./Dropdown";
 import { NewMark } from "./NewMark";
-import { ErrorBoundary } from "./ErrorBoundary";
+import { History } from "./History";
 import { Message } from "./Message";
+import { Rows } from "./Rows";
 import { Staged } from "./Staged";
 import { useTypingNotice } from "./hooks";
 
 const sizeOf = (el: Element) => `${el.clientWidth}x${el.clientHeight}`;
+
+/** `n` tells one visit to a message from the next. */
+export interface Jump {
+  event: string;
+  n: number;
+}
 
 interface Props {
   client: MatrixClient;
@@ -38,9 +45,14 @@ interface Props {
   autoFocus?: boolean;
   /** Set while another chat is on screen with this one. */
   split?: { stacked: boolean; onFlip: () => void; onClose: () => void };
+  /** A message to show among those around it, instead of the latest ones. */
+  jump?: Jump;
+  /** Goes back to the latest messages. */
+  onLatest?: () => void;
 }
 
-export function RoomView({ client, chat, version, onBack, drafts, autoFocus = true, split }: Props) {
+export function RoomView(props: Props) {
+  const { client, chat, version, onBack, drafts, autoFocus = true, split, jump, onLatest } = props;
   const { room } = chat;
   const [store] = useState(() => drafts ?? new Drafts());
   const [saved] = useState(() => store.get(room.roomId));
@@ -56,6 +68,8 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
   const [changed, setChanged] = useState<string[]>([]);
   // The info button, while the recipient list it opens is showing.
   const [info, setInfo] = useState<HTMLElement | null>(null);
+  // The message being answered, when it was picked from the chat's history.
+  const [answering, setAnswering] = useState<MatrixEvent>();
   const box = useRef<HTMLTextAreaElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
@@ -136,6 +150,11 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
     return () => observer.disconnect();
   }, []);
 
+  // Coming back from the history lands on the newest message.
+  useLayoutEffect(() => {
+    if (!jump) stuck.current = true;
+  }, [jump]);
+
   // Keep the view at the bottom for new messages, and in place when older ones load above.
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -147,12 +166,14 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
 
   useEffect(() => {
     const read = () => {
-      if (stuck.current && document.visibilityState === "visible") void markRead(client, room).catch(console.warn);
+      // Looking back through history says nothing about having seen what's new.
+      if (!jump && stuck.current && document.visibilityState === "visible")
+        void markRead(client, room).catch(console.warn);
     };
     read();
     document.addEventListener("visibilitychange", read);
     return () => document.removeEventListener("visibilitychange", read);
-  }, [client, room, events.at(-1)?.getId()]);
+  }, [client, room, events.at(-1)?.getId(), jump]);
 
   // Answering someone, here or in another app, makes them a known contact.
   const answered = chat.isNew === false && isFlagged(room) && repliedIn(room, client.getSafeUserId());
@@ -254,6 +275,7 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
     setEditing(null);
     if (pictures.length) setImages([]);
     noticeTyping(false);
+    onLatest?.();
     stuck.current = true;
     let left = pictures;
     if (pictures.length) setUploads((n) => n + 1);
@@ -285,6 +307,7 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
   const upload = async (file: File) => {
     setUploads((n) => n + 1);
     setError("");
+    onLatest?.();
     stuck.current = true;
     try {
       await sendFile(client, room.roomId, file);
@@ -302,10 +325,15 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
     (declared && !encrypted) ||
     (encrypted && (incomplete || changed.length > 0 || !recipients.length));
   // The message being answered may be older than what has loaded since a reload.
-  const quoted = replyTo ? room.findEventById(replyTo.id) : undefined;
+  const quoted = replyTo
+    ? (room.findEventById(replyTo.id) ?? (answering?.getId() === replyTo.id ? answering : undefined))
+    : undefined;
+  const reply = (event: MatrixEvent) => {
+    setEditing(null);
+    setReplyTo({ id: event.getId()!, sender: event.getSender()! });
+  };
   const busy = uploads > 0;
   const ready = !!text.trim() || (!editing && images.length > 0);
-  let day = "";
   return (
     <div className="room">
       <header>
@@ -416,6 +444,8 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
 
       <div
         className="timeline"
+        // Kept while the history shows, so it's as you left it.
+        hidden={!!jump}
         ref={scroller}
         onScroll={(e) => {
           const el = e.currentTarget;
@@ -434,46 +464,48 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
             {loadingOlder ? "Loading…" : "Load older messages"}
           </button>
         )}
-        {events.map((event, i) => {
-          const date = new Date(event.getTs()).toDateString();
-          const newDay = date !== day;
-          day = date;
-          const prev = events[i - 1];
-          const grouped =
-            !newDay && prev?.getSender() === event.getSender() && event.getTs() - prev.getTs() < 5 * 60_000;
-          return (
-            <div key={event.getTxnId() ?? event.getId()}>
-              {newDay && <div className="day">{date}</div>}
-              <ErrorBoundary fallback={<div className="muted message">This message couldn’t be displayed.</div>}>
-                <Message
-                  client={client}
-                  room={room}
-                  event={event}
-                  grouped={grouped}
-                  onReply={() => {
-                    setEditing(null);
-                    setReplyTo({ id: event.getId()!, sender: event.getSender()! });
-                  }}
-                  seen={seen.get(event.getId()!)}
-                  onEdit={() => {
-                    noticeTyping(false);
-                    setReplyTo(null);
-                    setEditing(event.getId()!);
-                    setText(plainBody(event));
-                  }}
-                  onError={setError}
-                  onBlock={() => void blockSender(event.getSender())}
-                />
-              </ErrorBoundary>
-            </div>
-          );
-        })}
+        <Rows events={events}>
+          {(event, grouped) => (
+            <Message
+              client={client}
+              room={room}
+              event={event}
+              grouped={grouped}
+              onReply={() => reply(event)}
+              seen={seen.get(event.getId()!)}
+              onEdit={() => {
+                noticeTyping(false);
+                setReplyTo(null);
+                setEditing(event.getId()!);
+                setText(plainBody(event));
+              }}
+              onError={setError}
+              onBlock={() => void blockSender(event.getSender())}
+            />
+          )}
+        </Rows>
         {typing && (
           <div className="typing muted small" role="status">
             {typing}
           </div>
         )}
       </div>
+      {jump && (
+        <History
+          key={jump.n}
+          client={client}
+          room={room}
+          eventId={jump.event}
+          onReply={(event) => {
+            reply(event);
+            setAnswering(event);
+            box.current?.focus();
+          }}
+          onError={setError}
+          onBlock={(userId) => void blockSender(userId)}
+          onLatest={() => onLatest?.()}
+        />
+      )}
 
       <div className="composer">
         {error && <div className="error">{error}</div>}

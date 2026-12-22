@@ -8,7 +8,7 @@ import { useClientVersion } from "./hooks";
 import { ChatList } from "./ChatList";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Logo } from "./Logo";
-import { RoomView } from "./RoomView";
+import { RoomView, type Jump } from "./RoomView";
 import { Panes, useOnePane } from "./sidebar";
 import { focusChat, Split, type Target } from "./Split";
 import { Verification } from "./Verification";
@@ -28,12 +28,15 @@ interface PaneProps {
   onBack: () => void;
   onClose: (id: string) => void;
   onFlip: () => void;
+  jump?: Jump;
+  onLatest: (id: string) => void;
 }
 
 // Moving between two chats must not redraw either: a redraw can scroll it while you select text to copy.
 // The callbacks never change, so only these can.
 const ChatPane = memo(
-  function ChatPane({ client, chat, version, drafts, autoFocus, split, stacked, onBack, onClose, onFlip }: PaneProps) {
+  function ChatPane(props: PaneProps) {
+    const { client, chat, version, drafts, autoFocus, split, stacked, onBack, onClose, onFlip, jump, onLatest } = props;
     const controls = split ? { stacked, onFlip, onClose: () => onClose(chat.id) } : undefined;
     const problem = (why: string) => (
       <div className="center muted">
@@ -52,11 +55,14 @@ const ChatPane = memo(
           autoFocus={autoFocus}
           split={controls}
           onBack={onBack}
+          jump={jump}
+          onLatest={() => onLatest(chat.id)}
         />
       </ErrorBoundary>
     );
   },
-  (a, b) => a.chat === b.chat && a.version === b.version && a.split === b.split && a.stacked === b.stacked,
+  (a, b) =>
+    a.chat === b.chat && a.version === b.version && a.split === b.split && a.stacked === b.stacked && a.jump === b.jump,
 );
 
 export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: Drafts }) {
@@ -69,6 +75,9 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   const [stacked, setStacked] = useState(() => localStorage.getItem(STACKED) === "1");
   const [drafts] = useState(() => kept ?? new Drafts());
   const dragged = useRef<string | null>(null);
+  // Chats showing a search result among its neighbours, instead of their latest messages.
+  const [jumps, setJumps] = useState<Record<string, Jump>>({});
+  const visits = useRef(0);
   const onePane = useOnePane();
   const live = client.getSyncState() === SyncState.Syncing;
 
@@ -107,7 +116,27 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
     if (id) focusChat(id);
   };
 
-  const select = (id: string) => go(show(latest.current, id), id);
+  const toLatest = useCallback((id: string) => setJumps(({ [id]: _, ...rest }) => rest), []);
+
+  // Picking a chat in the list is asking for its latest messages.
+  const select = (id: string) => {
+    toLatest(id);
+    go(show(latest.current, id), id);
+  };
+
+  const openMessage = (id: string, event: string) => {
+    const jump = { event, n: ++visits.current };
+    setJumps((now) => ({ ...now, [id]: jump }));
+    go(show(latest.current, id), id);
+  };
+
+  // A chat that leaves the screen starts at its latest when it comes back.
+  useEffect(() => {
+    setJumps((now) => {
+      const kept = Object.entries(now).filter(([id]) => current.ids.includes(id));
+      return kept.length === Object.keys(now).length ? now : Object.fromEntries(kept);
+    });
+  }, [current.ids.join(" ")]);
 
   const openBeside = (id: string) => go(beside(latest.current, id), id);
 
@@ -149,6 +178,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
               onClose={closeChats}
               onDrag={onePane ? undefined : (id) => (dragged.current = id)}
               onRenamed={() => setNickVersion((v) => v + 1)}
+              onOpenMessage={openMessage}
               compact={compact}
             />
             {!compact && (
@@ -193,6 +223,8 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
                 onBack={back}
                 onClose={closeChat}
                 onFlip={flip}
+                jump={jumps[chat.id]}
+                onLatest={toLatest}
               />
             ),
           }))}
