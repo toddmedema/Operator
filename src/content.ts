@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import type { MatrixEvent } from "matrix-js-sdk";
 
-const stripReplyFallback = (body: string) => body.replace(/^(> .*\n?)+\n?/, "");
+export const stripReplyFallback = (body: string) => body.replace(/^(> .*\n?)+\n?/, "");
 
 /** Message content comes from other people, so it may not even be an object. */
 export function contentOf(event: MatrixEvent): Record<string, any> {

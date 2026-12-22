@@ -24,20 +24,26 @@ Without that, older encrypted messages stay unreadable.
 - After signing in, the app opens the chat at the top of the list, once the server has answered, and marks it read.
   From then on a reload brings back the chats you had open and how they were arranged, plus the list's tab and, in the
   same browser tab, its search. They're marked read as any open chat is. If none of them is still there, the top chat opens.
+- Typing in the search box filters chats by name, network and latest message. Press Enter to also search message
+  history through your homeserver; your search text is sent to it only then. It finds whole words in **unencrypted**
+  messages in chats you're in. Encrypted messages aren't searched. A result opens the chat at that message without
+  marking anything read; **Jump to latest** goes back. Old messages there can't be edited or deleted.
 - Two chats at once: ⌥-click (Alt-click) a chat, drag it onto the open one, or pick **Open beside** from its menu.
   Where you drop it puts them side by side or stacked, and a button in either top bar switches. A click in the list
   replaces the side you're working in, marked by a line along its top. Drag the line between them to resize, and ✕ closes a side.
   A narrow window stacks them, and at phone width only one shows.
-- Files you attach with the paperclip, and copied images you paste, wait in the message box, pictures with a preview.
-  Nothing is sent until you press Send or Enter. Anything you typed with them follows as its own message.
+- Files you attach with the paperclip or drag onto a chat, and copied images you paste, wait in the message box,
+  pictures with a preview. Nothing is sent until you press Send or Enter. Anything you typed with them follows as its own
+  message. Drop them anywhere on a chat; with two open, the one you drop them on gets them. Folders can't be attached.
 - Unsent text, attached files, replies and edits are kept for each chat, through reloads and restarts, until you send
   them or sign out. A file over 50 MiB is not kept through a reload, and the box says so. Neither is something
   already on its way when you reload.
 - The smiley button beside the paperclip opens an emoji picker with categories and search. In the message box, `:` and
   two or more characters of a name offers matches: ↑ and ↓ choose, Enter or Tab inserts, Esc dismisses. A name typed
   in full, such as `:tada:`, becomes its emoji. Emoji and names are bundled with the app, so nothing is fetched.
-- ⌘K (Ctrl+K on Windows and Linux) opens a search over every chat, archived ones included, in the middle of the
-  window. Arrows and Enter, or a click, open one as a click in the list would. Escape clears it, then closes it.
+- ⌘K (Ctrl+K on Windows and Linux) opens a search in the middle of the window over every chat's name, network and
+  latest message, archived chats included. It doesn't search message history; the search box does. Arrows and Enter,
+  or a click, open a chat as a click in the list would. Escape clears the search, then closes it.
   A Mac's Ctrl+K still deletes to the end of the line in the message box.
 - Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
   select several and do any of these but rename to all of them.

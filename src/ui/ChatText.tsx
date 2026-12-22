@@ -1,17 +1,7 @@
 import { BellSlashIcon } from "@phosphor-icons/react/BellSlash";
 import { PushPinIcon } from "@phosphor-icons/react/PushPin";
-import type { Chat } from "../chats";
+import { when, type Chat } from "../chats";
 import { Mark } from "./Mark";
-
-function when(ts: number): string {
-  if (!ts) return "";
-  const d = new Date(ts);
-  if (d.toDateString() === new Date().toDateString()) {
-    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  }
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString([], { month: "short", day: "numeric", year: sameYear ? undefined : "2-digit" });
-}
 
 /** A chat's name, time, latest message and marks, as the list and the search both show them. */
 export function ChatText({ chat: c, className = "chat-text" }: { chat: Chat; className?: string }) {
