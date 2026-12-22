@@ -390,15 +390,6 @@ export function RoomView(props: Props) {
             )}
           </div>
         </div>
-        <button
-          className="room-media"
-          title="Attachments"
-          aria-label="Attachments"
-          aria-pressed={!!media}
-          onClick={() => onMedia?.(!media)}
-        >
-          <ImageIcon size={18} aria-hidden="true" />
-        </button>
         {encrypted && recipients.length > 0 && (
           <button
             className="room-info"
@@ -411,6 +402,15 @@ export function RoomView(props: Props) {
             <InfoIcon size={18} aria-hidden="true" />
           </button>
         )}
+        <button
+          className="room-media"
+          title="Attachments"
+          aria-label="Attachments"
+          aria-pressed={!!media}
+          onClick={() => onMedia?.(!media)}
+        >
+          <ImageIcon size={18} aria-hidden="true" />
+        </button>
         {split && (
           <div className="pane-tools">
             <button
