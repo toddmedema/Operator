@@ -11,6 +11,7 @@ import {
 } from "matrix-js-sdk";
 import { initAsync, LoggerLevel, Tracing } from "@matrix-org/matrix-sdk-crypto-wasm";
 import { decodeRecoveryKey, deriveRecoveryKeyFromPassphrase } from "matrix-js-sdk/lib/crypto-api";
+import { clearAvatarCache, pruneAvatarCache } from "./avatars";
 import { flagNewContact } from "./contacts";
 import { SSO_KEY } from "./login";
 import { clearSession, type Session } from "./session";
@@ -53,6 +54,7 @@ export async function startClient(session: Session, onLoggedOut: () => void): Pr
   await client.initRustCrypto({ storageKey: session.cryptoStorageKey, cryptoDatabasePrefix: CRYPTO_PREFIX });
   client.once(HttpApiEvent.SessionLoggedOut, onLoggedOut);
   autoAccept(client);
+  void pruneAvatarCache().catch(() => {});
   await client.startClient({ initialSyncLimit: 20, lazyLoadMembers: true });
   return client;
 }
@@ -226,7 +228,7 @@ export async function wipeLocalData(): Promise<void> {
       if (name?.startsWith(CRYPTO_PREFIX + "::")) names.add(name);
     }
   }
-  await Promise.all(Array.from(names, deleteDatabase));
+  await Promise.all([...Array.from(names, deleteDatabase), clearAvatarCache()]);
   localStorage.clear();
 }
 

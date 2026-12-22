@@ -1,13 +1,13 @@
 import type { MatrixClient } from "matrix-js-sdk";
-import { useMedia } from "../media";
+import { useAvatar } from "../avatars";
 
 export function Avatar({ client, mxc, name }: { client: MatrixClient; mxc?: string | null; name: string }) {
-  const { src } = useMedia(client, { url: mxc ?? undefined }, !!mxc, 72);
-  if (src) return <img className="avatar" src={src} alt="" />;
+  const src = useAvatar(client, mxc);
   const initial = [...name.replace(/^[^\p{L}\p{N}]+/u, "")][0] ?? "#";
+  // The same box before and after loading, so nothing moves when the image arrives.
   return (
-    <span className={`avatar hue${(name.charCodeAt(0) || 0) % 6}`} aria-hidden="true">
-      {initial.toUpperCase()}
+    <span className={src ? "avatar" : `avatar hue${(name.charCodeAt(0) || 0) % 6}`} aria-hidden="true">
+      {src ? <img src={src} alt="" /> : initial.toUpperCase()}
     </span>
   );
 }
