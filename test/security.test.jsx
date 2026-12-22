@@ -63,6 +63,21 @@ test("edits have their own shield, refreshed after trust changes", async () => {
   screen.getByTitle("Sent without encryption");
 });
 
+test("grey shields are hidden", async () => {
+  const event = { getRoomId: () => "!id", replacingEvent: () => null, isEncrypted: () => true, isRedacted: () => false, getType: () => "m.room.message" };
+  const check = vi.fn().mockResolvedValue({
+    shieldColour: EventShieldColour.GREY,
+    shieldReason: EventShieldReason.AUTHENTICITY_NOT_GUARANTEED,
+  });
+  const c = Object.assign(new EventEmitter(), client(true, true), {
+    getCrypto: () => ({ getEncryptionInfoForEvent: check }),
+  });
+  const view = render(<Shield client={c} event={event} />);
+  await act(async () => {});
+  expect(check).toHaveBeenCalled();
+  expect(view.container.innerHTML).toBe("");
+});
+
 test("malformed reactions and media fields do not break rendering", async () => {
   const event = {
     getContent: () => ({ msgtype: "m.image", url: {}, filename: {}, body: {}, info: { size: 10 } }),

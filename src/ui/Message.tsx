@@ -150,9 +150,10 @@ export function Shield({ client, event }: { client: MatrixClient; event: MatrixE
   ) {
     return <span title="Sent without encryption">⚠️</span>;
   }
-  if (!shield || shield.colour === EventShieldColour.NONE) return null;
+  // Grey shields are deliberately not shown; only red ones warn.
+  if (shield?.colour !== EventShieldColour.RED) return null;
   const why = reasons[shield.reason ?? EventShieldReason.UNKNOWN] ?? "Unable to verify sender";
-  return <span title={why}>{shield.colour === EventShieldColour.RED ? "⚠️" : "🛈"}</span>;
+  return <span title={why}>⚠️</span>;
 }
 
 export function Message({ client, room, event, grouped, onReply, onEdit, onError, onBlock }: Props) {
