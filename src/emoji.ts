@@ -31,6 +31,16 @@ export const GROUPS = [
   { id: 9, title: "Flags", icon: "🏁" },
 ];
 
+/** Much-used emoji, most used first. They lead among matches that are otherwise as good as each other. */
+export const COMMON = (
+  "😂 ❤️ 🤣 👍 😭 🙏 😄 😊 😘 🥰 😍 🎉 😁 💕 🥺 😅 🔥 ☺️ 🤦 🤷 🙄 😆 🤗 😉 🎂 🤔 👏 🙂 😳 🥳 😎 👌 💜 😔 💪 ✨ 💖 👀 😋 😏 " +
+  "😢 👉 💗 😩 💯 🌹 💞 🎈 💙 😃 😡 💐 😜 🙈 🤞 🤤 🙌 🤪 ❣️ 😀 💋 💀 👇 💔 😌 💓 🤩 🙃 😬 😱 😴 🤭 😐 🌞 😒 😇 🌸 😈 🎶 " +
+  "✌️ 🎊 🥵 😞 💚 ☀️ 🖤 💰 😚 👑 🎁 💥 🙋 ☹️ 😑 🥴 👈 💩 ✅ 👋 👎 🤝 🫡 ⭐ 🚀 🐶 🐱 ☕ 🍕"
+).split(" ");
+
+const commonness = new Map(COMMON.map((char, i) => [char, i]));
+const place = ({ emoji }: Match) => commonness.get(emoji.char) ?? COMMON.length;
+
 const namesIn = (codes: Record<string, string | string[]>, hexcode: string) => [codes[hexcode] ?? []].flat();
 
 export const EMOJI: Emoji[] = data
@@ -58,7 +68,10 @@ for (const first of [true, false])
     for (const name of first ? emoji.names.slice(0, 1) : emoji.names)
       if (!byName.has(name)) byName.set(name, emoji);
 
-/** Best first: the exact name, an exact keyword, then the start of a name, of keywords, and the middle of a name. */
+/**
+ * Best first: the exact name, an exact keyword, then the start of a name, of keywords, and the middle of
+ * a name. Much-used emoji lead each of those.
+ */
 export function searchEmoji(query: string, limit = Infinity): Match[] {
   const q = query.toLowerCase().trim().replace(/^:|:$/g, "").replace(/\s+/g, "_");
   if (!q) return [];
@@ -71,14 +84,17 @@ export function searchEmoji(query: string, limit = Infinity): Match[] {
     const named = () => emoji.names.find((n) => n.includes(terms[0] ?? q)) ?? emoji.names[0]!;
     if (emoji === exact) name = q;
     else if (emoji.names.includes(q)) [name, rank] = [q, 1];
-    else if (emoji.words.includes(q)) [name, rank] = [named(), 2];
-    else if ((name = emoji.names.find((n) => n.startsWith(q)))) rank = 3;
+    // Two letters are more likely the start of a name than a country code, so those flags wait their turn.
+    else if (emoji.words.includes(q)) [name, rank] = [named(), emoji.group === 9 && q.length === 2 ? 3.5 : 2];
+    // A long description that's only a second name, like :smiling_face_with_closed_eyes:, goes after the rest.
+    else if ((name = emoji.names.find((n) => n.startsWith(q))))
+      rank = name !== emoji.names[0] && name.split("_").length > 3 ? 3.2 : 3;
     else if (terms.length && terms.every((t) => emoji.words.some((w) => w.startsWith(t)))) [name, rank] = [named(), 4];
     else if (q.length > 2 && (name = emoji.names.find((n) => n.includes(q)))) rank = 5;
     if (name) found.push({ emoji, name, rank });
   }
-  // The sort is stable, so equals stay in Unicode's order.
-  return found.sort((a, b) => a.rank - b.rank).slice(0, limit);
+  // The sort is stable, so the rest of a tie stays in Unicode's order.
+  return found.sort((a, b) => a.rank - b.rank || place(a) - place(b)).slice(0, limit);
 }
 
 export const emojiNamed = (name: string): string | undefined => byName.get(name.toLowerCase())?.char;

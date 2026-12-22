@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { colonWord, EMOJI, emojiNamed, GROUPS, moveInGrid, searchEmoji } from "../src/emoji";
+import { colonWord, COMMON, EMOJI, emojiNamed, GROUPS, moveInGrid, searchEmoji } from "../src/emoji";
 import { Main } from "../src/ui/Main";
 import { client } from "./preview/Preview";
 
@@ -39,6 +39,21 @@ test("search puts the familiar names first", () => {
   expect(searchEmoji("tad", 1)[0].name).toBe("tada");
   expect(searchEmoji("qqqqq")).toEqual([]);
   expect(searchEmoji("  ")).toEqual([]);
+});
+
+test("among equal matches the much-used come first", () => {
+  expect(COMMON.filter((char) => !EMOJI.some((e) => e.char === char))).toEqual([]);
+  expect(chars("sm")[0]).toBe("😄");
+  // Short names are not crowded out by long second ones.
+  expect(chars("sm", 8)).toContain("😃");
+  expect(searchEmoji("sm", 8).map((m) => m.name)).not.toContain("smiling_face_with_closed_eyes");
+  expect(chars("he", 2)).toEqual(["❤️", "😍"]);
+  expect(chars("th", 2)).toEqual(["👍", "🤔"]);
+  // Not the flag whose country code it happens to be, though that's still there to find.
+  expect(chars("ca")[0]).not.toBe("🇨🇦");
+  expect(chars("ca", Infinity)).toContain("🇨🇦");
+  // A flag's own name still wins.
+  expect(chars("de")[0]).toBe("🇩🇪");
 });
 
 test("a colon starts a name only where one could be", () => {
@@ -192,6 +207,15 @@ test("the picker searches, moves with the keyboard, and closes", async () => {
   await act(async () => fireEvent.keyDown(search(), { key: "Escape" }));
   expect(picker()).toBeNull();
   expect(document.activeElement).toBe(box());
+
+  // A press on a tab leaves the cursor in the search box, and typing there goes back to it.
+  await press(opener());
+  const tab = within(picker()).getByRole("button", { name: "Flags" });
+  expect(fireEvent.mouseDown(tab)).toBe(false);
+  act(() => tab.focus());
+  fireEvent.keyDown(tab, { key: "a" });
+  expect(document.activeElement).toBe(search());
+  await act(async () => fireEvent.keyDown(search(), { key: "Escape" }));
 
   // The button toggles it, and a press elsewhere closes it.
   await press(opener());

@@ -4,6 +4,8 @@ import { EMOJI, GROUPS, moveInGrid, searchEmoji, type Match } from "../emoji";
 
 const GAP = 6;
 const HEIGHT = 380;
+// Shorter than this, it may as well cover the message box.
+const MIN_HEIGHT = 240;
 const COLUMNS = 8;
 // Matches the cells and headings in styles.css, to size the sections not yet drawn.
 const ROW = 36;
@@ -14,7 +16,7 @@ const browse = GROUPS.map((group) => ({
   matches: EMOJI.filter((e) => e.group === group.id).map((emoji): Match => ({ emoji, name: emoji.names[0]! })),
 }));
 
-/** Every emoji by category, or a search. Floats above the button that opened it. */
+/** Every emoji by category, or a search. Floats above the message box, lined up with the button that opened it. */
 export function EmojiPicker({ anchor, onPick, onClose }: {
   anchor: HTMLElement;
   onPick: (char: string) => void;
@@ -42,11 +44,15 @@ export function EmojiPicker({ anchor, onPick, onClose }: {
   const place = () => {
     const el = panel.current!;
     const at = anchor.getBoundingClientRect();
-    const above = at.top - 2 * GAP;
-    const below = window.innerHeight - at.bottom - 2 * GAP;
+    // Clear of the whole message box, so the draft stays in view, unless that leaves too little room.
+    const field = (anchor.closest(".compose-field") ?? anchor).getBoundingClientRect();
+    const roomy = Math.max(field.top, window.innerHeight - field.bottom) - 2 * GAP >= MIN_HEIGHT;
+    const clear = roomy ? field : at;
+    const above = clear.top - 2 * GAP;
+    const below = window.innerHeight - clear.bottom - 2 * GAP;
     const height = Math.min(HEIGHT, Math.max(above, below));
     el.style.height = `${height}px`;
-    el.style.top = `${above >= height ? at.top - GAP - height : at.bottom + GAP}px`;
+    el.style.top = `${above >= height ? clear.top - GAP - height : clear.bottom + GAP}px`;
     el.style.left = `${Math.max(GAP, Math.min(at.right - el.offsetWidth, window.innerWidth - el.offsetWidth - GAP))}px`;
   };
   // Every render, because the message box can grow underneath it.
@@ -120,14 +126,13 @@ export function EmojiPicker({ anchor, onPick, onClose }: {
       return;
     }
     const from = under(e);
-    if (!from) return;
-    if (/^Arrow/.test(e.key)) {
+    if (from && /^Arrow/.test(e.key)) {
       e.preventDefault();
       const next = moveInGrid(sections.map((s) => s.matches.length), from.i, e.key, COLUMNS);
       if (next < 0) search.current!.focus();
       else focusCell(next);
     } else if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey) {
-      // Typing from the grid carries on the search.
+      // Typing from the grid or the tabs carries on the search.
       search.current!.focus();
     }
   };
@@ -156,7 +161,20 @@ export function EmojiPicker({ anchor, onPick, onClose }: {
   }, [sections, active]);
 
   return createPortal(
-    <div ref={panel} className="emoji-picker" role="dialog" aria-label="Emoji" onKeyDown={key}>
+    <div
+      ref={panel}
+      className="emoji-picker"
+      role="dialog"
+      aria-label="Emoji"
+      // Keeps focus inside after a press on the scrollbar or a gap, so Escape still closes it.
+      tabIndex={-1}
+      onKeyDown={key}
+      // A press on a tab or a heading leaves the cursor in the search box. The grid is left alone,
+      // because a press on it may be its scrollbar being dragged.
+      onMouseDown={(e) => {
+        if (e.target !== search.current && e.target !== grid.current) e.preventDefault();
+      }}
+    >
       <input
         ref={search}
         type="search"
@@ -216,7 +234,7 @@ export function EmojiPicker({ anchor, onPick, onClose }: {
             <span className="name">:{preview.name}:</span>
           </>
         ) : (
-          "Type : in a message to search by name"
+          !query.trim() && "Tip: type :tada in a message"
         )}
       </div>
     </div>,

@@ -29,6 +29,9 @@ Without that, older encrypted messages stay unreadable.
 - Paste a copied image into the message box and it waits there with a preview. Nothing is sent until you press Send
   or Enter. Anything you typed with it follows as its own message.
 - Unsent text, pasted images, replies and edits are kept for each chat until you reload, in memory only.
+- The smiley button beside the paperclip opens an emoji picker with categories and search. In the message box, `:` and
+  two or more characters of a name offers matches: ↑ and ↓ choose, Enter or Tab inserts, Esc dismisses. A name typed
+  in full, such as `:tada:`, becomes its emoji. Emoji and names are bundled with the app, so nothing is fetched.
 - Per chat (⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
   select several and do any of these but rename to all of them.
 - Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
