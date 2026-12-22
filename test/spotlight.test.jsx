@@ -170,12 +170,18 @@ test("it stays behind a dialog that needs an answer", async () => {
   modal.remove();
 });
 
-test("a chat's menu doesn't stay open under the search", async () => {
+test("a chat's menu and the emoji picker don't stay open under the search", async () => {
   await start();
   fireEvent.click(screen.getByLabelText("Options for Weekend plans"));
   screen.getByRole("menu");
   await shortcut();
   expect(screen.queryByRole("menu")).toBeNull();
+  expect(dialog()).toBeTruthy();
+  await shortcut();
+  fireEvent.click(screen.getByRole("button", { name: "Emoji" }));
+  screen.getByRole("dialog", { name: "Emoji" });
+  await shortcut();
+  expect(screen.queryByRole("dialog", { name: "Emoji" })).toBeNull();
   expect(dialog()).toBeTruthy();
 });
 

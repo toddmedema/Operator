@@ -132,9 +132,26 @@ test("typing doesn't rewrite the pictures, and sending removes what was saved", 
   expect([...disk.keys()]).toEqual([]);
 });
 
+test("an attached file comes back with its name and type, unless it's too big to copy", async () => {
+  await start();
+  const big = new File(["x"], "film.mp4", { type: "video/mp4" });
+  Object.defineProperty(big, "size", { value: 60 * 1024 * 1024 });
+  const report = new File(["pages"], "report.pdf", { type: "application/pdf" });
+  fireEvent.change(screen.getByLabelText("Attach files"), { target: { files: [report, big] } });
+  screen.getByText("Won’t be kept on reload");
+
+  await reload();
+  screen.getByText("report.pdf");
+  expect(screen.queryByText("film.mp4")).toBeNull();
+  await enter();
+  expect(sendMessage.mock.calls.map(([, content]) => [content.msgtype, content.body, content.info])).toEqual([
+    ["m.file", "report.pdf", { mimetype: "application/pdf", size: 5 }],
+  ]);
+});
+
 test("words handed back by a failed send are saved too", async () => {
   const first = await Drafts.load();
-  first.giveBack("!room", { text: "unsent", images: [], error: "no" });
+  first.giveBack("!room", { text: "unsent", files: [], error: "no" });
   await first.saved();
   expect((await Drafts.load()).get("!room")?.text).toBe("unsent");
 });

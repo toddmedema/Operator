@@ -24,18 +24,22 @@ Without that, older encrypted messages stay unreadable.
 - After signing in, the app opens the chat at the top of the list, once the server has answered, and marks it read.
   From then on a reload brings back the chats you had open and how they were arranged, plus the list's tab and, in the
   same browser tab, its search. They're marked read as any open chat is. If none of them is still there, the top chat opens.
-- Two chats at once: ⌥-click (Alt-click) a chat, drag it onto the open one, or pick **Open beside** from its ⋯ menu.
+- Two chats at once: ⌥-click (Alt-click) a chat, drag it onto the open one, or pick **Open beside** from its menu.
   Where you drop it puts them side by side or stacked, and a button in either top bar switches. A click in the list
   replaces the side you're working in, marked by a line along its top. Drag the line between them to resize, and ✕ closes a side.
   A narrow window stacks them, and at phone width only one shows.
-- Paste a copied image into the message box and it waits there with a preview. Nothing is sent until you press Send
-  or Enter. Anything you typed with it follows as its own message.
+- Files you attach with the paperclip, and copied images you paste, wait in the message box, pictures with a preview.
+  Nothing is sent until you press Send or Enter. Anything you typed with them follows as its own message.
+- Unsent text, attached files, replies and edits are kept for each chat, through reloads and restarts, until you send
+  them or sign out. A file over 50 MiB is not kept through a reload, and the box says so. Neither is something
+  already on its way when you reload.
+- The smiley button beside the paperclip opens an emoji picker with categories and search. In the message box, `:` and
+  two or more characters of a name offers matches: ↑ and ↓ choose, Enter or Tab inserts, Esc dismisses. A name typed
+  in full, such as `:tada:`, becomes its emoji. Emoji and names are bundled with the app, so nothing is fetched.
 - ⌘K (Ctrl+K on Windows and Linux) opens a search over every chat, archived ones included, in the middle of the
   window. Arrows and Enter, or a click, open one as a click in the list would. Escape clears it, then closes it.
   A Mac's Ctrl+K still deletes to the end of the line in the message box.
-- Unsent text, pasted images, replies and edits are kept for each chat, through reloads and restarts, until you send
-  them or sign out. Something already on its way when you reload is not kept.
-- Per chat (⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
+- Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
   select several and do any of these but rename to all of them.
 - Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
@@ -44,7 +48,7 @@ Without that, older encrypted messages stay unreadable.
 - Chats started by someone else's invite show a "New" chip before the message preview (and an icon in the chat header) until you send a new message or mark them as known.
   A local fallback keeps the warning visible while the homeserver write is pending or fails. This covers invites
   this app accepts, not ones accepted earlier in another app.
-- Block someone from a chat's ⋯ menu, the new-contact banner or the block button on a message. It uses Matrix's ignore list,
+- Block someone from a chat's menu, the new-contact banner or the block button on a message. It uses Matrix's ignore list,
   so it applies in Element too. One-to-one chats with blocked people are hidden. In groups, blocking hides their messages. They can still read yours. Unblock from the Blocked tab.
 
 Not included: calls, separate thread view, room settings and creation, people directory,
@@ -56,7 +60,7 @@ verifying *other* users, desktop notifications.
 - The crypto database is encrypted. Its key and your access token are stored encrypted under a
   non-extractable browser key. Same-origin JavaScript can still use this key, so keep localhost:5180 dedicated to this app.
   Your password and recovery key are never persisted.
-- Unsent drafts, pasted images included, are saved encrypted the same way, so what you type into an encrypted chat
+- Unsent drafts, attached files included, are saved encrypted the same way, so what you type into an encrypted chat
   is not left readable on disk. Which chats are open, the list's tab and the search text are saved unencrypted.
   Signing out deletes all of it.
 - As in Element, the local sync cache is not encrypted: messages from **unencrypted** chats

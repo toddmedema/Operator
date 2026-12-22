@@ -1,15 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { isSearchKey } from "../keys";
+import { useCloseForSearch } from "./hooks";
 
 const GAP = 4;
 
 /**
- * A menu or small dialog floating beside the button that opened it. It is drawn on the page body, so the
- * scrolling chat list can't clip it, and picking any item closes it.
+ * A menu or small dialog floating beside the button that opened it, or at the pointer after a right-click. It is
+ * drawn on the page body, so the scrolling chat list can't clip it, and picking any item closes it.
  */
-export function Dropdown({ anchor, label, role = "menu", onClose, children }: {
+export function Dropdown({ anchor, point, label, role = "menu", onClose, children }: {
   anchor: HTMLElement;
+  /** Where to open instead of beside the anchor. */
+  point?: { x: number; y: number };
   label: string;
   role?: "menu" | "dialog";
   onClose: () => void;
@@ -23,42 +25,42 @@ export function Dropdown({ anchor, label, role = "menu", onClose, children }: {
   useLayoutEffect(() => {
     const el = menu.current!;
     if (!anchor.isConnected) return close.current();
-    const at = anchor.getBoundingClientRect();
-    const below = at.bottom + GAP;
+    const at = point ? { top: point.y, bottom: point.y, right: point.x } : anchor.getBoundingClientRect();
+    const gap = point ? 0 : GAP;
+    const below = at.bottom + gap;
     const fits = below + el.offsetHeight <= window.innerHeight - GAP;
-    el.style.top = `${Math.max(GAP, fits ? below : at.top - GAP - el.offsetHeight)}px`;
-    el.style.left = `${Math.max(GAP, Math.min(at.right - el.offsetWidth, window.innerWidth - el.offsetWidth - GAP))}px`;
+    // Right edges line up with a button. At the pointer, the menu opens to the right of it.
+    const left = point ? point.x : at.right - el.offsetWidth;
+    el.style.top = `${Math.max(GAP, fits ? below : at.top - gap - el.offsetHeight)}px`;
+    el.style.left = `${Math.max(GAP, Math.min(left, window.innerWidth - el.offsetWidth - GAP))}px`;
   });
 
   useEffect(() => {
     menu.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus({ preventScroll: true });
     const outside = (e: Event) => {
       const target = e.target as Node;
-      // The button that opened the menu toggles it by itself.
-      if (!menu.current?.contains(target) && !anchor.contains(target)) close.current();
+      // The button that opened the menu toggles it by itself. A right-clicked row doesn't.
+      if (!menu.current?.contains(target) && (point || !anchor.contains(target))) close.current();
     };
     const dismiss = () => close.current();
     // Only a scroll that carries the button away. The open chat scrolls itself when a message arrives.
     const scrolled = (e: Event) => {
       if ((e.target as Node).contains(anchor)) dismiss();
     };
-    // Search opens over everything, and a menu left behind it would still be there afterwards.
-    const search = (e: globalThis.KeyboardEvent) => {
-      if (!isSearchKey(e)) return;
-      anchor.focus();
-      close.current();
-    };
-    document.addEventListener("keydown", search, true);
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("scroll", scrolled, true);
     window.addEventListener("resize", dismiss);
     return () => {
-      document.removeEventListener("keydown", search, true);
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("scroll", scrolled, true);
       window.removeEventListener("resize", dismiss);
     };
-  }, [anchor]);
+  }, [anchor, point]);
+
+  useCloseForSearch(() => {
+    anchor.focus();
+    onClose();
+  });
 
   const key = (e: KeyboardEvent) => {
     if (e.key === "Escape" || e.key === "Tab") {
