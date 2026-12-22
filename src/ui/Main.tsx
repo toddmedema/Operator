@@ -7,6 +7,7 @@ import { beside, close, keepView, NOTHING, replace, savedView, show, type View }
 import { useClientVersion } from "./hooks";
 import { ChatList } from "./ChatList";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { useStrayDropGuard } from "./FileDrop";
 import { Logo } from "./Logo";
 import { RoomView, type Jump } from "./RoomView";
 import { Panes, useOnePane } from "./sidebar";
@@ -79,6 +80,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   const [jumps, setJumps] = useState<Record<string, Jump>>({});
   const visits = useRef(0);
   const onePane = useOnePane();
+  useStrayDropGuard();
   const live = client.getSyncState() === SyncState.Syncing;
 
   const open = (view?.ids ?? []).flatMap((id) => chats.find((c) => c.id === id) ?? []);

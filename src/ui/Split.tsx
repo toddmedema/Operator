@@ -113,6 +113,8 @@ export function Split({ panes, active, stacked, empty, dragged, onActivate, onDr
             className={`pane ${pane.id === active ? "active" : ""}`}
             onPointerDownCapture={() => onActivate(pane.id)}
             onFocusCapture={() => onActivate(pane.id)}
+            // Dropping files from another app gives this window no focus to tell of it.
+            onDropCapture={(e) => e.dataTransfer.types.includes("Files") && onActivate(pane.id)}
           >
             {pane.content}
             {hint?.pane === pane.id && <div className="drop-hint" />}

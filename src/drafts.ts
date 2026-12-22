@@ -1,13 +1,13 @@
 import { dropSealed, keepSealed, readSealed } from "./session";
 
-/** What you've typed or pasted into a chat and not sent yet. */
+/** What you've typed, attached or pasted into a chat and not sent yet. */
 export interface Draft {
   text: string;
   /** The message being answered. */
   replyTo: { id: string; sender: string } | null;
   /** The ID of your message being rewritten. */
   editing: string | null;
-  images: File[];
+  files: File[];
   /** Why the last send failed, if it did while the chat was off screen. Not kept through a reload. */
   error?: string;
 }
@@ -15,27 +15,30 @@ export interface Draft {
 /** What a failed send hands back. */
 export interface Unsent {
   text: string;
-  images: File[];
+  files: File[];
   error: string;
 }
 
-// On disk the words and the pictures are apart, so that typing doesn't rewrite the pictures.
+/** A larger file waits in the box like any other, but is too big to copy to disk. */
+export const MAX_SAVED = 50 * 1024 * 1024;
+
+// On disk the words and the files are apart, so that typing doesn't rewrite the files.
 const WORDS = "draft:";
-const PICTURES = "draft-images:";
+const FILES = "draft-images:"; // Named when only images could wait. A new name would lose saved drafts.
 
 const encode = (json: string) => new TextEncoder().encode(json);
 const decode = (bytes: ArrayBuffer) => JSON.parse(new TextDecoder().decode(bytes));
 const wordsOf = ({ text, replyTo, editing }: Draft) =>
   text || replyTo || editing ? JSON.stringify({ text, replyTo, editing }) : "";
 const sameFiles = (a: File[], b: File[]) => a.length === b.length && a.every((file, i) => file === b[i]);
-const empty = (): Draft => ({ text: "", replyTo: null, editing: null, images: [] });
+const empty = (): Draft => ({ text: "", replyTo: null, editing: null, files: [] });
 
 /** Each chat's draft, by room. Once `load`ed it's also saved, encrypted, through reloads. */
 export class Drafts {
   private waiting = new Map<string, Draft>();
   private onScreen = new Map<string, (unsent: Unsent) => void>();
   private saves = false;
-  private onDisk = new Map<string, { words: string; images: File[] }>();
+  private onDisk = new Map<string, { words: string; files: File[] }>();
   private stale = new Set<string>();
   private writing: Promise<void> | null = null;
 
@@ -62,7 +65,7 @@ export class Drafts {
   }
 
   keep(roomId: string, draft: Draft): void {
-    if (draft.text || draft.replyTo || draft.editing || draft.images.length) this.waiting.set(roomId, draft);
+    if (draft.text || draft.replyTo || draft.editing || draft.files.length) this.waiting.set(roomId, draft);
     else this.waiting.delete(roomId);
     this.changed(roomId);
   }
@@ -83,7 +86,7 @@ export class Drafts {
     this.waiting.set(roomId, {
       ...draft,
       text: [unsent.text, draft.text].filter(Boolean).join("\n"),
-      images: [...unsent.images, ...draft.images],
+      files: [...unsent.files, ...draft.files],
       error: unsent.error,
     });
     this.changed(roomId);
@@ -96,16 +99,16 @@ export class Drafts {
 
   private restore(name: string, parts: ArrayBuffer[]): void {
     const isWords = name.startsWith(WORDS);
-    const roomId = name.slice((isWords ? WORDS : PICTURES).length);
+    const roomId = name.slice((isWords ? WORDS : FILES).length);
     const draft = this.waiting.get(roomId) ?? empty();
-    const disk = this.onDisk.get(roomId) ?? { words: "", images: [] };
+    const disk = this.onDisk.get(roomId) ?? { words: "", files: [] };
     if (isWords) {
       const { text, replyTo, editing } = decode(parts[0]);
       Object.assign(draft, { text, replyTo, editing });
       disk.words = wordsOf(draft);
     } else {
       const about: { name: string; type: string }[] = decode(parts[0]);
-      draft.images = disk.images = about.map(({ name, type }, i) => new File([parts[i + 1]], name, { type }));
+      draft.files = disk.files = about.map(({ name, type }, i) => new File([parts[i + 1]], name, { type }));
     }
     this.waiting.set(roomId, draft);
     this.onDisk.set(roomId, disk);
@@ -125,22 +128,22 @@ export class Drafts {
       this.stale.delete(roomId);
       const draft = this.waiting.get(roomId) ?? empty();
       const words = wordsOf(draft);
-      const { images } = draft;
-      const disk = this.onDisk.get(roomId) ?? { words: "", images: [] };
+      const files = draft.files.filter((file) => file.size <= MAX_SAVED);
+      const disk = this.onDisk.get(roomId) ?? { words: "", files: [] };
       try {
         if (words !== disk.words) {
           if (words) await keepSealed(WORDS + roomId, [encode(words)]);
           else await dropSealed(WORDS + roomId);
         }
-        if (!sameFiles(images, disk.images)) {
-          const about = JSON.stringify(images.map(({ name, type }) => ({ name, type })));
-          if (!images.length) await dropSealed(PICTURES + roomId);
+        if (!sameFiles(files, disk.files)) {
+          const about = JSON.stringify(files.map(({ name, type }) => ({ name, type })));
+          if (!files.length) await dropSealed(FILES + roomId);
           else {
-            const bytes = await Promise.all(images.map((image) => image.arrayBuffer()));
-            await keepSealed(PICTURES + roomId, [encode(about), ...bytes]);
+            const bytes = await Promise.all(files.map((file) => file.arrayBuffer()));
+            await keepSealed(FILES + roomId, [encode(about), ...bytes]);
           }
         }
-        this.onDisk.set(roomId, { words, images });
+        this.onDisk.set(roomId, { words, files });
       } catch (e) {
         console.warn("A draft wasn’t saved", e);
       }
