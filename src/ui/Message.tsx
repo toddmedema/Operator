@@ -20,6 +20,8 @@ interface Props {
   room: Room;
   event: MatrixEvent;
   grouped: boolean;
+  /** Who has read up to here, for your own messages. */
+  seen?: { text: string; names: string };
   onReply: () => void;
   onEdit: () => void;
   onError: (message: string) => void;
@@ -193,7 +195,7 @@ export function Shield({ client, event }: { client: MatrixClient; event: MatrixE
   return warning(why);
 }
 
-export function Message({ client, room, event, grouped, onReply, onEdit, onError, onBlock }: Props) {
+export function Message({ client, room, event, grouped, seen: seenBy, onReply, onEdit, onError, onBlock }: Props) {
   const [picking, setPicking] = useState(false);
   const me = client.getSafeUserId();
   const sender = event.sender?.name ?? event.getSender()!;
@@ -354,6 +356,11 @@ export function Message({ client, room, event, grouped, onReply, onEdit, onError
                 {key.slice(0, 16)} {r.count}
               </button>
             ))}
+          </div>
+        )}
+        {seenBy && (
+          <div className="seen muted small" title={seenBy.names}>
+            {seenBy.text}
           </div>
         )}
       </div>

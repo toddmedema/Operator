@@ -157,6 +157,9 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 .reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
 .reactions button { font-size: 12px; padding: 1px 7px; }
 .reactions button.on { background: var(--on); border-color: var(--accent); }
+.seen { margin-top: 2px; text-align: right; }
+/* Lined up with other people's bubbles, past the avatar gutter. */
+.timeline > .typing { flex: none; margin-top: 12px; padding-left: 46px; }
 /* Actions open beside the bubble, and slide back over it only when the space beside it is too narrow. */
 .tools { position: relative; flex: 1 1 0; min-width: 0; container-type: inline-size; }
 .actions { position: absolute; left: 0; top: -12px; width: max-content; display: flex; gap: 2px; opacity: 0; pointer-events: none; transform: translateX(min(0px, 100cqw - 100%)); }

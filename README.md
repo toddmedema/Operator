@@ -67,6 +67,9 @@ verifying *other* users, desktop notifications.
   Block a user to stop their invites. If their chat is at the top when you open the app, it opens by
   itself and sends them a read receipt.
 - With two chats open, both are marked read as messages arrive, even while you're looking at only one of them.
+- As in Element, others see how far you have read (an open chat counts) and that you are typing a new
+  message. You see theirs: "Seen" under your latest message they have read, and "… is typing". Neither is
+  end-to-end encrypted, even in encrypted chats. The homeserver, and any bridge, sees them.
 - Warnings shown: unverified or unknown sender devices, unencrypted messages in encrypted chats,
   and changed user identities.
 

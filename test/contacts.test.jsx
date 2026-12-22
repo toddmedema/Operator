@@ -66,6 +66,7 @@ function fakeRoom({ events = [], members = [ME, EVIL], data = {}, membership = "
     getEncryptionTargetMembers: async () => [],
     hasEncryptionStateEvent: () => false,
     hasUserReadEvent: () => true,
+    getEventReadUpTo: () => null,
     loadMembersIfNeeded: async () => {},
     getMembers: () => members.map((userId) => ({ userId, membership: "join" })),
     getMember: (id) => (id === ME ? { events: { member: { getSender: () => EVIL } } } : null),
