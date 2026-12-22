@@ -27,8 +27,8 @@ Without that, older encrypted messages stay unreadable.
 - Typing in the search box filters chats by name, network and latest message. From two characters it also searches the
   whole history of the chats you have open, encrypted messages included. That history is downloaded and decrypted in
   this browser when first searched, newest first, with matches showing as they're found (a long chat takes a while),
-  and kept in memory only, until you reload or close the tab. It matches parts of words, ignoring capitals and accents, and every word has to appear.
-  Messages this browser has no key for can't be searched, and it says how many.
+  and saved encrypted, so that after a reload only what's new is fetched. It matches parts of words, ignoring capitals
+  and accents, and every word has to appear. Messages this browser has no key for can't be searched, and it says how many.
 - Press Enter to also search your other chats through your homeserver; your search text is sent to it only then. It
   finds whole words in **unencrypted** messages in chats you're in. Encrypted chats you haven't opened aren't searched.
 - A search result opens the chat at that message without marking anything read; **Jump to latest** goes back. Old
@@ -81,6 +81,10 @@ verifying *other* users, desktop notifications.
 - Unsent drafts, attached files included, are saved encrypted the same way, so what you type into an encrypted chat
   is not left readable on disk. Which chats are open, the list's tab and the search text are saved unencrypted.
   Signing out deletes all of it.
+- Once you've searched a chat, the text of its whole history is saved encrypted the same way (Element Web keeps no
+  decrypted messages). Like your session and drafts, this doesn't protect against someone who can copy the whole
+  browser profile. A message deleted elsewhere is taken out when the app hears of it, at the latest the next time you
+  search that chat. Leaving a chat deletes what was saved of it, and signing out deletes all of it.
 - As in Element, the local sync cache is not encrypted: messages from **unencrypted** chats
   (often bridged ones) sit readable in this browser profile. Signing out attempts to delete the session and databases before navigation. Incomplete cleanup is retried on startup.
   Retry any failed cleanup. If remote sign-out fails, revoke the session from another client.

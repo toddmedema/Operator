@@ -76,7 +76,7 @@ export function ChatMatches({ client, chat, term, first, error, open, onOpen, on
   const lines = transcript.find(words);
   const shown = lines.slice(0, first + extra);
   const me = client.getSafeUserId();
-  const { complete, unreadable, oldest } = transcript;
+  const { complete, behind, unreadable, oldest } = transcript;
   const back = oldest
     ? ` back to ${new Date(oldest).toLocaleDateString([], { month: "short", year: "numeric" })}`
     : "";
@@ -124,6 +124,8 @@ export function ChatMatches({ client, chat, term, first, error, open, onOpen, on
           </>
         ) : !complete ? (
           `Searching…${back}`
+        ) : behind ? (
+          "Checking for new messages…"
         ) : (
           <>
             {lines.length ? "Searched the whole chat." : "No matches in the whole chat."}

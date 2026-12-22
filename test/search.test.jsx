@@ -7,6 +7,8 @@ import { excerpt, searchMessages } from "../src/search";
 import { Main } from "../src/ui/Main";
 import { client as preview } from "./preview/Preview";
 
+vi.mock("../src/session", () => import("./fake-session"));
+
 const { createObjectURL, revokeObjectURL } = URL;
 
 beforeEach(() => {

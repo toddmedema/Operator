@@ -57,7 +57,7 @@ export async function clearSession(): Promise<void> {
 
 // Other private things kept through a reload are sealed the same way and share the store,
 // so whatever clears the sign-in clears them too.
-export async function keepSealed(name: string, parts: BufferSource[]): Promise<void> {
+export async function keepSealed(name: string, parts: BufferSource[], instead?: string): Promise<void> {
   const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   const sealed = await Promise.all(
     parts.map(async (part) => {
@@ -69,7 +69,10 @@ export async function keepSealed(name: string, parts: BufferSource[]): Promise<v
     const signedIn = s.count("session");
     // A write still on its way at sign-out must not put anything back.
     signedIn.onsuccess = () => {
-      if (signedIn.result) s.put({ key, parts: sealed }, name);
+      if (!signedIn.result) return;
+      // Whatever this takes the place of goes in the same step, so there is never neither.
+      if (instead) s.delete(under(instead));
+      s.put({ key, parts: sealed }, name);
     };
     return signedIn;
   });
@@ -79,9 +82,19 @@ export async function dropSealed(name: string): Promise<void> {
   await tx("readwrite", (s) => s.delete(name));
 }
 
+const under = (prefix: string) => IDBKeyRange.bound(prefix, prefix + "\uffff");
+
+export async function dropSealedUnder(prefix: string): Promise<void> {
+  await tx("readwrite", (s) => s.delete(under(prefix)));
+}
+
+export async function sealedNames(prefix: string): Promise<string[]> {
+  return (await tx("readonly", (s) => s.getAllKeys(under(prefix)))).map(String);
+}
+
 /** Everything sealed under a name starting with `prefix`. What can't be opened is left out. */
 export async function readSealed(prefix: string): Promise<{ name: string; parts: ArrayBuffer[] }[]> {
-  const range = IDBKeyRange.bound(prefix, prefix + "\uffff");
+  const range = under(prefix);
   let names!: IDBRequest<IDBValidKey[]>;
   const records = await tx<any[]>("readonly", (s) => {
     names = s.getAllKeys(range);

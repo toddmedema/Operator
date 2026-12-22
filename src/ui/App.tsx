@@ -4,6 +4,7 @@ import { Drafts } from "../drafts";
 import { completeSso, takeSsoCallback } from "../login";
 import { finishLogout, firstSync, logout, startClient, wipeLocalData } from "../matrix";
 import { loadSession, saveSession, type Session } from "../session";
+import { keepSavedHistory } from "../transcript";
 import { Login } from "./Login";
 import { Logo } from "./Logo";
 import { Main } from "./Main";
@@ -42,6 +43,7 @@ async function connect(session: Session): Promise<State> {
     const client = await startClient(session, () => {
       void logout(null, true);
     });
+    keepSavedHistory(client);
     await firstSync(client, reportProblem);
     return { view: "ready", client, drafts: await Drafts.load() };
   } finally {

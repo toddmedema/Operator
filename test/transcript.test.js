@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { excerpt, fold } from "../src/search";
-import { Transcript } from "../src/transcript";
+import { keepSavedHistory, Transcript, transcriptOf } from "../src/transcript";
+import { disk, keepSealed, written } from "./fake-session";
+
+vi.mock("../src/session", () => import("./fake-session"));
+beforeEach(() => disk.clear());
 
 let ts = 0;
 const event = (id, body, over = {}) => ({
@@ -82,8 +86,7 @@ test("reading stops when not wanted, resumes where it was, and catches up with n
   const { client, authedRequest } = server(events);
   const transcript = new Transcript(client, "!a");
 
-  let pages = 0;
-  await transcript.update(() => pages < 1, () => pages++);
+  await transcript.update(() => authedRequest.mock.calls.length < 1, () => {});
   expect(transcript.complete).toBe(false);
   expect(found(transcript, "note")).toHaveLength(3);
 
@@ -162,4 +165,157 @@ test("matches show up newest first as they're read, starting with a small page",
   });
   expect(seen).toEqual([100, 200, 250, 350, 450, 500].map((count) => [count, "$499"]));
   expect(authedRequest.mock.calls.map((call) => call[2].limit)).toEqual(["100", "1000"]);
+});
+
+// As after a reload: nothing held but what is on disk.
+const again = async (client) => {
+  const transcript = new Transcript(client, "!a");
+  await transcript.update(always, () => {});
+  return transcript;
+};
+const partly = (client, authedRequest) =>
+  new Transcript(client, "!a").update(() => authedRequest.mock.calls.length < 1, () => {});
+const asked = (authedRequest) => authedRequest.mock.calls.map((call) => call[2].from);
+const notes = (count) => Array.from({ length: count }, (_, i) => event(`$${i}`, `note ${i}`));
+
+test("what was read is saved, so only what is new is fetched after a reload", async () => {
+  const events = [...notes(8), sealed("$lost"), edit("$e", "$0", "note zero")];
+  const { client, authedRequest } = server(events);
+  await again(client);
+  authedRequest.mockClear();
+
+  events.push(event("$new", "note new"));
+  const transcript = new Transcript(client, "!a");
+  const behind = [];
+  await transcript.update(always, () => behind.push([transcript.find(["note"]).length, transcript.behind]));
+  // What was saved shows before the server is asked, marked as not yet up to date.
+  expect(behind[0]).toEqual([8, true]);
+  expect(transcript.behind).toBe(false);
+  expect(asked(authedRequest)).toEqual([undefined]);
+  expect(transcript.complete).toBe(true);
+  expect(transcript.unreadable).toBe(1);
+  expect(found(transcript, "note")).toHaveLength(9);
+  expect(found(transcript, "zero")).toEqual([["$0", "note zero"]]);
+});
+
+test("a message saved unreadable is opened once there is a key, and saved that way", async () => {
+  const events = [sealed("$lost")];
+  const { client, authedRequest } = server(events);
+  const opening = client.decryptEventIfNeeded;
+  expect((await again(client)).unreadable).toBe(1);
+
+  client.decryptEventIfNeeded = (e) => {
+    e.getWireContent().plain = "note at last";
+    return opening(e);
+  };
+  expect((await again(client)).unreadable).toBe(0);
+  // Read back from the disk alone, without opening it again.
+  client.decryptEventIfNeeded = opening;
+  authedRequest.mockClear();
+  expect(found(await again(client), "last")).toEqual([["$lost", "note at last"]]);
+});
+
+test("reading that was cut off carries on from the disk", async () => {
+  const { client, authedRequest } = server(notes(9));
+  await partly(client, authedRequest);
+  authedRequest.mockClear();
+  const transcript = await again(client);
+  expect(asked(authedRequest)).toEqual([undefined, "6", "3"]);
+  expect(found(transcript, "note")).toHaveLength(9);
+});
+
+test("a deleted message comes off the disk, its edits with it", async () => {
+  const events = [event("$a", "secret plan"), edit("$b", "$a", "secret scheme"), event("$c", "lunch plan")];
+  const { client } = server(events);
+  const transcript = await again(client);
+  expect(written()).toContain("secret scheme");
+
+  await transcript.remove("$a");
+  expect(written()).not.toContain("secret");
+  expect(written()).toContain("lunch plan");
+
+  // One found to be deleted when catching up is taken out just the same.
+  events.push(event("$r", "", { type: "m.room.redaction", content: { redacts: "$c" } }));
+  await again(client);
+  expect(written()).not.toContain("lunch");
+  expect(found(await again(client), "plan")).toEqual([]);
+});
+
+test("many saved pieces become one, and a piece gone missing means reading again", async () => {
+  const events = notes(1);
+  const { client, authedRequest } = server(events);
+  const more = async () => {
+    events.push(event(`$more${events.length}`, "note"));
+    await again(client);
+  };
+  await again(client);
+  for (let i = 0; i < 101; i++) await more();
+  expect(disk.size).toBeLessThan(5);
+
+  await more();
+  await more();
+  disk.delete([...disk.keys()].sort().at(-2));
+  authedRequest.mockClear();
+  expect(found(await again(client), "note")).toHaveLength(events.length);
+  expect(asked(authedRequest).length).toBeGreaterThan(30);
+});
+
+test("what fails to save is saved with what comes next", async () => {
+  const { client, authedRequest } = server(notes(9));
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  keepSealed.mockRejectedValueOnce(new Error("full"));
+  await again(client);
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
+  authedRequest.mockClear();
+  expect(found(await again(client), "note")).toHaveLength(9);
+  expect(asked(authedRequest)).toEqual([undefined]);
+});
+
+test("a saved place the server no longer knows is given up, and the chat read afresh", async () => {
+  const { client, authedRequest } = server(notes(6));
+  await partly(client, authedRequest);
+  const answer = authedRequest.getMockImplementation();
+  authedRequest.mockImplementation(async (method, path, params) => {
+    if (params.from !== "3") return answer(method, path, params);
+    authedRequest.mockImplementation(answer);
+    throw Object.assign(new Error("bad token"), { httpStatus: 400 });
+  });
+  const transcript = await again(client);
+  expect(transcript.complete).toBe(true);
+  expect(found(transcript, "note")).toHaveLength(6);
+});
+
+test("saved history follows deletions, and leaving a chat", async () => {
+  const listeners = {};
+  const rooms = { "!a": "join", "!b": "join" };
+  const { client } = server([event("$a", "secret"), event("$c", "lunch")]);
+  Object.assign(client, {
+    on: (name, listener) => (listeners[name] ??= []).push(listener),
+    getRoom: (id) => rooms[id] && { roomId: id, getMyMembership: () => rooms[id] },
+  });
+  const emit = (name, ...args) => listeners[name]?.forEach((listener) => listener(...args));
+  const redaction = { getType: () => "m.room.redaction", event: { redacts: "$a" } };
+  const saved = () => [...new Set([...disk.keys()].map((name) => name.split(" ")[0]))];
+  const secrets = () => written().split("secret").length - 1;
+
+  for (const id of ["!a", "!b", "!gone"]) await new Transcript(client, id).update(always, () => {});
+  keepSavedHistory(client);
+  // What the sync cache replays was dealt with when it first arrived.
+  emit("Room.timeline", redaction, { roomId: "!a" }, false);
+  emit("sync", "PREPARED", null, { fromCache: true });
+  expect(saved()).toEqual(["history:!a", "history:!b", "history:!gone"]);
+  expect(secrets()).toBe(3);
+
+  // The server answers: a chat left while the app was closed goes.
+  emit("sync", "PREPARED", null, {});
+  await vi.waitFor(() => expect(saved()).toEqual(["history:!a", "history:!b"]));
+
+  emit("Room.timeline", redaction, { roomId: "!a" }, false);
+  await vi.waitFor(() => expect(secrets()).toBe(1));
+
+  rooms["!b"] = "leave";
+  emit("Room.myMembership", { roomId: "!b" }, "leave");
+  await vi.waitFor(() => expect(saved()).toEqual(["history:!a"]));
+  expect(found(transcriptOf(client, "!a"), "secret")).toEqual([]);
 });
