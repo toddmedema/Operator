@@ -1,0 +1,187 @@
+import { useEffect, useState } from "react";
+import type { MatrixClient, Room } from "matrix-js-sdk";
+import { decryptAttachment, encryptAttachment } from "matrix-encrypt-attachment";
+
+// Blob URLs share this app's origin, so anything that a browser could execute
+// (HTML, SVG, ...) must never keep its declared type.
+const SAFE_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "audio/mpeg",
+  "audio/ogg",
+  "audio/wav",
+  "audio/webm",
+  "audio/mp4",
+  "audio/aac",
+]);
+
+const MiB = 1024 * 1024;
+const queue = new Set<() => void>();
+let running = 0;
+let retainedBytes = 0;
+
+async function slot(signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (running < 4) {
+    running++;
+    return;
+  }
+  await new Promise<void>((resolve, reject) => {
+    const start = () => {
+      signal.removeEventListener("abort", cancel);
+      resolve();
+    };
+    const cancel = () => {
+      queue.delete(start);
+      reject(signal.reason);
+    };
+    queue.add(start);
+    signal.addEventListener("abort", cancel, { once: true });
+  });
+}
+
+async function boundedData(response: Response, limit: number): Promise<ArrayBuffer> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("Missing media");
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let total = 0;
+  const tooLarge = async () => {
+    await reader.cancel();
+    throw new Error("Media exceeds download limit");
+  };
+  if (Number(response.headers.get("content-length")) > limit) return tooLarge();
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) return tooLarge();
+    chunks.push(value);
+  }
+  return new Blob(chunks).arrayBuffer();
+}
+
+export interface MediaSource {
+  url?: string;
+  file?: any;
+  mimetype?: string;
+}
+
+// Each consumer owns its URL. Never reuse decrypted bytes for a different event.
+export async function loadMedia(
+  client: MatrixClient,
+  source: MediaSource,
+  signal: AbortSignal,
+  thumbnail?: number,
+  automatic = false,
+) {
+  const mxc = source.file ? source.file.url : source.url;
+  if (typeof mxc !== "string" || !mxc.startsWith("mxc://")) throw new Error("Invalid media");
+  const size = source.file ? undefined : thumbnail;
+  await slot(signal);
+  try {
+    signal.throwIfAborted();
+    const http = client.mxcUrlToHttp(mxc, size, size, size ? "crop" : undefined, false, true, true);
+    if (!http) throw new Error("Bad media address");
+    const res = await fetch(http, {
+      headers: { Authorization: `Bearer ${client.getAccessToken()}` },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    let data = await boundedData(res, (size ? 1 : automatic ? 5 : 50) * MiB);
+    if (source.file) data = await decryptAttachment(data, source.file);
+    signal.throwIfAborted();
+    const declared = source.mimetype ?? (source.file ? "" : (res.headers.get("content-type") ?? ""));
+    const type = SAFE_TYPES.has(declared) ? declared : "application/octet-stream";
+    const bytes = data.byteLength;
+    if (retainedBytes + bytes > 128 * MiB) throw new Error("Media memory limit reached");
+    const src = URL.createObjectURL(new Blob([data], { type }));
+    retainedBytes += bytes;
+    let released = false;
+    return {
+      src,
+      release() {
+        if (released) return;
+        released = true;
+        retainedBytes -= bytes;
+        URL.revokeObjectURL(src);
+      },
+    };
+  } finally {
+    const next = queue.values().next().value;
+    if (next) {
+      queue.delete(next);
+      next();
+    } else running--;
+  }
+}
+
+export function useMedia(
+  client: MatrixClient,
+  { url, file, mimetype }: MediaSource,
+  enabled: boolean,
+  size?: number,
+  automatic = false,
+) {
+  const [result, setResult] = useState<{ src?: string; failed?: string }>({});
+  useEffect(() => {
+    setResult({});
+    if (!enabled) return;
+    const controller = new AbortController();
+    let release: (() => void) | undefined;
+    void loadMedia(client, { url, file, mimetype }, controller.signal, size, automatic).then(
+      (media) => {
+        if (controller.signal.aborted) media.release();
+        else {
+          release = media.release;
+          setResult({ src: media.src });
+        }
+      },
+      (error) => {
+        if (!controller.signal.aborted) setResult({ failed: error.message || "Download failed" });
+      },
+    );
+    return () => {
+      controller.abort();
+      release?.();
+    };
+  }, [client, url, file, mimetype, enabled, size, automatic]);
+  return result;
+}
+
+export async function encryptionState(client: MatrixClient, room: Room) {
+  const crypto = client.getCrypto();
+  if (!crypto) throw new Error("Encryption unavailable");
+  const enabled = await crypto.isEncryptionEnabledInRoom(room.roomId);
+  if (room.hasEncryptionStateEvent() && !enabled) throw new Error("Cannot confirm room encryption");
+  return enabled;
+}
+
+export async function sendFile(client: MatrixClient, roomId: string, file: File) {
+  const room = client.getRoom(roomId);
+  if (!room) throw new Error("Room unavailable");
+  const encrypted = await encryptionState(client, room);
+  const kind = file.type.split("/")[0];
+  const content: any = {
+    msgtype: ["image", "video", "audio"].includes(kind) ? `m.${kind}` : "m.file",
+    body: file.name,
+    info: { mimetype: file.type || "application/octet-stream", size: file.size },
+  };
+  if (encrypted) {
+    const { data, info } = await encryptAttachment(await file.arrayBuffer());
+    const upload = await client.uploadContent(new Blob([data]), {
+      type: "application/octet-stream",
+      includeFilename: false,
+    });
+    content.file = { ...info, url: upload.content_uri };
+  } else {
+    content.url = (await client.uploadContent(file)).content_uri;
+  }
+  await client.sendMessage(roomId, content);
+}

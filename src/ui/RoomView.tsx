@@ -1,0 +1,343 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api";
+import { RoomStateEvent, type MatrixClient, type MatrixEvent } from "matrix-js-sdk";
+import { isDisplayable, markRead, type Chat } from "../chats";
+import { botsIn, confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, repliedIn } from "../contacts";
+import { plainBody } from "../content";
+import { encryptionState, sendFile } from "../media";
+import { Avatar, roomAvatar } from "./Avatar";
+import { NewMark } from "./NewMark";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { Message } from "./Message";
+
+interface Props {
+  client: MatrixClient;
+  chat: Chat;
+  version: number;
+  onBack: () => void;
+}
+
+export function RoomView({ client, chat, version, onBack }: Props) {
+  const { room } = chat;
+  const [text, setText] = useState("");
+  const [replyTo, setReplyTo] = useState<MatrixEvent | null>(null);
+  const [editing, setEditing] = useState<MatrixEvent | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [atStart, setAtStart] = useState(false);
+  const [changed, setChanged] = useState<string[]>([]);
+  const scroller = useRef<HTMLDivElement>(null);
+  const stuck = useRef(true);
+  const anchor = useRef<number | null>(null);
+  const declared = room.hasEncryptionStateEvent();
+  const [encrypted, setEncrypted] = useState<boolean | null>(null);
+  const [incomplete, setIncomplete] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void encryptionState(client, room).then(
+      (value) => {
+        if (live) setEncrypted(value);
+      },
+      () => {
+        if (live) setEncrypted(null);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, room, declared, version]);
+  const events = room
+    .getLiveTimeline()
+    .getEvents()
+    .filter((e) => isDisplayable(e) && !client.isUserIgnored(e.getSender()!));
+
+  const loadOlder = async () => {
+    const el = scroller.current;
+    if (!el || loadingOlder || atStart) return;
+    setLoadingOlder(true);
+    anchor.current = el.scrollHeight - el.scrollTop;
+    try {
+      await client.scrollback(room, 40);
+      setAtStart(!room.getLiveTimeline().getPaginationToken("b" as any));
+    } catch (e) {
+      console.warn(e);
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+
+  useEffect(() => {
+    void room.loadMembersIfNeeded().catch(console.warn);
+    if (events.length < 20) void loadOlder();
+  }, [room]);
+
+  // Keep the view at the bottom for new messages, and in place when older ones load above.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    if (stuck.current) el.scrollTop = el.scrollHeight;
+    else if (anchor.current !== null && !loadingOlder) el.scrollTop = el.scrollHeight - anchor.current;
+    if (!loadingOlder) anchor.current = null;
+  });
+
+  useEffect(() => {
+    const read = () => {
+      if (stuck.current && document.visibilityState === "visible") void markRead(client, room).catch(console.warn);
+    };
+    read();
+    document.addEventListener("visibilitychange", read);
+    return () => document.removeEventListener("visibilitychange", read);
+  }, [client, room, events.at(-1)?.getId()]);
+
+  // Answering someone, here or in another app, makes them a known contact.
+  const answered = chat.isNew === false && isFlagged(room) && repliedIn(room, client.getSafeUserId());
+  useEffect(() => {
+    if (answered) void markKnown(client, room).catch(console.warn);
+  }, [client, room, answered]);
+
+  const blockSender = async (userId?: string) => {
+    setError("");
+    try {
+      const target = userId
+        ? { userId, leave: await isOneToOne(client, room, userId) }
+        : await blockTarget(client, room);
+      if (!target) return setError("To block someone in this group, use 🚫 on one of their messages.");
+      if ((await confirmAndBlock(client, room, target.userId, target.leave)) === "left") onBack();
+    } catch (e: any) {
+      setError(e?.data?.error ?? e?.message ?? "Could not block");
+    }
+  };
+
+  // Warn when someone's cryptographic identity has changed since it was first seen.
+  useEffect(() => {
+    if (!encrypted) return;
+    let live = true;
+    let pending = false;
+    let running = false;
+    const scan = async () => {
+      pending = true;
+      if (running) return;
+      running = true;
+      while (live && pending) {
+        pending = false;
+        try {
+          const members = await room.getEncryptionTargetMembers();
+          const flagged: string[] = [];
+          for (const m of members) {
+            if (!live) return;
+            const status = await client.getCrypto()!.getUserVerificationStatus(m.userId);
+            if (status.needsUserApproval) flagged.push(m.userId);
+          }
+          if (live) {
+            setChanged(flagged);
+            setIncomplete(false);
+          }
+        } catch {
+          if (live) setIncomplete(true);
+        }
+      }
+      running = false;
+    };
+    void scan();
+    client.on(CryptoEvent.UserTrustStatusChanged, scan);
+    client.on(RoomStateEvent.Members, scan);
+    return () => {
+      live = false;
+      client.off(CryptoEvent.UserTrustStatusChanged, scan);
+      client.off(RoomStateEvent.Members, scan);
+    };
+  }, [client, room, encrypted]);
+
+  const accept = async (userId: string) => {
+    const crypto = client.getCrypto()!;
+    const status = await crypto.getUserVerificationStatus(userId);
+    if (status.wasCrossSigningVerified()) await crypto.withdrawVerificationRequirement(userId);
+    else await crypto.pinCurrentUserIdentity(userId);
+    setChanged((list) => list.filter((u) => u !== userId));
+  };
+
+  const send = async () => {
+    const body = text.trim();
+    if (!body) return;
+    setError("");
+    const content: any = { msgtype: "m.text", body, "m.mentions": {} };
+    if (editing) {
+      content["m.new_content"] = { msgtype: "m.text", body, "m.mentions": {} };
+      content["m.relates_to"] = { rel_type: "m.replace", event_id: editing.getId() };
+      content.body = `* ${body}`;
+    } else if (replyTo) {
+      content["m.relates_to"] = { "m.in_reply_to": { event_id: replyTo.getId() } };
+      content["m.mentions"] = { user_ids: [replyTo.getSender()] };
+    }
+    setText("");
+    setReplyTo(null);
+    setEditing(null);
+    stuck.current = true;
+    try {
+      await client.sendMessage(room.roomId, content);
+    } catch (e: any) {
+      setText(body);
+      setError(e?.data?.error ?? e?.message ?? "Could not send");
+    }
+  };
+
+  const upload = async (file: File) => {
+    setBusy(true);
+    setError("");
+    stuck.current = true;
+    try {
+      await sendFile(client, room.roomId, file);
+    } catch (e: any) {
+      setError(e?.data?.error ?? e?.message ?? "Upload failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  let day = "";
+  return (
+    <div className="room">
+      <header>
+        <button className="back" onClick={onBack} aria-label="Back to list">
+          ←
+        </button>
+        <Avatar client={client} mxc={roomAvatar(room)} name={chat.name} />
+        <div>
+          <h2>
+            {chat.name}
+            {chat.isNew && <NewMark />}
+          </h2>
+          <div className="muted small">
+            {encrypted === null || (declared && !encrypted)
+              ? "Encryption unconfirmed"
+              : encrypted
+                ? "🔒 End-to-end encrypted"
+                : "Not end-to-end encrypted"}
+            {chat.network && ` · ${chat.network}`} · {room.getJoinedMemberCount()} members
+          </div>
+        </div>
+      </header>
+
+      {chat.isNew && (
+        <div className="banner">
+          <span>
+            New contact{chat.inviter && <>: invited by <strong>{chat.inviter}</strong></>}. Check the address before you
+            trust the name.
+          </span>
+          <button onClick={() => void markKnown(client, room).catch((e) => setError(e.message))}>Mark as known</button>
+          <button className="danger" onClick={() => void blockSender()}>
+            Block
+          </button>
+        </div>
+      )}
+      {incomplete && <div className="banner warn">Identity checks incomplete</div>}
+      {changed.map((userId) => (
+        <div className="banner warn" key={userId}>
+          <span>
+            <strong>{userId}</strong>’s encryption identity changed. Check with them before sending anything sensitive.
+          </span>
+          <button onClick={() => void accept(userId)}>Accept</button>
+        </div>
+      ))}
+
+      <div
+        className="timeline"
+        ref={scroller}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+          if (el.scrollTop < 100) void loadOlder();
+        }}
+      >
+        {!atStart && (
+          <button className="link older" onClick={() => void loadOlder()} disabled={loadingOlder}>
+            {loadingOlder ? "Loading…" : "Load older messages"}
+          </button>
+        )}
+        {events.map((event, i) => {
+          const date = new Date(event.getTs()).toDateString();
+          const newDay = date !== day;
+          day = date;
+          const prev = events[i - 1];
+          const grouped =
+            !newDay && prev?.getSender() === event.getSender() && event.getTs() - prev.getTs() < 5 * 60_000;
+          return (
+            <div key={event.getTxnId() ?? event.getId()}>
+              {newDay && <div className="day">{date}</div>}
+              <ErrorBoundary fallback={<div className="muted message">This message couldn’t be displayed.</div>}>
+                <Message
+                  client={client}
+                  room={room}
+                  event={event}
+                  grouped={grouped}
+                  onReply={() => {
+                    setEditing(null);
+                    setReplyTo(event);
+                  }}
+                  onEdit={() => {
+                    setReplyTo(null);
+                    setEditing(event);
+                    setText(plainBody(event));
+                  }}
+                  onError={setError}
+                  onBlock={botsIn(room).has(event.getSender()!) ? undefined : () => void blockSender(event.getSender())}
+                />
+              </ErrorBoundary>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="composer">
+        {(replyTo || editing) && (
+          <div className="context">
+            <span>{editing ? "Editing your message" : `Replying to: ${plainBody(replyTo!).slice(0, 80)}`}</span>
+            <button
+              className="link"
+              onClick={() => {
+                if (editing) setText("");
+                setReplyTo(null);
+                setEditing(null);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+        {error && <div className="error">{error}</div>}
+        <div className="compose-row">
+          <label className="attach" title="Attach a file">
+            {busy ? "…" : "📎"}
+            <input
+              type="file"
+              disabled={busy}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void upload(file);
+              }}
+            />
+          </label>
+          <textarea
+            rows={Math.min(6, text.split("\n").length)}
+            value={text}
+            placeholder="Message"
+            aria-label="Message"
+            autoFocus
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void send();
+              }
+            }}
+          />
+          <button onClick={() => void send()} disabled={!text.trim()}>
+            Send
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

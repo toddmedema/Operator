@@ -1,0 +1,297 @@
+import { useEffect, useState } from "react";
+import { EventStatus, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { contentOf, plainBody, safeHtml } from "../content";
+import { CryptoEvent, EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
+import { useMedia } from "../media";
+import { Avatar } from "./Avatar";
+
+interface Props {
+  client: MatrixClient;
+  room: Room;
+  event: MatrixEvent;
+  grouped: boolean;
+  onReply: () => void;
+  onEdit: () => void;
+  onError: (message: string) => void;
+  onBlock?: () => void;
+}
+
+const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
+
+function linkify(text: string) {
+  return text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'])/g).map((part, i) =>
+    i % 2 ? (
+      <a key={i} href={part} target="_blank" rel="noopener noreferrer">
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
+}
+
+function Media({ client, content, sticker }: { client: MatrixClient; content: any; sticker: boolean }) {
+  const kind = sticker ? "m.image" : content.msgtype;
+  const source = { url: content.url, file: content.file, mimetype: content.info?.mimetype };
+  const [requested, setRequested] = useState(false);
+  const bytes = content.info?.size;
+  const auto = kind === "m.image" && Number.isSafeInteger(bytes) && bytes > 0 && bytes <= 5 * 1024 ** 2;
+  const { src, failed } = useMedia(client, source, auto || requested, undefined, auto);
+  const name =
+    typeof content.filename === "string" ? content.filename : typeof content.body === "string" ? content.body : "file";
+
+  if (failed)
+    return (
+      <span className="muted">
+        Couldn’t load {name}: {failed}
+      </span>
+    );
+  if (kind === "m.image" && (requested || auto)) {
+    return src ? <img className="media" src={src} alt={name} /> : <span className="muted">Loading image…</span>;
+  }
+  if (!src) {
+    return (
+      <button disabled={requested} onClick={() => setRequested(true)}>
+        {kind === "m.image"
+          ? "Load image"
+          : kind === "m.video"
+            ? "▶ Load video"
+            : kind === "m.audio"
+              ? "▶ Load audio"
+              : "⬇ Get"}
+        : {name}
+      </button>
+    );
+  }
+  if (kind === "m.video") return <video className="media" src={src} controls />;
+  if (kind === "m.audio") return <audio src={src} controls />;
+  return (
+    <a href={src} download={name}>
+      Save {name}
+    </a>
+  );
+}
+
+function Body({ client, event }: { client: MatrixClient; event: MatrixEvent }) {
+  if (event.isRedacted()) return <span className="muted">Message deleted</span>;
+  if (event.isDecryptionFailure()) {
+    return <span className="muted">Unable to decrypt. Verify this session to get older message keys.</span>;
+  }
+  if (event.getType() === "m.room.encrypted") return <span className="muted">Decrypting…</span>;
+
+  const content = contentOf(event);
+  const sticker = event.getType() === "m.sticker";
+  if (sticker || ["m.image", "m.file", "m.video", "m.audio"].includes(content.msgtype!)) {
+    return (
+      <>
+        <Media key={event.replacingEventId() ?? event.getId()} client={client} content={content} sticker={sticker} />
+        {typeof content.filename === "string" &&
+          typeof content.body === "string" &&
+          content.filename !== content.body && <div>{content.body}</div>}
+      </>
+    );
+  }
+  const html = content.format === "org.matrix.custom.html" && typeof content.formatted_body === "string";
+  return html ? (
+    <div className="html" dangerouslySetInnerHTML={{ __html: safeHtml(content.formatted_body as string) }} />
+  ) : (
+    <div className={`text ${content.msgtype === "m.notice" ? "muted" : ""}`}>
+      {content.msgtype === "m.emote" && `* ${event.sender?.name ?? event.getSender()} `}
+      {linkify(plainBody(event))}
+    </div>
+  );
+}
+
+/** Mirrors Element's warning shields for messages whose origin cannot be fully trusted. */
+const reasons: Partial<Record<EventShieldReason, string>> = {
+  [EventShieldReason.UNVERIFIED_IDENTITY]: "Sent by someone you have not verified",
+  [EventShieldReason.UNSIGNED_DEVICE]: "Sent by a device its owner has not verified",
+  [EventShieldReason.UNKNOWN_DEVICE]: "Sent by an unknown or deleted device",
+  [EventShieldReason.AUTHENTICITY_NOT_GUARANTEED]: "Authenticity can't be guaranteed on this device",
+  [EventShieldReason.SENT_IN_CLEAR]: "Sent without encryption",
+  [EventShieldReason.VERIFICATION_VIOLATION]: "A previously verified identity has changed",
+  [EventShieldReason.MISMATCHED_SENDER]: "The sender does not match the device that encrypted it",
+};
+
+export function Shield({ client, event }: { client: MatrixClient; event: MatrixEvent }) {
+  const displayed = event.replacingEvent() ?? event;
+  const [shield, setShield] = useState<{ colour: EventShieldColour; reason: EventShieldReason | null }>();
+  useEffect(() => {
+    let revision = 0;
+    const check = async () => {
+      const current = ++revision;
+      setShield(undefined);
+      if (!displayed.isEncrypted() || displayed.isRedacted() || displayed.status) return;
+      const info = await client
+        .getCrypto()
+        ?.getEncryptionInfoForEvent(displayed)
+        .catch(() => null);
+      if (current === revision)
+        setShield({
+          colour: info?.shieldColour ?? EventShieldColour.GREY,
+          reason: info?.shieldReason ?? null,
+        });
+    };
+    void check();
+    client.on(CryptoEvent.UserTrustStatusChanged, check);
+    client.on(CryptoEvent.DevicesUpdated, check);
+    return () => {
+      revision++;
+      client.off(CryptoEvent.UserTrustStatusChanged, check);
+      client.off(CryptoEvent.DevicesUpdated, check);
+    };
+  }, [client, displayed, displayed.getType(), displayed.status]);
+
+  if (
+    client.getRoom(event.getRoomId())?.hasEncryptionStateEvent() &&
+    !displayed.isEncrypted() &&
+    !displayed.isRedacted() &&
+    !displayed.status
+  ) {
+    return <span title="Sent without encryption">⚠️</span>;
+  }
+  if (!shield || shield.colour === EventShieldColour.NONE) return null;
+  const why = reasons[shield.reason ?? EventShieldReason.UNKNOWN] ?? "Unable to verify sender";
+  return <span title={why}>{shield.colour === EventShieldColour.RED ? "⚠️" : "🛈"}</span>;
+}
+
+export function Message({ client, room, event, grouped, onReply, onEdit, onError, onBlock }: Props) {
+  const [picking, setPicking] = useState(false);
+  const me = client.getSafeUserId();
+  const sender = event.sender?.name ?? event.getSender()!;
+  const mine = event.getSender() === me;
+  const sent = !event.status && !!event.getId()?.startsWith("$");
+
+  const replyId =
+    event.getWireContent()["m.relates_to"]?.["m.in_reply_to"]?.event_id ??
+    contentOf(event)["m.relates_to"]?.["m.in_reply_to"]?.event_id;
+  const replied = replyId ? room.findEventById(replyId) : undefined;
+
+  const reactions = new Map<string, { count: number; own?: string }>();
+  const related = event.getId()
+    ? room.relations.getChildEventsForEvent(event.getId()!, "m.annotation", "m.reaction")
+    : undefined;
+  const seen = new Set<string>();
+  for (const r of related?.getRelations() ?? []) {
+    const key = contentOf(r)["m.relates_to"]?.key;
+    if (r.isRedacted() || typeof key !== "string" || !key || seen.has(`${r.getSender()}|${key}`)) continue;
+    if (client.isUserIgnored(r.getSender()!)) continue;
+    seen.add(`${r.getSender()}|${key}`);
+    const entry = reactions.get(key) ?? { count: 0 };
+    entry.count++;
+    if (r.getSender() === me) entry.own = r.getId();
+    reactions.set(key, entry);
+  }
+
+  const run = (work: Promise<unknown>) => void work.catch((e) => onError(e?.data?.error ?? e.message));
+
+  const react = (key: string) => {
+    setPicking(false);
+    const own = reactions.get(key)?.own;
+    run(
+      own
+        ? client.redactEvent(room.roomId, own)
+        : client.sendEvent(
+            room.roomId,
+            "m.reaction" as any,
+            {
+              "m.relates_to": { rel_type: "m.annotation", event_id: event.getId(), key },
+            } as any,
+          ),
+    );
+  };
+
+  return (
+    <div className={`message ${grouped ? "grouped" : ""}`}>
+      <div className="gutter">
+        {!grouped && <Avatar client={client} mxc={event.sender?.getMxcAvatarUrl()} name={sender} />}
+      </div>
+      <div className="bubble">
+        {!grouped && (
+          <div className="meta">
+            <strong title={event.getSender()}>{sender}</strong>
+            <span className="time">
+              {new Date(event.getTs()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+            </span>
+          </div>
+        )}
+        {replyId && (
+          <blockquote className="reply">
+            {replied && client.isUserIgnored(replied.getSender()!)
+              ? "A message from someone you blocked"
+              : replied
+              ? `${replied.sender?.name ?? replied.getSender()}: ${plainBody(replied).slice(0, 120)}`
+              : "In reply to an earlier message"}
+          </blockquote>
+        )}
+        <Body client={client} event={event} />
+        <span className="flags">
+          <Shield client={client} event={event} />
+          {event.replacingEventId() && !event.isRedacted() && <span className="muted small">(edited)</span>}
+          {event.status === EventStatus.NOT_SENT ? (
+            <>
+              <span className="error">Not sent</span>
+              <button className="link" onClick={() => run(client.resendEvent(event, room))}>
+                Retry
+              </button>
+              <button className="link" onClick={() => client.cancelPendingEvent(event)}>
+                Discard
+              </button>
+            </>
+          ) : (
+            event.status && <span className="muted small">Sending…</span>
+          )}
+        </span>
+        {reactions.size > 0 && (
+          <div className="reactions">
+            {[...reactions].map(([key, r]) => (
+              <button key={key} className={r.own ? "on" : ""} onClick={() => react(key)}>
+                {key.slice(0, 16)} {r.count}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {sent && !event.isRedacted() && (
+        <div className={`actions ${picking ? "open" : ""}`}>
+          {picking ? (
+            QUICK.map((k) => (
+              <button key={k} onClick={() => react(k)}>
+                {k}
+              </button>
+            ))
+          ) : (
+            <>
+              <button onClick={() => setPicking(true)} title="React">
+                🙂
+              </button>
+              <button onClick={onReply} title="Reply">
+                ↩
+              </button>
+              {mine && contentOf(event).msgtype === "m.text" && (
+                <button onClick={onEdit} title="Edit">
+                  ✎
+                </button>
+              )}
+              {!mine && onBlock && (
+                <button onClick={onBlock} title={`Block ${event.getSender()}`} aria-label={`Block ${event.getSender()}`}>
+                  🚫
+                </button>
+              )}
+              {mine && (
+                <button
+                  title="Delete"
+                  onClick={() =>
+                    confirm("Delete this message?") && run(client.redactEvent(room.roomId, event.getId()!))
+                  }
+                >
+                  🗑
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

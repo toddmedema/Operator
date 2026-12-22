@@ -1,0 +1,121 @@
+import { useEffect, useState } from "react";
+import type { MatrixClient } from "matrix-js-sdk";
+import { completeSso } from "../login";
+import { finishLogout, firstSync, logout, startClient, wipeLocalData } from "../matrix";
+import { loadSession, saveSession, type Session } from "../session";
+import { Login } from "./Login";
+import { Main } from "./Main";
+
+type State =
+  | { view: "loading"; note: string }
+  | { view: "login"; note?: string }
+  | { view: "ready"; client: MatrixClient }
+  | { view: "error"; note: string }
+  | { view: "elsewhere" };
+
+// Two tabs sharing one encryption database would corrupt it.
+const lock = new Promise<boolean>((resolve) => {
+  void navigator.locks.request("thematrix", { ifAvailable: true }, (held) => {
+    resolve(!!held);
+    return held ? new Promise<never>(() => {}) : undefined;
+  });
+});
+
+let booting: Promise<State> | null = null;
+
+// The screen may not be listening yet when the first problem happens, so keep it.
+let problem = "";
+let showProblem: (text: string) => void = () => {};
+
+function reportProblem(text: string) {
+  problem = text;
+  showProblem(text);
+}
+
+async function connect(session: Session): Promise<State> {
+  problem = "";
+  // Covers startup too, which can stall before any sync begins.
+  const slow = setTimeout(() => reportProblem("Starting is taking longer than usual. Still trying…"), 60_000);
+  try {
+    const client = await startClient(session, () => {
+      void logout(null, true);
+    });
+    await firstSync(client, reportProblem);
+    return { view: "ready", client };
+  } finally {
+    clearTimeout(slow);
+  }
+}
+
+async function boot(): Promise<State> {
+  if (!(await lock)) return { view: "elsewhere" };
+  try {
+    await finishLogout();
+    const fresh = await completeSso();
+    if (fresh) {
+      await wipeLocalData();
+      await saveSession(fresh);
+    }
+    const session = fresh ?? (await loadSession());
+    return session ? await connect(session) : { view: "login" };
+  } catch (e: any) {
+    console.error(e);
+    return { view: "error", note: e?.message ?? String(e) };
+  }
+}
+
+export function App() {
+  const [state, setState] = useState<State>({ view: "loading", note: "Loading your messages…" });
+
+  const [stuck, setStuck] = useState(problem);
+
+  useEffect(() => {
+    showProblem = setStuck;
+    setStuck(problem);
+    void (booting ??= boot()).then(setState);
+  }, []);
+
+  const signedIn = async (session: Session) => {
+    setState({ view: "loading", note: "Signing in. The first sync can take a minute…" });
+    try {
+      await wipeLocalData();
+      await saveSession(session);
+      setState(await connect(session));
+    } catch (e: any) {
+      console.error(e);
+      setState({ view: "error", note: e?.message ?? String(e) });
+    }
+  };
+
+  switch (state.view) {
+    case "loading":
+      return (
+        <div className="center">
+          <p>{state.note}</p>
+          {stuck && (
+            <>
+              <p className="error" role="alert">
+                {stuck}
+              </p>
+              <button onClick={() => window.location.reload()}>Retry</button>
+              <button onClick={() => void logout(null)}>Sign out and clear this browser</button>
+            </>
+          )}
+        </div>
+      );
+    case "elsewhere":
+      return <div className="center">The app is already open in another tab. Close it, then reload this one.</div>;
+    case "login":
+      return <Login onSession={signedIn} />;
+    case "ready":
+      return <Main client={state.client} />;
+    case "error":
+      return (
+        <div className="center">
+          <p className="error">{state.note}</p>
+          <button onClick={() => window.location.reload()}>Retry</button>
+          <button onClick={() => void logout(null)}>Sign out and clear this browser</button>
+        </div>
+      );
+  }
+}
