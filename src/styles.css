@@ -272,6 +272,21 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
   .pane-tools .flip { display: none; }
 }
 
+/* Search over everything, high and centred like Spotlight. */
+.spotlight { width: min(640px, calc(100vw - 32px)); margin: min(18vh, 180px) auto auto; padding: 0; overflow: hidden; color: var(--text); background: color-mix(in srgb, var(--pop) 88%, transparent); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 64px var(--shadow); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); animation: spotlight-in .12s ease-out; }
+.spotlight::backdrop { background: rgb(0 0 0 / .22); }
+@keyframes spotlight-in { from { opacity: 0; transform: scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .spotlight { animation: none; } }
+.spotlight label { display: flex; align-items: center; gap: 10px; padding: 0 18px; color: var(--dim); }
+/* As wide as an avatar, so the query starts where the names below it do. */
+.spotlight label svg { flex: none; width: 36px; }
+.spotlight input { flex: 1; min-width: 0; border: 0; outline: none; background: none; padding: 15px 0; font-size: 21px; color: var(--text); caret-color: var(--accent); }
+.spotlight input::placeholder { color: var(--dim); }
+.spotlight ul { list-style: none; margin: 0; padding: 6px; max-height: min(420px, 52vh); overflow-y: auto; scroll-padding: 6px; border-top: 1px solid var(--line); scrollbar-color: var(--thumb) transparent; }
+.spotlight li { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 10px; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 56px; }
+.spotlight li[aria-selected=true] { background: var(--on); }
+.spotlight .none { padding: 18px; text-align: center; border-top: 1px solid var(--line); }
+
 .modal { position: fixed; inset: 0; background: rgb(0 0 0 / .5); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
 .modal > * { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 20px; max-width: 420px; }
 .modal button { margin: 4px 6px 0 0; }

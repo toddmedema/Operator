@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useCloseForSearch } from "./hooks";
 
 const GAP = 4;
 
@@ -55,6 +56,11 @@ export function Dropdown({ anchor, point, label, role = "menu", onClose, childre
       window.removeEventListener("resize", dismiss);
     };
   }, [anchor, point]);
+
+  useCloseForSearch(() => {
+    anchor.focus();
+    onClose();
+  });
 
   const key = (e: KeyboardEvent) => {
     if (e.key === "Escape" || e.key === "Tab") {

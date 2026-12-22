@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import { EMOJI, GROUPS, moveInGrid, searchEmoji, type Match } from "../emoji";
+import { useCloseForSearch } from "./hooks";
 
 const GAP = 6;
 const HEIGHT = 380;
@@ -72,6 +73,8 @@ export function EmojiPicker({ anchor, onPick, onClose }: {
       window.removeEventListener("resize", place);
     };
   }, [anchor]);
+
+  useCloseForSearch(() => onClose(true));
 
   const cell = (i: number) => grid.current!.querySelector<HTMLButtonElement>(`[data-cell="${i}"]`);
 

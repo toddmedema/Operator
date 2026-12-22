@@ -7,6 +7,7 @@ import {
   RoomStateEvent,
   type MatrixClient,
 } from "matrix-js-sdk";
+import { isSearchKey } from "../keys";
 
 const EVENTS = [
   ClientEvent.Sync,
@@ -78,4 +79,19 @@ export function useTypingNotice(client: MatrixClient, roomId: string): (writing:
   );
   useEffect(() => () => update(false), [update]);
   return update;
+}
+
+/**
+ * For whatever floats over the page. Search opens over it and would leave it behind, so it closes first,
+ * handing the cursor back to where search should return it.
+ */
+export function useCloseForSearch(close: () => void) {
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    const search = (e: KeyboardEvent) => isSearchKey(e) && latest.current();
+    // Capturing, so this happens before search opens and notes where the cursor was.
+    document.addEventListener("keydown", search, true);
+    return () => document.removeEventListener("keydown", search, true);
+  }, []);
 }

@@ -137,6 +137,25 @@ export function buildChats(client: MatrixClient): Chat[] {
   return chats.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.ts - a.ts);
 }
 
+/** Whether a chat mentions `q`, which is in lower case already. */
+export const matches = (chat: Chat, q: string) =>
+  [chat.name, chat.originalName, chat.network ?? "", chat.preview].some((s) => s.toLowerCase().includes(q));
+
+/** Every chat that mentions the query, archived ones included, those named for it first. */
+export function searchChats(chats: Chat[], query: string): Chat[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  // A name that starts with it, then a word of a name, then anywhere in a name, then anything else.
+  const rank = (chat: Chat) => {
+    const names = [chat.name, chat.originalName].map((name) => ` ${name.toLowerCase()}`);
+    const tests = [(n: string) => n.startsWith(` ${q}`), (n: string) => n.includes(` ${q}`), (n: string) => n.includes(q)];
+    const at = tests.findIndex((test) => names.some(test));
+    return at < 0 ? tests.length : at;
+  };
+  // Sorting keeps the list's own order, pinned then newest, among equals.
+  return chats.filter((chat) => matches(chat, q)).sort((a, b) => rank(a) - rank(b));
+}
+
 async function setTag(client: MatrixClient, chat: Chat, tag: string, on: boolean) {
   if (on) await client.setRoomTag(chat.id, tag, {});
   else if (tag in chat.room.tags) await client.deleteRoomTag(chat.id, tag);

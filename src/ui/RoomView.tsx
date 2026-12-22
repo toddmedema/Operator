@@ -572,7 +572,8 @@ export function RoomView(props: Props) {
                 if (suggest.key(e)) return;
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
-                  void send();
+                  // A held Enter, say one that just picked this chat from search, must not send its draft.
+                  if (!e.repeat) void send();
                 }
               }}
             />

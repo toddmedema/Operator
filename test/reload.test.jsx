@@ -75,7 +75,7 @@ test("a reload brings back the open chats, how they're arranged, the list's tab 
   type("for the right", 1);
   paste(image("cat.png"), 1);
   await press(screen.getByRole("button", { name: "Unread" }));
-  fireEvent.change(screen.getByPlaceholderText("Search"), { target: { value: "plans" } });
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "plans" } });
 
   await reload();
   expect(names()).toEqual(["Alice Example", "Weekend plans"]);
@@ -83,7 +83,7 @@ test("a reload brings back the open chats, how they're arranged, the list's tab 
   expect(screen.getAllByRole("button", { name: "Side by side" })).toHaveLength(2);
   expect([box(0).value, box(1).value]).toEqual(["for the left", "for the right"]);
   expect(pane(1).getByRole("img", { name: "cat.png" })).toBeTruthy();
-  expect(screen.getByPlaceholderText("Search").value).toBe("plans");
+  expect(screen.getByRole("searchbox").value).toBe("plans");
   expect(screen.getByRole("button", { name: "Unread" }).className).toBe("on");
 
   await enter(1);
