@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/MagnifyingGlass";
 import { searchChats, type Chat } from "../chats";
@@ -15,23 +15,38 @@ interface Props {
 /** A search over every chat, front and centre, opened and closed with ⌘K or Ctrl+K. */
 export function Spotlight(props: Props) {
   const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  // Closed here, before React removes it: focus that moves while React is redrawing goes unheard.
+  const close = () => {
+    dialog.current?.close();
+    // The dialog hands focus back, but Chrome leaves a text box's cursor at its start, where the next words
+    // typed would land. Focusing the box afresh puts the cursor back where it was.
+    const back = document.activeElement as HTMLElement | null;
+    back?.blur();
+    back?.focus({ preventScroll: true });
+    setOpen(false);
+  };
 
   useEffect(() => {
     const shortcut = (e: globalThis.KeyboardEvent) => {
       if (!isSearchKey(e)) return;
       e.preventDefault(); // Browsers use it for their own search.
+      if (e.repeat) return;
+      if (dialog.current) close();
       // A dialog waiting for an answer stays in front.
-      if (!e.repeat && !document.querySelector(".modal")) setOpen((was) => !was);
+      else if (!document.querySelector(".modal")) setOpen(true);
     };
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
 
-  return open ? <Panel {...props} onClose={() => setOpen(false)} /> : null;
+  return open ? <Panel {...props} dialog={dialog} onClose={close} /> : null;
 }
 
-function Panel({ client, chats, onSelect, onClose }: Props & { onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+type PanelProps = Props & { dialog: RefObject<HTMLDialogElement | null>; onClose: () => void };
+
+function Panel({ client, chats, onSelect, dialog, onClose }: PanelProps) {
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const [query, setQuery] = useState("");
@@ -57,7 +72,6 @@ function Panel({ client, chats, onSelect, onClose }: Props & { onClose: () => vo
 
   const choose = (chat: Chat) => {
     // Closed first: while it's open, the chat behind can't take the cursor.
-    dialog.current!.close();
     onClose();
     onSelect(chat.id);
   };
@@ -71,6 +85,9 @@ function Panel({ client, chats, onSelect, onClose }: Props & { onClose: () => vo
       const next = (at + step + results.length) % results.length;
       setPicked(results[next].id);
       document.getElementById(`spotlight-${next}`)?.scrollIntoView?.({ block: "nearest" });
+    } else if (e.key === "Tab") {
+      // The box is the only stop. Leaving it and coming back would select the query, to be typed over.
+      e.preventDefault();
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (results[at] && !e.repeat) choose(results[at]);

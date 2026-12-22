@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { searchChats } from "../src/chats";
+import { buildChats, searchChats } from "../src/chats";
 import { Drafts } from "../src/drafts";
 import { Main } from "../src/ui/Main";
+import { Spotlight } from "../src/ui/Spotlight";
 import { client } from "./preview/Preview";
 
 // Stands in for the encrypted store, which needs a real browser.
@@ -22,10 +23,19 @@ beforeEach(() => {
   URL.createObjectURL = () => "blob:test";
   URL.revokeObjectURL = () => {};
   HTMLDialogElement.prototype.showModal = function () {
+    this.before = document.activeElement;
     this.open = true;
   };
+  // As Chrome does: closing hands focus back, with a text box's cursor at its start until it is focused again.
   HTMLDialogElement.prototype.close = function () {
+    if (!this.open) return;
     this.open = false;
+    const box = this.before;
+    box.focus();
+    const at = box.selectionStart;
+    if (!at) return;
+    box.setSelectionRange(0, 0);
+    box.addEventListener("focus", () => box.setSelectionRange(at, at), { once: true });
   };
 });
 
@@ -112,6 +122,66 @@ test("arrows and Enter pick a chat, which opens with the cursor in its message b
   expect(box().value).toBe("");
 });
 
+test("picking the chat already open leaves the cursor in its message box", async () => {
+  await start();
+  screen.getByRole("searchbox").focus();
+  await shortcut();
+  type("alice");
+  await press("Enter");
+  expect(document.activeElement).toBe(composer());
+});
+
+test("the cursor goes back to where it was in the draft, however the search closes", async () => {
+  await start();
+  act(() => composer().focus());
+  fireEvent.change(composer(), { target: { value: "see you" } });
+  composer().setSelectionRange(3, 3);
+  const closes = [
+    () => press("Escape"),
+    () => shortcut(),
+    () => act(async () => void fireEvent.mouseDown(dialog())),
+    async () => {
+      type("alice");
+      await press("Enter");
+    },
+  ];
+  for (const close of closes) {
+    await shortcut();
+    await close();
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(composer());
+    expect(composer().selectionStart).toBe(3);
+  }
+});
+
+test("closing the search gives the message box its cursor back, and it knows", async () => {
+  await start();
+  act(() => composer().focus());
+  fireEvent.change(composer(), { target: { value: ":ta", selectionStart: 3, selectionEnd: 3 } });
+  const suggestions = () => screen.queryByRole("listbox", { name: "Emoji suggestions" });
+  expect(suggestions()).toBeTruthy();
+  for (const close of [() => press("Escape"), () => shortcut()]) {
+    await shortcut();
+    expect(suggestions()).toBeNull();
+    await close();
+    expect(document.activeElement).toBe(composer());
+    expect(suggestions()).toBeTruthy();
+  }
+});
+
+test("a chat that moves while the search is open is still the one Enter opens", async () => {
+  const onSelect = vi.fn();
+  const chats = buildChats(client);
+  const view = render(<Spotlight client={client} chats={chats} onSelect={onSelect} />);
+  await shortcut();
+  type("e");
+  await press("ArrowDown");
+  const id = chats.find((c) => c.name === chosen()).id;
+  view.rerender(<Spotlight client={client} chats={[...chats].reverse()} onSelect={onSelect} />);
+  await press("Enter");
+  expect(onSelect).toHaveBeenCalledWith(id);
+});
+
 test("a click picks a chat too, and archived chats are found", async () => {
   await start();
   await shortcut();
@@ -163,11 +233,25 @@ test("a held Enter that picks a chat doesn't send its draft", async () => {
 
 test("it stays behind a dialog that needs an answer", async () => {
   await start();
-  const modal = document.body.appendChild(document.createElement("div"));
+  const modal = document.createElement("div");
   modal.className = "modal";
+  document.body.append(modal);
   await shortcut();
   expect(dialog()).toBeNull();
   modal.remove();
+  // One that turns up while the search is open: the shortcut still gets it out of the way.
+  await shortcut();
+  document.body.append(modal);
+  await shortcut();
+  expect(dialog()).toBeNull();
+  modal.remove();
+});
+
+test("Tab leaves the cursor in the search box", async () => {
+  await start();
+  await shortcut();
+  // False means the press was cancelled.
+  expect(fireEvent.keyDown(box(), { key: "Tab" })).toBe(false);
 });
 
 test("a chat's menu and the emoji picker don't stay open under the search", async () => {
@@ -178,11 +262,14 @@ test("a chat's menu and the emoji picker don't stay open under the search", asyn
   expect(screen.queryByRole("menu")).toBeNull();
   expect(dialog()).toBeTruthy();
   await shortcut();
+  expect(document.activeElement).toBe(screen.getByLabelText("Options for Weekend plans"));
   fireEvent.click(screen.getByRole("button", { name: "Emoji" }));
   screen.getByRole("dialog", { name: "Emoji" });
   await shortcut();
   expect(screen.queryByRole("dialog", { name: "Emoji" })).toBeNull();
   expect(dialog()).toBeTruthy();
+  await shortcut();
+  expect(document.activeElement).toBe(composer());
 });
 
 test("chats named for the search come first, and otherwise keep the list's order", () => {
