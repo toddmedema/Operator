@@ -78,7 +78,11 @@ aside footer button { flex: none; }
 .chats li.picked :is(.preview, .time, .pinned, .muted) { color: color-mix(in srgb, var(--text) 70%, transparent); }
 /* While selecting, the open chat keeps an edge marker, and looks selected only if it is. */
 .chats:has(.picked) li.on { box-shadow: inset 3px 0 0 var(--accent); }
-.chats:has(.picked) li:is(.on, .beside):not(.picked) { background: none; }
+.chats:has(.picked) li:is(.on, .beside):not(.picked) { background-color: transparent; }
+/* A shade over whatever the row has. The row with its menu open keeps it, and is then the only one. */
+.chats li.menu-open, .chats:not(:has(.menu-open)) li:has(> .chat):hover {
+  --shade: color-mix(in srgb, var(--text) 7%, transparent); background-image: linear-gradient(var(--shade), var(--shade));
+}
 button.chat { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; text-align: left; background: none; border: 0; border-radius: 0; padding: 9px 12px; -webkit-user-select: none; user-select: none; }
 .face { position: relative; flex: none; display: flex; }
 .check { display: flex; align-items: center; justify-content: center; position: absolute; right: -5px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--side); background: var(--accent); color: var(--bg); }

@@ -133,8 +133,12 @@ test("right-clicking a chat opens the ⋯ menu at the pointer, without opening o
   expect([menu.style.left, menu.style.top]).toEqual(["40px", "90px"]);
   expect(onSelect).not.toHaveBeenCalled();
   expect(picked()).toEqual([]);
+  // The row stays marked while the pointer is off it and on the menu.
+  const marked = () => [...document.querySelectorAll("li.menu-open .name")].map((n) => n.textContent);
+  expect(marked()).toEqual(["Ben"]);
   fireEvent.keyDown(document.activeElement, { key: "Escape" });
   expect(screen.queryByRole("menu")).toBeNull();
+  expect(marked()).toEqual([]);
   expect(document.activeElement).toBe(row("Ben"));
 });
 
