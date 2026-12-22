@@ -64,7 +64,8 @@ verifying *other* users, desktop notifications.
 
 ### Encrypted recipients and bridges
 
-Expand **eligible recipients** to review Matrix IDs and invitees. The room's history settings can include
+Select the info button at the right of an encrypted chat's top bar to review eligible recipients, their
+Matrix IDs and invitees. The top bar itself warns while a blocked member can still read. The room's history settings can include
 pending invitees. Sending requires confirmation for invited or blocked targets and pauses on changed
 identities or failed checks. Already encrypted failed messages must be discarded and composed again.
 Reactions are visible to the homeserver. Only the built-in emoji can be sent from reaction buttons.
@@ -73,7 +74,7 @@ Outgoing encryption normally uses owner-signed devices. Incoming unsigned messag
 bridge compatibility. For a recipient with only unsigned devices, independently verify the user ID, device ID
 and fingerprint with the bridge operator before approving any device. Approval marks that specific device
 locally trusted across rooms in this browser. It does not cross-sign it. Review or revoke trust from
-**Review trusted bridge devices** in the recipient list. Revocation cannot recall previously shared keys.
+**Review trusted bridge devices** below the recipient list. Revocation cannot recall previously shared keys.
 When bridge compatibility is needed, the SDK shares only with trusted devices. If that would exclude
 other signed recipients, the app offers signed-only delivery and warns that unsigned devices will miss it.
 

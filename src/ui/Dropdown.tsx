@@ -4,12 +4,13 @@ import { createPortal } from "react-dom";
 const GAP = 4;
 
 /**
- * A menu floating beside the button that opened it. It is drawn on the page body, so the
+ * A menu or small dialog floating beside the button that opened it. It is drawn on the page body, so the
  * scrolling chat list can't clip it, and picking any item closes it.
  */
-export function Dropdown({ anchor, label, onClose, children }: {
+export function Dropdown({ anchor, label, role = "menu", onClose, children }: {
   anchor: HTMLElement;
   label: string;
+  role?: "menu" | "dialog";
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -70,7 +71,9 @@ export function Dropdown({ anchor, label, onClose, children }: {
     <div
       ref={menu}
       className="dropdown"
-      role="menu"
+      role={role}
+      // Keeps focus inside, so Escape still closes it after a click on its text.
+      tabIndex={-1}
       aria-label={label}
       onKeyDown={key}
       onClick={(e) => {

@@ -168,3 +168,35 @@ test("identity checks include members beyond the first 200", async () => {
   render(<RoomView client={c} chat={{ room, name: "test" }} version={1} />);
   await screen.findByText("@user200", {selector: ".banner strong"});
 });
+
+test("recipients sit behind the info button, but the blocked-member warning does not", async () => {
+  const { RoomView } = await import("../src/ui/RoomView");
+  const room = {
+    roomId: "!test",
+    hasEncryptionStateEvent: () => true,
+    getJoinedMemberCount: () => 2,
+    getEncryptionTargetMembers: async () => [{ userId: "@me:test" }, { userId: "@them:test", membership: "invite" }],
+    getLiveTimeline: () => ({ getEvents: () => [], getPaginationToken: () => null }),
+    getMxcAvatarUrl: () => null,
+    getAvatarFallbackMember: () => null,
+    loadMembersIfNeeded: async () => {},
+    getAccountData: () => null,
+  };
+  const c = Object.assign(new EventEmitter(), {
+    isUserIgnored: (userId) => userId === "@them:test",
+    scrollback: async () => {},
+    getCrypto: () => ({
+      isEncryptionEnabledInRoom: async () => true,
+      getUserVerificationStatus: async () => ({ needsUserApproval: false }),
+    }),
+  });
+  render(<RoomView client={c} chat={{ room, name: "test" }} version={1} />);
+  const button = await screen.findByRole("button", { name: "Eligible recipients" });
+  screen.getByText(/Blocked members can\s+still read messages/);
+  expect(screen.queryByText(/eligible recipients including you/)).toBeNull();
+  fireEvent.click(button);
+  screen.getByText("2 eligible recipients including you · 1 invited");
+  screen.getByText("@them:test (invited) (blocked)");
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
