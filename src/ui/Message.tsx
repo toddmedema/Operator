@@ -36,7 +36,7 @@ function Media({ client, content, sticker }: { client: MatrixClient; content: an
   const [requested, setRequested] = useState(false);
   const bytes = content.info?.size;
   const auto = kind === "m.image" && Number.isSafeInteger(bytes) && bytes > 0 && bytes <= 5 * 1024 ** 2;
-  const { src, failed } = useMedia(client, source, auto || requested, undefined, auto);
+  const { src, failed } = useMedia(client, source, auto || requested, auto);
   const name =
     typeof content.filename === "string" ? content.filename : typeof content.body === "string" ? content.body : "file";
 

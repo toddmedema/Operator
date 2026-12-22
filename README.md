@@ -42,6 +42,8 @@ verifying *other* users, desktop notifications.
 - As in Element, the local sync cache is not encrypted: messages from **unencrypted** chats
   (often bridged ones) sit readable in this browser profile. Signing out clears the local session and databases on reload.
   Retry any failed cleanup. If remote sign-out fails, revoke the session from another client.
+- Avatars are cached unencrypted in this browser profile for 30 days (Matrix never encrypts them), so each is
+  downloaded once. A changed avatar shows immediately. Signing out deletes the cache.
 - The built app has a strict Content Security Policy, loads no third-party code or remote images
   from messages, and listens on localhost only. `npm run dev` has no such policy; use it only for development.
 - SSO callbacks are single-use and expire after ten minutes.

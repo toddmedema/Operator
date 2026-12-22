@@ -72,14 +72,14 @@ export interface MediaSource {
   mimetype?: string;
 }
 
-// Each consumer owns its URL. Never reuse decrypted bytes for a different event.
-export async function loadMedia(
+/** Fetches media into memory, bounded in size and limited to four downloads at once. */
+export async function downloadMedia(
   client: MatrixClient,
   source: MediaSource,
   signal: AbortSignal,
   thumbnail?: number,
   automatic = false,
-) {
+): Promise<Blob> {
   const mxc = source.file ? source.file.url : source.url;
   if (typeof mxc !== "string" || !mxc.startsWith("mxc://")) throw new Error("Invalid media");
   const size = source.file ? undefined : thumbnail;
@@ -99,20 +99,7 @@ export async function loadMedia(
     signal.throwIfAborted();
     const declared = source.mimetype ?? (source.file ? "" : (res.headers.get("content-type") ?? ""));
     const type = SAFE_TYPES.has(declared) ? declared : "application/octet-stream";
-    const bytes = data.byteLength;
-    if (retainedBytes + bytes > 128 * MiB) throw new Error("Media memory limit reached");
-    const src = URL.createObjectURL(new Blob([data], { type }));
-    retainedBytes += bytes;
-    let released = false;
-    return {
-      src,
-      release() {
-        if (released) return;
-        released = true;
-        retainedBytes -= bytes;
-        URL.revokeObjectURL(src);
-      },
-    };
+    return new Blob([data], { type });
   } finally {
     const next = queue.values().next().value;
     if (next) {
@@ -122,11 +109,41 @@ export async function loadMedia(
   }
 }
 
+/** A blob URL that counts against the live-blob limit until released. */
+export function objectUrl(blob: Blob) {
+  const bytes = blob.size;
+  if (retainedBytes + bytes > 128 * MiB) throw new Error("Media memory limit reached");
+  const src = URL.createObjectURL(blob);
+  retainedBytes += bytes;
+  let released = false;
+  return {
+    src,
+    release() {
+      if (released) return;
+      released = true;
+      retainedBytes -= bytes;
+      URL.revokeObjectURL(src);
+    },
+  };
+}
+
+// Each consumer owns its URL. Never reuse decrypted bytes for a different event.
+export async function loadMedia(
+  client: MatrixClient,
+  source: MediaSource,
+  signal: AbortSignal,
+  thumbnail?: number,
+  automatic = false,
+) {
+  const blob = await downloadMedia(client, source, signal, thumbnail, automatic);
+  signal.throwIfAborted();
+  return objectUrl(blob);
+}
+
 export function useMedia(
   client: MatrixClient,
   { url, file, mimetype }: MediaSource,
   enabled: boolean,
-  size?: number,
   automatic = false,
 ) {
   const [result, setResult] = useState<{ src?: string; failed?: string }>({});
@@ -135,7 +152,7 @@ export function useMedia(
     if (!enabled) return;
     const controller = new AbortController();
     let release: (() => void) | undefined;
-    void loadMedia(client, { url, file, mimetype }, controller.signal, size, automatic).then(
+    void loadMedia(client, { url, file, mimetype }, controller.signal, undefined, automatic).then(
       (media) => {
         if (controller.signal.aborted) media.release();
         else {
@@ -151,7 +168,7 @@ export function useMedia(
       controller.abort();
       release?.();
     };
-  }, [client, url, file, mimetype, enabled, size, automatic]);
+  }, [client, url, file, mimetype, enabled, automatic]);
   return result;
 }
 
