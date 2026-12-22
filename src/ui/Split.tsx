@@ -15,6 +15,8 @@ import { CHAT_DRAG, nearestEdge, type Edge } from "../split";
 const KEY = "tm-split-share";
 // Below this there's no room for two chats side by side. Matches the container query in styles.css.
 const NARROW = 560;
+// The least width of one of two chats. Matches styles.css.
+const MIN_PANE = 260;
 
 const clamp = (share: number) => Math.min(0.75, Math.max(0.25, share));
 
@@ -51,8 +53,13 @@ export function Split({ panes, active, stacked, empty, dragged, onActivate, onDr
   const two = panes.length > 1;
 
   const resize = (next: number) => {
-    setShare(clamp(next));
-    localStorage.setItem(KEY, String(clamp(next)));
+    const el = area.current!;
+    // Side by side, the line stops where a chat would get too narrow, so what's kept is what you see.
+    const across = el.clientWidth && getComputedStyle(el).flexDirection !== "column";
+    const least = across ? Math.min(0.5, MIN_PANE / el.clientWidth) : 0;
+    const value = clamp(Math.min(1 - least, Math.max(least, next)));
+    setShare(value);
+    localStorage.setItem(KEY, String(value));
   };
 
   // A drag cancelled or dropped elsewhere leaves no other trace here.
