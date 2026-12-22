@@ -8,6 +8,8 @@ import { RoomView } from "../src/ui/RoomView";
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
+  sessionStorage.clear();
   vi.useRealTimers();
 });
 

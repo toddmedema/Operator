@@ -54,3 +54,46 @@ export async function loadSession(): Promise<Session | null> {
 export async function clearSession(): Promise<void> {
   await tx("readwrite", (s) => s.clear());
 }
+
+// Other private things kept through a reload are sealed the same way and share the store,
+// so whatever clears the sign-in clears them too.
+export async function keepSealed(name: string, parts: BufferSource[]): Promise<void> {
+  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  const sealed = await Promise.all(
+    parts.map(async (part) => {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      return { iv, data: await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, part) };
+    }),
+  );
+  await tx("readwrite", (s) => {
+    const signedIn = s.count("session");
+    // A write still on its way at sign-out must not put anything back.
+    signedIn.onsuccess = () => {
+      if (signedIn.result) s.put({ key, parts: sealed }, name);
+    };
+    return signedIn;
+  });
+}
+
+export async function dropSealed(name: string): Promise<void> {
+  await tx("readwrite", (s) => s.delete(name));
+}
+
+/** Everything sealed under a name starting with `prefix`. What can't be opened is left out. */
+export async function readSealed(prefix: string): Promise<{ name: string; parts: ArrayBuffer[] }[]> {
+  const range = IDBKeyRange.bound(prefix, prefix + "\uffff");
+  let names!: IDBRequest<IDBValidKey[]>;
+  const records = await tx<any[]>("readonly", (s) => {
+    names = s.getAllKeys(range);
+    return s.getAll(range);
+  });
+  const opened = await Promise.allSettled(
+    records.map(async ({ key, parts }, i) => ({
+      name: String(names.result[i]),
+      parts: await Promise.all(
+        parts.map((part: any) => crypto.subtle.decrypt({ name: "AES-GCM", iv: part.iv }, key, part.data)),
+      ) as ArrayBuffer[],
+    })),
+  );
+  return opened.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+}

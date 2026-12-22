@@ -6,6 +6,21 @@ export interface View {
 
 export const NOTHING: View = { ids: [], active: null };
 
+const VIEW = "tm-split-view";
+
+export const keepView = (view: View) => localStorage.setItem(VIEW, JSON.stringify(view));
+
+/** The chats that were open before a reload. Undefined if that was never recorded. */
+export function savedView(): View | undefined {
+  try {
+    const { ids, active } = JSON.parse(localStorage.getItem(VIEW)!);
+    const two = [...new Set<string>(ids.filter((id: unknown) => typeof id === "string"))].slice(0, 2);
+    return { ids: two, active: two.includes(active) ? active : (two[0] ?? null) };
+  } catch {
+    return undefined;
+  }
+}
+
 export type Edge = "left" | "right" | "top" | "bottom";
 
 /** What a chat dragged from the list carries, to tell it apart from dragged text and files. */

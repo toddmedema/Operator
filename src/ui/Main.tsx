@@ -3,7 +3,7 @@ import { SyncState, type MatrixClient } from "matrix-js-sdk";
 import { buildChats, type Chat } from "../chats";
 import { logout } from "../matrix";
 import { Drafts } from "../drafts";
-import { beside, close, NOTHING, replace, show, type View } from "../split";
+import { beside, close, keepView, NOTHING, replace, savedView, show, type View } from "../split";
 import { useClientVersion } from "./hooks";
 import { ChatList } from "./ChatList";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -59,14 +59,15 @@ const ChatPane = memo(
   (a, b) => a.chat === b.chat && a.version === b.version && a.split === b.split && a.stacked === b.stacked,
 );
 
-export function Main({ client }: { client: MatrixClient }) {
+export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: Drafts }) {
   const version = useClientVersion(client);
   const [nickVersion, setNickVersion] = useState(0);
   const chats = useMemo(() => buildChats(client), [client, version, nickVersion]);
-  // undefined until a chat is opened or closed, so the top one only opens by itself on landing.
-  const [view, setView] = useState<View>();
+  // What was open before a reload. Undefined the first time, until a chat is opened or closed.
+  const [view, setView] = useState(savedView);
+  const landed = useRef(false);
   const [stacked, setStacked] = useState(() => localStorage.getItem(STACKED) === "1");
-  const [drafts] = useState(() => new Drafts());
+  const [drafts] = useState(() => kept ?? new Drafts());
   const dragged = useRef<string | null>(null);
   const onePane = useOnePane();
   const live = client.getSyncState() === SyncState.Syncing;
@@ -82,7 +83,10 @@ export function Main({ client }: { client: MatrixClient }) {
 
   useEffect(() => {
     // The sync cache renders first and may be out of date, so wait for the server.
-    if (view !== undefined || !live) return;
+    if (landed.current || !live) return;
+    landed.current = true;
+    // The top chat opens by itself only if there's nothing to go back to, or none of it is still here.
+    if (view && (open.length || !view.ids.length)) return;
     const top = chats.find((c) => !c.archived && !c.failed);
     setView(top ? show(NOTHING, top.id) : NOTHING);
   }, [live, chats]);
@@ -93,6 +97,9 @@ export function Main({ client }: { client: MatrixClient }) {
   }, [unread]);
 
   useEffect(() => localStorage.setItem(STACKED, stacked ? "1" : "0"), [stacked]);
+  useEffect(() => {
+    if (view) keepView(view);
+  }, [view]);
 
   /** Shows a new view and puts the cursor in `id`. A chat that is only now appearing takes it by itself. */
   const go = (next: View, id: string | null) => {
