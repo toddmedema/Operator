@@ -7,6 +7,7 @@ import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree";
 import { PushPinIcon } from "@phosphor-icons/react/PushPin";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { blockTarget, confirmAndBlock, markKnown, unblock } from "../contacts";
+import { CHAT_DRAG } from "../split";
 import { applyAction, setNickname, type Action, type Chat } from "../chats";
 import { Avatar, roomAvatar } from "./Avatar";
 import { Dropdown } from "./Dropdown";
@@ -15,6 +16,8 @@ import { Mark } from "./Mark";
 type Filter = "all" | "unread" | "archived" | "blocked";
 
 const BULK = ["read", "pin", "unpin", "mute", "unmute", "archive", "unarchive", "leave"] as const;
+
+const BESIDE_KEY = /Mac/.test(navigator.platform) ? "⌥ click" : "Alt click";
 
 const bulkLabel = (a: Action) => (a === "read" ? "Mark read" : a[0].toUpperCase() + a.slice(1));
 
@@ -31,14 +34,24 @@ function when(ts: number): string {
 interface Props {
   client: MatrixClient;
   chats: Chat[];
+  /** The open chat, or the one being worked in when two are. */
   selected: string | null;
-  onSelect: (id: string | null) => void;
+  /** The other chat on screen, if there is one. */
+  beside?: string | null;
+  onSelect: (id: string) => void;
+  /** Opens a chat next to the open one. Left out when there's no room for two. */
+  onBeside?: (id: string) => void;
+  /** These chats are going away, so take them off the screen. */
+  onClose: (ids: string[]) => void;
+  /** A row is being dragged toward the chats, or no longer is. */
+  onDrag?: (id: string | null) => void;
   onRenamed: () => void;
   /** Only the avatars, for a sidebar dragged to its narrowest. */
   compact?: boolean;
 }
 
-export function ChatList({ client, chats, selected, onSelect, onRenamed, compact = false }: Props) {
+export function ChatList(props: Props) {
+  const { client, chats, selected, beside, onSelect, onBeside, onClose, onDrag, onRenamed, compact = false } = props;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -59,7 +72,7 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed, compact
     if (tab === "blocked") return false;
     if (tab === "archived") return c.archived;
     if (c.archived) return false;
-    return tab !== "unread" || c.unread || c.id === selected;
+    return tab !== "unread" || c.unread || c.id === selected || c.id === beside;
   });
   // Only what is listed, so an action never reaches a chat you can't see.
   const chosen = visible.filter((c) => picked.has(c.id));
@@ -83,13 +96,13 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed, compact
     if (picking) lastPicked.current?.scrollIntoView?.({ block: "nearest" });
   }, [picking]);
 
-  /** Click opens. Ctrl/⌘-click adds or removes one chat, and Shift-click takes a whole range. */
+  /** Click opens, Alt/⌥-click opens beside. Ctrl/⌘-click picks one chat, and Shift-click a whole range. */
   const click = (id: string, e: MouseEvent) => {
     const toggle = e.ctrlKey || e.metaKey;
     if (!toggle && !e.shiftKey) {
       rangeStart.current = id;
       clearPicked();
-      return onSelect(id);
+      return e.altKey && onBeside ? onBeside(id) : onSelect(id);
     }
     lastPicked.current = e.currentTarget as HTMLElement;
     const ids = visible.map((c) => c.id);
@@ -114,7 +127,7 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed, compact
     if (action === "leave") {
       const what = targets.length === 1 ? `“${targets[0].name}”` : `${targets.length} chats`;
       if (!confirm(`Leave ${what}? You may not be able to rejoin, and the history will be removed for you.`)) return false;
-      if (targets.some((c) => c.id === selected)) onSelect(null);
+      onClose(targets.map((c) => c.id));
     }
     let failed = 0;
     for (const [i, chat] of targets.entries()) {
@@ -148,7 +161,7 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed, compact
       const target = await blockTarget(client, chat.room);
       if (!target) return setStatus("To block someone in this group, use the block button on one of their messages.");
       const done = await confirmAndBlock(client, chat.room, target.userId, target.leave);
-      if (done === "left" && chat.id === selected) onSelect(null);
+      if (done === "left") onClose([chat.id]);
     });
 
   const blocked = tab === "blocked" && !q ? client.getIgnoredUsers() : null;
@@ -213,7 +226,7 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed, compact
         {visible.map((c) => (
           <li
             key={c.id}
-            className={`${c.id === selected ? "on" : ""} ${c.unread ? "unread" : ""} ${picked.has(c.id) ? "picked" : ""}`}
+            className={`${c.id === selected ? "on" : ""} ${c.id === beside ? "beside" : ""} ${c.unread ? "unread" : ""} ${picked.has(c.id) ? "picked" : ""}`}
           >
             <button
               className="chat"
@@ -221,6 +234,14 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed, compact
               aria-current={c.id === selected || undefined}
               aria-pressed={picking ? picked.has(c.id) : undefined}
               onClick={(e) => click(c.id, e)}
+              draggable={!!onDrag}
+              onDragStart={(e) => {
+                // The id stays here, so nothing dragged in from another page can name a chat.
+                e.dataTransfer.setData(CHAT_DRAG, "");
+                e.dataTransfer.effectAllowed = "move";
+                onDrag?.(c.id);
+              }}
+              onDragEnd={() => onDrag?.(null)}
               // A Mac turns Control-click into a context menu instead of a click.
               onContextMenu={(e) => {
                 if (!e.ctrlKey) return;
@@ -342,6 +363,11 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed, compact
 
       {menu && menuChat && (
         <Dropdown key={menuChat.id} anchor={menu.anchor} label={`Options for ${menuChat.name}`} onClose={() => setMenu(null)}>
+          {onBeside && selected && menuChat.id !== selected && menuChat.id !== beside && (
+            <button role="menuitem" onClick={() => onBeside(menuChat.id)}>
+              Open beside <span className="key">{BESIDE_KEY}</span>
+            </button>
+          )}
           <button role="menuitem" onClick={() => void act([menuChat], menuChat.pinned ? "unpin" : "pin")}>
             {menuChat.pinned ? "Unpin" : "Pin to top"}
           </button>

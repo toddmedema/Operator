@@ -1,26 +1,90 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SyncState, type MatrixClient } from "matrix-js-sdk";
-import { buildChats } from "../chats";
+import { buildChats, type Chat } from "../chats";
 import { logout } from "../matrix";
+import { beside, close, NOTHING, replace, show, type View } from "../split";
 import { useClientVersion } from "./hooks";
 import { ChatList } from "./ChatList";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Logo } from "./Logo";
-import { RoomView } from "./RoomView";
-import { Panes } from "./sidebar";
+import { RoomView, type Draft } from "./RoomView";
+import { Panes, useOnePane } from "./sidebar";
+import { focusChat, Split, type Target } from "./Split";
 import { Verification } from "./Verification";
+
+const STACKED = "tm-split-stacked";
+
+interface PaneProps {
+  client: MatrixClient;
+  chat: Chat;
+  version: number;
+  drafts: Map<string, Draft>;
+  /** Only counts when the chat first appears. */
+  autoFocus: boolean;
+  /** Whether another chat is on screen with this one. */
+  split: boolean;
+  stacked: boolean;
+  onBack: () => void;
+  onClose: (id: string) => void;
+  onFlip: () => void;
+}
+
+// Moving between two chats must not redraw either: a redraw can scroll it while you select text to copy.
+// The callbacks never change, so only these can.
+const ChatPane = memo(
+  function ChatPane({ client, chat, version, drafts, autoFocus, split, stacked, onBack, onClose, onFlip }: PaneProps) {
+    const controls = split ? { stacked, onFlip, onClose: () => onClose(chat.id) } : undefined;
+    const problem = (why: string) => (
+      <div className="center muted">
+        {why}
+        {controls && <button onClick={controls.onClose}>Close</button>}
+      </div>
+    );
+    if (chat.failed) return problem(chat.failed);
+    return (
+      <ErrorBoundary fallback={problem("This chat couldn’t be displayed.")}>
+        <RoomView
+          client={client}
+          chat={chat}
+          version={version}
+          drafts={drafts}
+          autoFocus={autoFocus}
+          split={controls}
+          onBack={onBack}
+        />
+      </ErrorBoundary>
+    );
+  },
+  (a, b) => a.chat === b.chat && a.version === b.version && a.split === b.split && a.stacked === b.stacked,
+);
 
 export function Main({ client }: { client: MatrixClient }) {
   const version = useClientVersion(client);
   const [nickVersion, setNickVersion] = useState(0);
   const chats = useMemo(() => buildChats(client), [client, version, nickVersion]);
   // undefined until a chat is opened or closed, so the top one only opens by itself on landing.
-  const [selected, setSelected] = useState<string | null>();
-  const chat = chats.find((c) => c.id === selected);
+  const [view, setView] = useState<View>();
+  const [stacked, setStacked] = useState(() => localStorage.getItem(STACKED) === "1");
+  // Unsent text for each chat. Kept in memory only, never written to disk.
+  const [drafts] = useState(() => new Map<string, Draft>());
+  const dragged = useRef<string | null>(null);
+  const onePane = useOnePane();
   const live = client.getSyncState() === SyncState.Syncing;
+
+  const open = (view?.ids ?? []).flatMap((id) => chats.find((c) => c.id === id) ?? []);
+  const active = open.find((c) => c.id === view?.active)?.id ?? open[0]?.id ?? null;
+  const current: View = { ids: open.map((c) => c.id), active };
+  const latest = useRef(current);
+  latest.current = current;
+  // A narrow window has room for one. The other isn't rendered, so it isn't marked read unseen.
+  const shown = onePane ? open.filter((c) => c.id === active) : open;
+  const other = shown.find((c) => c.id !== active)?.id ?? null;
+
   useEffect(() => {
     // The sync cache renders first and may be out of date, so wait for the server.
-    if (selected === undefined && live) setSelected(chats.find((c) => !c.archived && !c.failed)?.id ?? null);
+    if (view !== undefined || !live) return;
+    const top = chats.find((c) => !c.archived && !c.failed);
+    setView(top ? show(NOTHING, top.id) : NOTHING);
   }, [live, chats]);
   const unread = chats.filter((c) => c.unread && !c.muted && !c.archived).length;
 
@@ -28,10 +92,41 @@ export function Main({ client }: { client: MatrixClient }) {
     document.title = unread ? `(${unread}) The Matrix` : "The Matrix";
   }, [unread]);
 
+  useEffect(() => localStorage.setItem(STACKED, stacked ? "1" : "0"), [stacked]);
+
+  /** Shows a new view and puts the cursor in `id`. A chat that is only now appearing takes it by itself. */
+  const go = (next: View, id: string | null) => {
+    setView(next);
+    if (id) focusChat(id);
+  };
+
+  const select = (id: string) => go(show(latest.current, id), id);
+
+  const openBeside = (id: string) => go(beside(latest.current, id), id);
+
+  const drop = (id: string, { pane, edge }: Target) => {
+    if (pane) return go(replace(latest.current, pane, id), id);
+    if (!edge) return select(id);
+    setStacked(edge === "top" || edge === "bottom");
+    go(beside(latest.current, id, edge === "top" || edge === "left"), id);
+  };
+
+  // These reach the chats on screen, which don't redraw to pick up new ones, so they never change.
+  const closeChats = useCallback((gone: string[]) => {
+    if (!latest.current.ids.some((id) => gone.includes(id))) return;
+    const next = close(latest.current, gone);
+    setView(next);
+    if (next.active) focusChat(next.active);
+  }, []);
+  const closeChat = useCallback((id: string) => closeChats([id]), [closeChats]);
+  const back = useCallback(() => setView(NOTHING), []);
+  const flip = useCallback(() => setStacked((value) => !value), []);
+  const activate = useCallback((id: string) => setView((v) => (v && v.active !== id ? { ...v, active: id } : v)), []);
+
   const offline = client.getSyncState() === SyncState.Error || client.getSyncState() === SyncState.Reconnecting;
 
   return (
-    <div className={`app ${chat ? "has-chat" : ""}`}>
+    <div className={`app ${shown.length ? "has-chat" : ""}`}>
       <Verification client={client} />
       {offline && <div className="banner warn">Connection lost. Retrying…</div>}
       <Panes
@@ -40,8 +135,12 @@ export function Main({ client }: { client: MatrixClient }) {
             <ChatList
               client={client}
               chats={chats}
-              selected={selected ?? null}
-              onSelect={setSelected}
+              selected={active}
+              beside={other}
+              onSelect={select}
+              onBeside={onePane ? undefined : openBeside}
+              onClose={closeChats}
+              onDrag={onePane ? undefined : (id) => (dragged.current = id)}
               onRenamed={() => setNickVersion((v) => v + 1)}
               compact={compact}
             />
@@ -61,16 +160,36 @@ export function Main({ client }: { client: MatrixClient }) {
           </>
         )}
       >
-        {chat && !chat.failed ? (
-          <ErrorBoundary key={chat.id} fallback={<div className="center muted">This chat couldn’t be displayed.</div>}>
-            <RoomView client={client} chat={chat} version={version} onBack={() => setSelected(null)} />
-          </ErrorBoundary>
-        ) : (
-          <div className="center muted">
-            {!chat && <Logo />}
-            {chat?.failed ?? "Select a chat"}
-          </div>
-        )}
+        <Split
+          active={active}
+          stacked={stacked}
+          dragged={() => dragged.current}
+          onActivate={activate}
+          onDrop={drop}
+          empty={
+            <div className="center muted">
+              <Logo />
+              Select a chat
+            </div>
+          }
+          panes={shown.map((chat) => ({
+            id: chat.id,
+            content: (
+              <ChatPane
+                client={client}
+                chat={chat}
+                version={version}
+                drafts={drafts}
+                autoFocus={chat.id === active}
+                split={shown.length > 1}
+                stacked={stacked}
+                onBack={back}
+                onClose={closeChat}
+                onFlip={flip}
+              />
+            ),
+          }))}
+        />
       </Panes>
     </div>
   );

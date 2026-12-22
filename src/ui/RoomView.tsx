@@ -4,10 +4,13 @@ import { RoomStateEvent, type MatrixClient, type MatrixEvent } from "matrix-js-s
 import { ArrowLeftIcon } from "@phosphor-icons/react/ArrowLeft";
 import { ArrowUpIcon } from "@phosphor-icons/react/ArrowUp";
 import { CircleNotchIcon } from "@phosphor-icons/react/CircleNotch";
+import { ColumnsIcon } from "@phosphor-icons/react/Columns";
 import { InfoIcon } from "@phosphor-icons/react/Info";
 import { LockSimpleIcon } from "@phosphor-icons/react/LockSimple";
 import { PaperclipIcon } from "@phosphor-icons/react/Paperclip";
+import { RowsIcon } from "@phosphor-icons/react/Rows";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
+import { XIcon } from "@phosphor-icons/react/X";
 import { XCircleIcon } from "@phosphor-icons/react/XCircle";
 import { isDisplayable, markRead, seenNotes, typingText, type Chat } from "../chats";
 import { audience, revokeBridgeTrust, type Recipient } from "../recipients";
@@ -21,18 +24,33 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { Message } from "./Message";
 import { useTypingNotice } from "./hooks";
 
+/** What you've typed into a chat and not sent yet. */
+export interface Draft {
+  text: string;
+  replyTo: MatrixEvent | null;
+  editing: MatrixEvent | null;
+}
+
+const sizeOf = (el: Element) => `${el.clientWidth}x${el.clientHeight}`;
+
 interface Props {
   client: MatrixClient;
   chat: Chat;
   version: number;
   onBack: () => void;
+  /** Where drafts wait, by room, while their chat is off screen. */
+  drafts?: Map<string, Draft>;
+  autoFocus?: boolean;
+  /** Set while another chat is on screen with this one. */
+  split?: { stacked: boolean; onFlip: () => void; onClose: () => void };
 }
 
-export function RoomView({ client, chat, version, onBack }: Props) {
+export function RoomView({ client, chat, version, onBack, drafts, autoFocus = true, split }: Props) {
   const { room } = chat;
-  const [text, setText] = useState("");
-  const [replyTo, setReplyTo] = useState<MatrixEvent | null>(null);
-  const [editing, setEditing] = useState<MatrixEvent | null>(null);
+  const [saved] = useState(() => drafts?.get(room.roomId));
+  const [text, setText] = useState(saved?.text ?? "");
+  const [replyTo, setReplyTo] = useState<MatrixEvent | null>(saved?.replyTo ?? null);
+  const [editing, setEditing] = useState<MatrixEvent | null>(saved?.editing ?? null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -41,8 +59,10 @@ export function RoomView({ client, chat, version, onBack }: Props) {
   const [changed, setChanged] = useState<string[]>([]);
   // The info button, while the recipient list it opens is showing.
   const [info, setInfo] = useState<HTMLElement | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
+  const size = useRef("");
   const anchor = useRef<number | null>(null);
   const declared = room.hasEncryptionStateEvent();
   const [encrypted, setEncrypted] = useState<boolean | null>(null);
@@ -91,6 +111,28 @@ export function RoomView({ client, chat, version, onBack }: Props) {
     if (events.length < 24) void loadOlder(48);
   }, [room]);
 
+  useEffect(() => {
+    if (text || replyTo || editing) drafts?.set(room.roomId, { text, replyTo, editing });
+    else drafts?.delete(room.roomId);
+  }, [drafts, room, text, replyTo, editing]);
+
+  // A draft that comes back carries on from its end, not its start.
+  useLayoutEffect(() => {
+    if (saved?.text) box.current?.setSelectionRange(saved.text.length, saved.text.length);
+  }, []);
+
+  // A chat that changes size, as when another opens beside it, keeps its newest message in view.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      size.current = sizeOf(el);
+      if (stuck.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   // Keep the view at the bottom for new messages, and in place when older ones load above.
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -122,7 +164,7 @@ export function RoomView({ client, chat, version, onBack }: Props) {
         ? { userId, leave: await isOneToOne(client, room, userId) }
         : await blockTarget(client, room);
       if (!target) return setError("To block someone in this group, use the block button on one of their messages.");
-      if ((await confirmAndBlock(client, room, target.userId, target.leave)) === "left") onBack();
+      if ((await confirmAndBlock(client, room, target.userId, target.leave)) === "left") (split?.onClose ?? onBack)();
     } catch (e: any) {
       setError(e?.data?.error ?? e?.message ?? "Could not block");
     }
@@ -275,6 +317,21 @@ export function RoomView({ client, chat, version, onBack }: Props) {
             <InfoIcon size={18} aria-hidden="true" />
           </button>
         )}
+        {split && (
+          <div className="pane-tools">
+            <button
+              className="flip"
+              title={split.stacked ? "Side by side" : "Stack"}
+              aria-label={split.stacked ? "Side by side" : "Stack"}
+              onClick={split.onFlip}
+            >
+              {split.stacked ? <ColumnsIcon size={18} aria-hidden="true" /> : <RowsIcon size={18} aria-hidden="true" />}
+            </button>
+            <button title="Close" aria-label="Close" onClick={split.onClose}>
+              <XIcon size={18} aria-hidden="true" />
+            </button>
+          </div>
+        )}
       </header>
       {info && (
         <Dropdown anchor={info} role="dialog" label="Eligible recipients" onClose={() => setInfo(null)}>
@@ -329,7 +386,9 @@ export function RoomView({ client, chat, version, onBack }: Props) {
         ref={scroller}
         onScroll={(e) => {
           const el = e.currentTarget;
-          stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+          // A scroll still on its way when the chat changes size says nothing about where you meant to be.
+          if (!size.current || size.current === sizeOf(el))
+            stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
           if (el.scrollTop < 100) void loadOlder();
         }}
         // Images have no height until they load, which would push the newest message out of view.
@@ -404,11 +463,13 @@ export function RoomView({ client, chat, version, onBack }: Props) {
           )}
           <div className="compose-row">
             <textarea
+              ref={box}
               rows={Math.min(6, text.split("\n").length)}
               value={text}
-              placeholder="Message"
+              // With two chats up, the box says which one it sends to.
+              placeholder={split ? `Message ${chat.name}` : "Message"}
               aria-label="Message"
-              autoFocus
+              autoFocus={autoFocus}
               onChange={(e) => {
                 setText(e.target.value);
                 // Rewriting an old message is not something for others to wait on.
