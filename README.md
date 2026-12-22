@@ -29,6 +29,7 @@ Without that, older encrypted messages stay unreadable.
   this browser when first searched, newest first, with matches showing as they're found (a long chat takes a while),
   and saved encrypted, so that after a reload only what's new is fetched. It matches parts of words, ignoring capitals
   and accents, and every word has to appear. Messages this browser has no key for can't be searched, and it says how many.
+  A result that was sent unencrypted in an encrypted chat is marked with a warning.
 - Press Enter to also search your other chats through your homeserver; your search text is sent to it only then. It
   finds whole words in **unencrypted** messages in chats you're in. Encrypted chats you haven't opened aren't searched.
 - A search result opens the chat at that message without marking anything read; **Jump to latest** goes back. Old
@@ -51,10 +52,10 @@ Without that, older encrypted messages stay unreadable.
   Emoji and names are bundled with the app, so nothing is fetched. Which ones you used is kept only in this browser,
   until you sign out.
 - ⌘K (Ctrl+K on Windows and Linux) opens a search in the middle of the window, archived chats included. **Chats**
-  come first, matched by name, network and latest message as you type. **Messages** follow: pick **Search messages**,
-  or press ⌘↩ (Ctrl+↩), to search every chat's history through your homeserver, which can't read encrypted messages.
-  Your search text is sent to it only then. The search box also searches open chats' encrypted history; ⌘K doesn't.
-  The chats then fold to the first few, to make room.
+  come first, matched by name, network and latest message as you type. **Messages** follow: the history of the chats you
+  have open is searched as you type, encrypted messages included, as by the search box but from the first character.
+  For your other chats, pick **Search other chats** or press ⌘↩ (Ctrl+↩). Your homeserver does that one, can't read
+  encrypted messages, and is sent your search text only then.
   Arrows and Enter, or a click, open a chat or a message. Escape clears the search, then closes it.
   A Mac's Ctrl+K still deletes to the end of the line in the message box.
 - Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to

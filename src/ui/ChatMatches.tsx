@@ -3,7 +3,8 @@ import type { MatrixClient, Room } from "matrix-js-sdk";
 import { when, type Chat } from "../chats";
 import { keyRestores } from "../matrix";
 import { excerpt, fold } from "../search";
-import { transcriptOf, type Line } from "../transcript";
+import { transcriptOf, type Line, type Transcript } from "../transcript";
+import { Unencrypted } from "./Search";
 
 const reason = (e: any): string => e?.data?.error ?? e?.message ?? "Try again in a moment.";
 
@@ -51,6 +52,27 @@ export function useTranscripts(client: MatrixClient, rooms: Room[], active: bool
   return { errors, retry: () => setTries((n) => n + 1) };
 }
 
+/** How far the search of these chats has got, or what came of it. */
+export function progress(transcripts: Transcript[], matches: number): string {
+  const reading = transcripts.filter((t) => !t.complete);
+  if (reading.length) {
+    // Everything sent since this has been searched, in every one of them.
+    const oldest = Math.max(...reading.map((t) => t.oldest));
+    const back = oldest
+      ? ` back to ${new Date(oldest).toLocaleDateString([], { month: "short", year: "numeric" })}`
+      : "";
+    return `Searching…${back}`;
+  }
+  if (transcripts.some((t) => t.behind)) return "Checking for new messages…";
+  const two = transcripts.length > 1;
+  const done = matches
+    ? `Searched ${two ? "both chats" : "the whole chat"}.`
+    : `No matches in ${two ? "either chat" : "the whole chat"}.`;
+  const unreadable = transcripts.reduce((sum, t) => sum + t.unreadable, 0);
+  if (!unreadable) return done;
+  return `${done} ${unreadable} ${unreadable === 1 ? "message" : "messages"} couldn’t be decrypted.`;
+}
+
 interface Props {
   client: MatrixClient;
   chat: Chat;
@@ -76,10 +98,6 @@ export function ChatMatches({ client, chat, term, first, error, open, onOpen, on
   const lines = transcript.find(words);
   const shown = lines.slice(0, first + extra);
   const me = client.getSafeUserId();
-  const { complete, behind, unreadable, oldest } = transcript;
-  const back = oldest
-    ? ` back to ${new Date(oldest).toLocaleDateString([], { month: "short", year: "numeric" })}`
-    : "";
 
   return (
     <>
@@ -98,6 +116,11 @@ export function ChatMatches({ client, chat, term, first, error, open, onOpen, on
                   <span className="time">{when(line.ts)}</span>
                 </span>
                 <span className="excerpt">
+                  {line.plain && chat.room.hasEncryptionStateEvent() && (
+                    <>
+                      <Unencrypted />{" "}
+                    </>
+                  )}
                   {excerpt(line.text, words, true).map((part, i) =>
                     part.hit ? <mark key={i}>{part.text}</mark> : part.text,
                   )}
@@ -122,16 +145,8 @@ export function ChatMatches({ client, chat, term, first, error, open, onOpen, on
               Try again
             </button>
           </>
-        ) : !complete ? (
-          `Searching…${back}`
-        ) : behind ? (
-          "Checking for new messages…"
         ) : (
-          <>
-            {lines.length ? "Searched the whole chat." : "No matches in the whole chat."}
-            {unreadable > 0 &&
-              ` ${unreadable} ${unreadable === 1 ? "message" : "messages"} couldn’t be decrypted.`}
-          </>
+          progress([transcript], lines.length)
         )}
       </li>
     </>

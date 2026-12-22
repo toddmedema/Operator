@@ -167,7 +167,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   return (
     <div className={`app ${shown.length ? "has-chat" : ""}`}>
       <Verification client={client} />
-      <Spotlight client={client} chats={chats} onSelect={select} onOpenMessage={openMessage} />
+      <Spotlight client={client} chats={chats} open={[active, other]} onSelect={select} onOpenMessage={openMessage} />
       {offline && <div className="banner warn">Connection lost. Retrying…</div>}
       <Panes
         sidebar={(compact) => (

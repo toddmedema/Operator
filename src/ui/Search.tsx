@@ -80,8 +80,26 @@ export const endNote = (search: Search) =>
     ? "No older results. Encrypted messages aren’t searched."
     : "No messages found. Encrypted messages aren’t searched, and only whole words match.";
 
+/** Goes with a found message that was sent unencrypted in an encrypted chat. */
+export const Unencrypted = () => (
+  <Mark className="shield" label="Sent without encryption">
+    <WarningIcon size={13} weight="fill" />
+  </Mark>
+);
+
+interface HitProps {
+  client: MatrixClient;
+  chat: Chat;
+  hit: Pick<Hit, "sender" | "senderName" | "ts" | "text">;
+  words: string[];
+  /** Marks parts of words too, as the search of the open chats matches them. */
+  anywhere?: boolean;
+  /** Whether it was sent unencrypted, as everything the homeserver can find was. */
+  plain?: boolean;
+}
+
 /** A found message: its chat, when it was sent, and who said what around the match. */
-export function HitText({ client, chat, hit, words }: { client: MatrixClient; chat: Chat; hit: Hit; words: string[] }) {
+export function HitText({ client, chat, hit, words, anywhere, plain = true }: HitProps) {
   const who =
     hit.sender === client.getSafeUserId() ? "You" : (chat.room.getMember(hit.sender)?.name ?? hit.senderName ?? hit.sender);
   return (
@@ -91,13 +109,8 @@ export function HitText({ client, chat, hit, words }: { client: MatrixClient; ch
         <span className="time">{when(hit.ts)}</span>
       </span>
       <span className="excerpt">
-        {/* Only unencrypted messages can be found, which in an encrypted chat is worth a warning. */}
-        {chat.room.hasEncryptionStateEvent() && (
-          <Mark className="shield" label="Sent without encryption">
-            <WarningIcon size={13} weight="fill" />
-          </Mark>
-        )}{" "}
-        {who}: {excerpt(hit.text, words).map((part, i) => (part.hit ? <mark key={i}>{part.text}</mark> : part.text))}
+        {plain && chat.room.hasEncryptionStateEvent() && <Unencrypted />}{" "}
+        {who}: {excerpt(hit.text, words, anywhere).map((part, i) => (part.hit ? <mark key={i}>{part.text}</mark> : part.text))}
       </span>
     </span>
   );

@@ -19,6 +19,8 @@ export interface Line {
   sender: string;
   ts: number;
   text: string;
+  /** Set if these words were sent without encryption. */
+  plain?: boolean;
 }
 
 /** A message, or a new wording of one, ready to be matched against. */
@@ -63,6 +65,8 @@ export class Transcript {
   private retried = 0;
   private restores = 0;
   private queue: Promise<unknown> = Promise.resolve();
+  /** Everyone waiting on a turn, so that all of them hear of what any turn reads. */
+  private watchers = new Set<() => void>();
   private matches?: { key: string; lines: Line[] };
   /** Whether everything back to the start has been read. */
   complete = false;
@@ -89,11 +93,14 @@ export class Transcript {
    * means keys have arrived.
    */
   update(wanted: () => boolean, changed: () => void, restores = 0): Promise<void> {
-    return this.inTurn(async () => {
+    this.watchers.add(changed);
+    // So that a second search of this chat fills in while the first one is still reading.
+    const tell = () => this.watchers.forEach((watcher) => watcher());
+    const turn = this.inTurn(async () => {
       if (!wanted()) return;
-      if (await this.load()) changed();
-      if (this.known.size || this.complete) await this.readNewer(wanted, changed);
-      await this.retry(wanted, changed, restores);
+      if (await this.load()) tell();
+      if (this.known.size || this.complete) await this.readNewer(wanted, tell);
+      await this.retry(wanted, tell, restores);
       await this.save();
       while (!this.complete && wanted()) {
         let page;
@@ -106,13 +113,14 @@ export class Transcript {
           continue;
         }
         this.resumed = false;
-        await this.read(page.events, changed);
+        await this.read(page.events, tell);
         this.token = page.next;
         this.complete = !page.next;
         await this.save();
-        changed();
+        tell();
       }
     });
+    return turn.finally(() => void this.watchers.delete(changed));
   }
 
   /** Takes out a deleted message, from the disk too. */
@@ -151,7 +159,7 @@ export class Transcript {
       }
       if (!words.every((word) => now.folded.includes(word))) continue;
       const { eventId, sender, ts } = message;
-      lines.push({ eventId, sender, ts, text: now.text });
+      lines.push({ eventId, sender, ts, text: now.text, plain: now.plain });
     }
     lines.sort((a, b) => b.ts - a.ts);
     this.matches = { key, lines };
@@ -169,7 +177,12 @@ export class Transcript {
     if (this.loaded) return false;
     let found = false;
     try {
-      const pieces = await readHistory(this.roomId);
+      let pieces = await readHistory(this.roomId);
+      // Saved without saying which words were sent unencrypted: read again, or their warning is lost.
+      if (pieces.some((p) => p.entries.some((e) => Array.isArray(e) && typeof e[3] === "string" && e.length < 6))) {
+        await dropHistory(this.roomId);
+        pieces = [];
+      }
       for (const piece of pieces) {
         for (const entry of piece.entries) this.apply(entry);
         this.token = piece.token;
@@ -217,13 +230,13 @@ export class Transcript {
   private everything(): Entry[] {
     const entries: Entry[] = [];
     const written = new Set<string>();
-    for (const { eventId, sender, ts, text } of this.messages.values()) {
-      entries.push([eventId, sender, ts, text]);
+    for (const { eventId, sender, ts, text, plain } of this.messages.values()) {
+      entries.push([eventId, sender, ts, text, null, plain ? 1 : 0]);
       written.add(eventId);
     }
     for (const [target, edits] of this.edits) {
-      for (const { eventId, sender, ts, text } of edits.values()) {
-        entries.push([eventId, sender, ts, text, target]);
+      for (const { eventId, sender, ts, text, plain } of edits.values()) {
+        entries.push([eventId, sender, ts, text, target, plain ? 1 : 0]);
         written.add(eventId);
       }
     }
@@ -254,14 +267,14 @@ export class Transcript {
       this.sealed.set(id, entry);
       return entry;
     }
-    const [id, sender, ts = 0, text, target] = entry;
+    const [id, sender, ts = 0, text, target, plain] = entry;
     this.known.add(id);
     this.sealed.delete(id);
     if (sender === null) this.drop(target!);
     if (!sender || text === undefined) return entry;
     // The words of something deleted must not reach the disk.
     if (this.removed.has(id) || (target && this.removed.has(target))) return [id];
-    const wording: Wording = { eventId: id, sender, ts, text, folded: fold(text) };
+    const wording: Wording = { eventId: id, sender, ts, text, folded: fold(text), plain: !!plain };
     if (!target) this.messages.set(id, wording);
     else this.edits.set(target, (this.edits.get(target) ?? new Map<string, Wording>()).set(id, wording));
     return entry;
@@ -359,7 +372,8 @@ export class Transcript {
     if (typeof text !== "string") return this.learn([id]);
     const answers = event.getWireContent()["m.relates_to"]?.["m.in_reply_to"] ?? content["m.relates_to"]?.["m.in_reply_to"];
     if (answers) text = stripReplyFallback(text as string);
-    this.learn(edited ? [id, String(data.sender), ts, text as string, edited] : [id, String(data.sender), ts, text as string]);
+    const plain = data.type === "m.room.encrypted" ? 0 : 1;
+    this.learn([id, String(data.sender), ts, text as string, edited ?? null, plain]);
   }
 }
 

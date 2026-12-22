@@ -319,3 +319,47 @@ test("saved history follows deletions, and leaving a chat", async () => {
   await vi.waitFor(() => expect(saved()).toEqual(["history:!a"]));
   expect(found(transcriptOf(client, "!a"), "secret")).toEqual([]);
 });
+
+test("words sent without encryption are told apart, and stay so after a reload", async () => {
+  const { client } = server([
+    event("$open", "tea at four"),
+    sealed("$secret", "tea at five"),
+    // Encrypted, then reworded without: it is the new words that are shown.
+    sealed("$reworded", "tea at six"),
+    edit("$edit", "$reworded", "tea at seven"),
+  ]);
+  const plain = (transcript) => transcript.find(["tea"]).map((line) => [line.eventId, line.plain]);
+  const expected = [["$reworded", true], ["$secret", false], ["$open", true]];
+  const transcript = new Transcript(client, "!a");
+  await transcript.update(always, () => {});
+  expect(plain(transcript)).toEqual(expected);
+
+  const reloaded = new Transcript(client, "!a");
+  await reloaded.update(always, () => {});
+  expect(plain(reloaded)).toEqual(expected);
+});
+
+test("history saved without saying which words were unencrypted is read again", async () => {
+  const { client, authedRequest } = server([event("$a", "tea")]);
+  const old = { entries: [["$a", "@alice:test", 1, "tea"]], complete: true, oldest: 1 };
+  await keepSealed("history:!a 000000000", [new TextEncoder().encode(JSON.stringify(old))]);
+
+  const transcript = new Transcript(client, "!a");
+  await transcript.update(always, () => {});
+  expect(authedRequest).toHaveBeenCalled();
+  expect(transcript.find(["tea"])[0].plain).toBe(true);
+  expect(written()).toContain('["$a","@alice:test",');
+  expect(written()).toContain('"tea",null,1]');
+});
+
+test("a second search of a chat hears of what the first one reads", async () => {
+  const events = Array.from({ length: 9 }, (_, i) => event(`$${i}`, `note ${i}`));
+  const { client } = server(events);
+  const transcript = new Transcript(client, "!a");
+  const second = vi.fn(() => transcript.find(["note"]).length);
+  const one = transcript.update(always, () => {});
+  const two = transcript.update(always, second);
+  await one;
+  expect(second.mock.results.map((r) => r.value)).toContain(3);
+  await two;
+});
