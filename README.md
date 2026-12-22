@@ -22,7 +22,9 @@ Without that, older encrypted messages stay unreadable.
 - One list. No People/Rooms split, no network sidebar. Spaces are not listed. Bridged chats show a small network label.
 - Every invite is accepted automatically.
 - Opening the app opens the chat at the top of the list, once the server has answered, and marks it read.
-- Per chat (⋯, shown when you point at it) or in bulk (Select): pin, mute, mark read or unread, archive, rename, leave.
+- Per chat (⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
+  select several and do any of these but rename to all of them.
+- Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
   Archived chats stay archived when new messages arrive.
 - Custom names are kept only in this browser and are lost when you sign out.
