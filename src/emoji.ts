@@ -84,8 +84,9 @@ export function searchEmoji(query: string, limit = Infinity): Match[] {
     const named = () => emoji.names.find((n) => n.includes(terms[0] ?? q)) ?? emoji.names[0]!;
     if (emoji === exact) name = q;
     else if (emoji.names.includes(q)) [name, rank] = [q, 1];
-    // Two letters are more likely the start of a name than a country code, so those flags wait their turn.
-    else if (emoji.words.includes(q)) [name, rank] = [named(), emoji.group === 9 && q.length === 2 ? 3.5 : 2];
+    // Two letters are more likely the start of a name than a keyword, like the "fi" of Wi-Fi or a country code.
+    else if (emoji.words.includes(q))
+      [name, rank] = [named(), q.length === 2 && !commonness.has(emoji.char) ? 3.5 : 2];
     // A long description that's only a second name, like :smiling_face_with_closed_eyes:, goes after the rest.
     else if ((name = emoji.names.find((n) => n.startsWith(q))))
       rank = name !== emoji.names[0] && name.split("_").length > 3 ? 3.2 : 3;

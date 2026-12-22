@@ -56,6 +56,8 @@ test("among equal matches the much-used come first", () => {
   expect(chars("ca", Infinity)).toContain("🇨🇦");
   // A flag's own name still wins.
   expect(chars("de")[0]).toBe("🇩🇪");
+  // Nor a keyword it happens to be, like the "fi" of Wi-Fi.
+  expect(chars("fi")[0]).toBe("🔥");
 });
 
 test("a colon starts a name only where one could be", () => {
