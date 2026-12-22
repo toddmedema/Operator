@@ -134,3 +134,14 @@ test("narrow widths snap to icons only, the rest stay readable", () => {
   expect(snapWidth(5000)).toBe(600);
   expect(snapWidth(500, 400)).toBe(400);
 });
+
+test("only a new chat gets the New chip, before its preview, and an unverified tooltip on its network label", () => {
+  list({ chats: [chat("Ann", { network: "WhatsApp" }), chat("Ben", { network: "WhatsApp", isNew: true, preview: "Hi" })] });
+  const labels = (name) => [...row(name).querySelectorAll(".net")].map((n) => n.textContent);
+  expect(labels("Ann")).toEqual(["WhatsApp"]);
+  expect(labels("Ben")).toEqual(["WhatsApp"]);
+  expect(row("Ann").querySelector(".net").title).toBe("");
+  expect(row("Ben").querySelector(".net").title).toMatch(/Unverified/);
+  expect(row("Ann").querySelector(".new-chip")).toBeNull();
+  expect(row("Ben").querySelector(".new-chip").nextElementSibling.textContent).toBe("Hi");
+});

@@ -3,6 +3,7 @@
   --bg: #fff; --side: #f5f6f8; --line: #e3e6ea; --text: #17191c; --dim: #6b7280;
   --accent: #0a7d63; --on: #e2f1ed; --warn: #fff3cd; --bad: #c0362c; --theirs: #eef0f3; --mine: #d2ebe4; --caution: #b45309;
   --pop: #fff; --shadow: rgb(0 0 0 / .18);
+  --thumb: color-mix(in srgb, var(--text) 30%, transparent);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -67,7 +68,8 @@ aside footer button { flex: none; }
 .bulk button { font-size: 12px; padding: 3px 8px; }
 .push { margin-left: auto; }
 
-.chats { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
+/* Each scrollbar's track takes the colour of the pane behind it, so only the thumb shows. */
+.chats { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 0; scrollbar-color: var(--thumb) var(--side); }
 .chats li { position: relative; display: flex; align-items: center; content-visibility: auto; contain-intrinsic-size: auto 58px; }
 .chats li.on { background: var(--on); }
 .chats li.picked { background: color-mix(in srgb, var(--accent) 20%, var(--side)); }
@@ -117,7 +119,7 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 .room { height: 100%; display: flex; flex-direction: column; }
 .room header { display: flex; gap: 10px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); }
 .back { display: none; padding: 6px; }
-.timeline { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px; overflow-anchor: none; display: flex; flex-direction: column; }
+.timeline { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px; overflow-anchor: none; display: flex; flex-direction: column; scrollbar-color: var(--thumb) var(--bg); }
 /* Sits a short chat on the composer. Unlike justify-content: flex-end, a long one still scrolls. */
 .timeline::before { content: ""; margin-top: auto; }
 .older { display: block; margin: 0 auto; }
@@ -186,6 +188,7 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 }
 .flags:empty { display: none; }
 .new-mark { color: var(--accent); margin-left: 4px; }
+.new-chip { font-size: 10px; font-weight: 600; line-height: 16px; border-radius: 6px; padding: 0 6px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: color-mix(in srgb, var(--accent) 75%, var(--text)); }
 .blocked li { justify-content: space-between; gap: 8px; padding: 8px 12px; }
 .chats[hidden] { display: none; }
 .tabs button { padding: 5px 8px; }

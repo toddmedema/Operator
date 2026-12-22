@@ -11,7 +11,6 @@ import { applyAction, setNickname, type Action, type Chat } from "../chats";
 import { Avatar, roomAvatar } from "./Avatar";
 import { Dropdown } from "./Dropdown";
 import { Mark } from "./Mark";
-import { NewMark } from "./NewMark";
 
 type Filter = "all" | "unread" | "archived" | "blocked";
 
@@ -252,17 +251,26 @@ export function ChatList({ client, chats, selected, onSelect, onRenamed, compact
                     )}
                     {c.name}
                   </span>
-                  {c.isNew && <NewMark />}
                   <span className="time">{when(c.ts)}</span>
                 </span>
                 <span className="row">
+                  {c.isNew && (
+                    <Mark className="new-chip" label="New contact: you haven't replied yet">
+                      New
+                    </Mark>
+                  )}
                   <span className="preview">{c.preview}</span>
                   {c.muted && (
                     <Mark className="muted" label="Muted">
                       <BellSlashIcon size={14} weight="fill" />
                     </Mark>
                   )}
-                  {c.network && <span className="net" title="Unverified network label supplied by the room">? {c.network}</span>}
+                  {c.network && (
+                    // A stranger's room can claim any network. The New chip flags those, and hovering says why.
+                    <span className="net" title={c.isNew ? "Unverified network label supplied by the room" : undefined}>
+                      {c.network}
+                    </span>
+                  )}
                   {c.unread && <span className={`badge ${c.highlight ? "hl" : ""}`}>{c.count || ""}</span>}
                 </span>
               </span>

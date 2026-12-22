@@ -19,7 +19,7 @@ Without that, older encrypted messages stay unreadable.
 
 ## What differs from Element
 
-- One list. No People/Rooms split, no network sidebar. Spaces are not listed. A ? marks a network label supplied by the room. Anyone allowed to edit room state can claim a bridge.
+- One list. No People/Rooms split, no network sidebar. Spaces are not listed. Bridged chats show the network name the room supplies. Anyone allowed to edit room state can claim a bridge, so for new contacts the chat header and a tooltip call the label unverified.
 - Every invite is accepted automatically, once the server has confirmed it is still open.
 - Opening the app opens the chat at the top of the list, once the server has answered, and marks it read.
 - Per chat (⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
@@ -28,7 +28,7 @@ Without that, older encrypted messages stay unreadable.
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
   Archived chats stay archived when new messages arrive.
 - Custom names are kept only in this browser and are lost when you sign out.
-- Chats started by someone else's invite show a new-contact icon until you send a new message or mark them as known.
+- Chats started by someone else's invite show a "New" chip before the message preview (and an icon in the chat header) until you send a new message or mark them as known.
   A local fallback keeps the warning visible while the homeserver write is pending or fails. This covers invites
   this app accepts, not ones accepted earlier in another app.
 - Block someone from a chat's ⋯ menu, the new-contact banner or the block button on a message. It uses Matrix's ignore list,
