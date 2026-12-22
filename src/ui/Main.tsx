@@ -5,6 +5,7 @@ import { logout } from "../matrix";
 import { useClientVersion } from "./hooks";
 import { ChatList } from "./ChatList";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { Logo } from "./Logo";
 import { RoomView } from "./RoomView";
 import { Verification } from "./Verification";
 
@@ -53,7 +54,10 @@ export function Main({ client }: { client: MatrixClient }) {
               <RoomView client={client} chat={chat} version={version} onBack={() => setSelected(null)} />
             </ErrorBoundary>
           ) : (
-            <div className="center muted">{chat?.failed ?? "Select a chat"}</div>
+            <div className="center muted">
+              {!chat && <Logo />}
+              {chat?.failed ?? "Select a chat"}
+            </div>
           )}
         </main>
       </div>

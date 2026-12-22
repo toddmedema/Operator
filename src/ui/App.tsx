@@ -4,6 +4,7 @@ import { completeSso } from "../login";
 import { finishLogout, firstSync, logout, startClient, wipeLocalData } from "../matrix";
 import { loadSession, saveSession, type Session } from "../session";
 import { Login } from "./Login";
+import { Logo } from "./Logo";
 import { Main } from "./Main";
 
 type State =
@@ -91,6 +92,7 @@ export function App() {
     case "loading":
       return (
         <div className="center">
+          <Logo />
           <p>{state.note}</p>
           {stuck && (
             <>
@@ -104,7 +106,12 @@ export function App() {
         </div>
       );
     case "elsewhere":
-      return <div className="center">The app is already open in another tab. Close it, then reload this one.</div>;
+      return (
+        <div className="center">
+          <Logo />
+          The app is already open in another tab. Close it, then reload this one.
+        </div>
+      );
     case "login":
       return <Login onSession={signedIn} />;
     case "ready":
@@ -112,6 +119,7 @@ export function App() {
     case "error":
       return (
         <div className="center">
+          <Logo />
           <p className="error">{state.note}</p>
           <button onClick={() => window.location.reload()}>Retry</button>
           <button onClick={() => void logout(null)}>Sign out and clear this browser</button>

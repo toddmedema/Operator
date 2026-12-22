@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { loginFlows, passwordLogin, resolveHomeserver, startSso } from "../login";
 import type { Session } from "../session";
+import { Logo } from "./Logo";
 
 export function Login({ onSession }: { onSession: (s: Session) => void }) {
   const [server, setServer] = useState("matrix.org");
@@ -25,6 +26,7 @@ export function Login({ onSession }: { onSession: (s: Session) => void }) {
 
   return (
     <div className="center">
+      <Logo />
       <h1>Sign in to Matrix</h1>
       {!found ? (
         <form
