@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { encodeRecoveryKey } from "matrix-js-sdk/lib/crypto-api/recovery-key.js";
-import { finishLogout, logout, unlockWithRecoveryKey } from "../src/matrix";
+import { finishLogout, logout, unlockWithRecoveryKey, wipeLocalData } from "../src/matrix";
 import { loadMedia } from "../src/media";
 import { encryptAttachment } from "matrix-encrypt-attachment";
 import { completeSso, startSso } from "../src/login";
@@ -38,6 +38,21 @@ function browser() {
   vi.stubGlobal("localStorage", api);
   vi.stubGlobal("sessionStorage", api);
 }
+
+test("signing out forgets what was only kept for this browser tab, such as the search", async () => {
+  browser();
+  const kept = new Map([["tm-list-search", "Alice"]]);
+  vi.stubGlobal("sessionStorage", { clear: () => kept.clear() });
+  vi.stubGlobal("indexedDB", {
+    deleteDatabase: () => {
+      const req = {};
+      queueMicrotask(() => req.onsuccess());
+      return req;
+    },
+  });
+  await wipeLocalData();
+  expect(kept.size).toBe(0);
+});
 
 test.each(["onblocked", "onerror"])("logout retries %s deletion and reports failed revocation", async (failure) => {
   browser();

@@ -311,6 +311,7 @@ export async function wipeLocalData(): Promise<void> {
   const results = await Promise.allSettled([clearSession(), ...Array.from(names, deleteDatabase), clearAvatarCache()]);
   for (const result of results) if (result.status === "rejected") throw result.reason;
   localStorage.clear();
+  sessionStorage.clear();
 }
 
 // Retry after navigation if an SDK handle prevented immediate deletion.

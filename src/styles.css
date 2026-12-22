@@ -178,10 +178,14 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 .context { display: flex; align-items: center; gap: 8px; padding: 3px 3px 3px 14px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 12px; }
 .context span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .compose-row { display: flex; gap: 4px; align-items: flex-end; padding-right: 3px; }
-/* Pasted images, above the text until they're sent. */
+/* Attached and pasted files, above the text until they're sent. */
 .staged { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 14px 4px; }
-.staged figure { position: relative; margin: 0; min-width: 48px; }
+.staged figure { position: relative; margin: 0; min-width: 48px; max-width: 100%; }
 .staged img { display: block; height: 72px; max-width: 180px; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; }
+.staged .file { display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: 72px; max-width: 220px; padding: 0 16px 0 10px; border: 1px solid var(--line); border-radius: 8px; }
+.staged .file svg { flex: none; }
+.staged .file > span { display: grid; min-width: 0; }
+.staged .file > span > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .composer .staged button { position: absolute; top: -8px; right: -8px; width: 22px; height: 22px; background: var(--pop); box-shadow: 0 1px 4px var(--shadow); }
 /* Grows with wrapped text too, up to six lines; elsewhere `rows` counts the typed line breaks. The clear
    border stays put while the text scrolls, so long drafts never run into the field's edge. */
@@ -191,9 +195,7 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 .composer button, .attach { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--dim); }
 .compose-row .emoji-open, .compose-row .attach, .compose-row .send { margin-bottom: 3px; }
 .attach { position: relative; cursor: pointer; }
-.context button:hover, .emoji-open:is(:hover, [aria-expanded=true]), .attach:hover:not(:has(input:disabled)) { background: var(--theirs); color: var(--text); }
-.attach:has(input:disabled) { cursor: default; }
-.attach:has(input:disabled) svg:not(.spin) { opacity: .4; }
+.context button:hover, .emoji-open:is(:hover, [aria-expanded=true]), .attach:hover { background: var(--theirs); color: var(--text); }
 .attach input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .composer .send { background: var(--accent); color: var(--bg); }
 .composer .send:hover:not(:disabled) { filter: brightness(1.12); }

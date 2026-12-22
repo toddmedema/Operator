@@ -17,6 +17,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
+  sessionStorage.clear();
   vi.restoreAllMocks();
   Object.assign(URL, { createObjectURL, revokeObjectURL });
 });
@@ -79,7 +81,7 @@ test("an image alone can be sent with the button, or taken out again", async () 
   const send = screen.getByRole("button", { name: "Send" });
   paste([image()]);
   expect(send.disabled).toBe(false);
-  await press(screen.getByRole("button", { name: "Remove image" }));
+  await press(screen.getByRole("button", { name: "Remove image.png" }));
   expect(staged()).toBe(0);
   expect(send.disabled).toBe(true);
   expect(document.activeElement).toBe(box());
@@ -126,7 +128,7 @@ test("a reply carries the image when there are no words, and an edit takes no im
   await press(screen.getAllByRole("button", { name: "Edit" })[0]);
   paste([image()]);
   expect(staged()).toBe(0);
-  screen.getByText("Cancel the edit before pasting an image.");
+  screen.getByText("Cancel the edit before adding a file.");
   await press(screen.getByRole("button", { name: "Cancel" }));
 
   await press(screen.getAllByRole("button", { name: "Reply" })[0]);
@@ -140,4 +142,57 @@ test("an image type the app won't draw is turned away with a reason", async () =
   paste([image("logo.svg", "image/svg+xml")]);
   expect(staged()).toBe(0);
   screen.getByText(/can’t be pasted/);
+});
+
+const pick = (files, i = 0) => fireEvent.change(within(panes()[i]).getByLabelText("Attach files"), { target: { files } });
+const file = (name, type) => new File(["x".repeat(2000)], name, { type });
+
+test("attached files wait like pasted images, and go with Enter", async () => {
+  const { uploadContent, sent } = await start();
+  pick([file("report.pdf", "application/pdf"), file("cat.png", "image/png")]);
+  expect(staged()).toBe(2);
+  // Only a picture gets a preview; anything else is named, with its size.
+  expect(panes()[0].querySelectorAll(".staged img")).toHaveLength(1);
+  screen.getByText("report.pdf");
+  screen.getByText("2 KB");
+  expect(document.activeElement).toBe(box());
+  expect(uploadContent).not.toHaveBeenCalled();
+  expect(sent()).toEqual([]);
+
+  type("as promised");
+  await enter();
+  expect(sent()).toEqual([
+    ["!Alice Example", "m.file", "report.pdf"],
+    ["!Alice Example", "m.image", "cat.png"],
+    ["!Alice Example", "m.text", "as promised"],
+  ]);
+  expect(staged()).toBe(0);
+});
+
+test("a picture the app won't draw can still be attached, without a preview", async () => {
+  await start();
+  pick([file("logo.svg", "image/svg+xml")]);
+  expect(staged()).toBe(1);
+  expect(panes()[0].querySelector(".staged img")).toBeNull();
+});
+
+test("an edit takes no attachment", async () => {
+  const { uploadContent } = await start();
+  await press(screen.getAllByRole("button", { name: "Edit" })[0]);
+  pick([file("report.pdf", "application/pdf")]);
+  expect(staged()).toBe(0);
+  screen.getByText("Cancel the edit before adding a file.");
+  expect(uploadContent).not.toHaveBeenCalled();
+});
+
+test("Send shows that files are on their way, and more can be attached meanwhile", async () => {
+  let finish;
+  await start({ uploadContent: () => new Promise((resolve) => (finish = resolve)) });
+  pick([file("big.zip", "application/zip")]);
+  await enter();
+  expect(screen.getByRole("button", { name: "Uploading…" }).disabled).toBe(true);
+  pick([file("next.zip", "application/zip")]);
+  expect(staged()).toBe(1);
+  expect(screen.getByRole("button", { name: "Send" }).disabled).toBe(false);
+  await act(async () => finish({ content_uri: "mxc://test/big" }));
 });
