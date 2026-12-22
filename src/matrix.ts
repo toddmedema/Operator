@@ -106,21 +106,46 @@ export function autoAccept(client: MatrixClient) {
 export interface RestoreStatus {
   kind: "working" | "done" | "failed";
   text: string;
+  /** Set while keys are being imported. */
+  progress?: { done: number; total: number };
 }
 
 const keys = (n: number) => `${n} message ${n === 1 ? "key" : "keys"}`;
 const reason = (e: any) => e?.data?.error ?? e?.message ?? String(e);
 
+const restoring = new WeakMap<MatrixClient, Promise<void>>();
+
 /** Restores message keys from the server backup, reporting every outcome. */
-export async function restoreKeys(client: MatrixClient, report: (status: RestoreStatus) => void): Promise<void> {
+export function restoreKeys(client: MatrixClient, report: (status: RestoreStatus) => void): Promise<void> {
+  // The recovery key form and the arrival of the backup key can both ask at once.
+  let running = restoring.get(client);
+  if (!running) {
+    running = runRestore(client, report).finally(() => restoring.delete(client));
+    restoring.set(client, running);
+  }
+  return running;
+}
+
+async function runRestore(client: MatrixClient, report: (status: RestoreStatus) => void): Promise<void> {
   const crypto = client.getCrypto()!;
+  // Reported before any request, so the screen never looks idle or stuck in between.
+  report({ kind: "working", text: "Restoring older message keys…" });
   try {
     if (!(await crypto.checkKeyBackupAndEnable())) {
       report({ kind: "failed", text: "There is no usable key backup, so older messages may stay unreadable." });
       return;
     }
-    report({ kind: "working", text: "Restoring older message keys…" });
-    const { total, imported } = await crypto.restoreKeyBackup();
+    const { total, imported } = await crypto.restoreKeyBackup({
+      progressCallback: (p) => {
+        if (!("total" in p)) return; // the download stage has no counts
+        const done = p.successes + p.failures;
+        report({
+          kind: "working",
+          text: `Restoring older message keys… ${done} of ${p.total}`,
+          progress: { done, total: p.total },
+        });
+      },
+    });
     report(
       imported < total
         ? { kind: "failed", text: `Only ${imported} of ${keys(total)} could be restored.` }
@@ -130,6 +155,13 @@ export async function restoreKeys(client: MatrixClient, report: (status: Restore
     console.warn("Key restore failed", e);
     report({ kind: "failed", text: `Older message keys could not be restored: ${reason(e)}` });
   }
+}
+
+/** True when there is a key backup that this session has no working key for. */
+export async function isBackupLocked(client: MatrixClient): Promise<boolean> {
+  const crypto = client.getCrypto()!;
+  const info = await crypto.getKeyBackupInfo();
+  return !!info?.version && !(await crypto.isKeyBackupTrusted(info)).matchesDecryptionKey;
 }
 
 /** Calls `problem` if the first sync errors or drags on. Resolves when it succeeds. */

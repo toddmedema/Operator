@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { EventEmitter } from "node:events";
 import { ClientEvent, RoomEvent } from "matrix-js-sdk";
+import { CryptoEvent, DecryptionFailureCode } from "matrix-js-sdk/lib/crypto-api";
 import { encodeRecoveryKey } from "matrix-js-sdk/lib/crypto-api/recovery-key.js";
 import { block, blockTarget, confirmAndBlock, NEW_CONTACT, unblock } from "../src/contacts";
 import { buildChats } from "../src/chats";
@@ -235,6 +236,81 @@ test("the screen shows a failed restore and can retry it", async () => {
   await screen.findByText(/could not be restored: offline/);
   fireEvent.click(screen.getByText("Try again"));
   await screen.findByText("Restored 2 message keys.");
+});
+
+test("a failed message gives its own reason, never a blanket instruction to verify", () => {
+  const show = (decryptionFailureReason) => {
+    const event = message(EVIL, "x", { isDecryptionFailure: () => true, decryptionFailureReason });
+    const { container } = render(<Message client={fakeClient()} room={fakeRoom()} event={event} grouped />);
+    const text = container.textContent;
+    cleanup();
+    return text;
+  };
+  const noBackup = show(DecryptionFailureCode.HISTORICAL_MESSAGE_NO_KEY_BACKUP);
+  expect(noBackup).toMatch(/Unable to decrypt\. .*there is no key backup/);
+  const unknown = show(null);
+  expect(unknown).toMatch(/Unable to decrypt\./);
+  expect(noBackup + unknown).not.toMatch(/Verify this session/);
+});
+
+// A verified session on an account with a backup, before and after the backup key arrives.
+const verifiedClient = (restoreKeyBackup) => {
+  const state = { hasKey: false };
+  const client = Object.assign(new EventEmitter(), {
+    getSafeUserId: () => ME,
+    getDeviceId: () => "d",
+    getCrypto: () => ({
+      ...crypto({ restoreKeyBackup }),
+      getDeviceVerificationStatus: async () => ({ crossSigningVerified: true }),
+      getKeyBackupInfo: async () => ({ version: "1" }),
+      isKeyBackupTrusted: async () => ({ matchesDecryptionKey: state.hasKey }),
+    }),
+  });
+  return { client, state };
+};
+
+test("a verified session that cannot open the backup still offers the recovery key", async () => {
+  const { client } = verifiedClient();
+  const { container } = render(<Verification client={client} />);
+  await screen.findByText(/can’t open your key backup/);
+  fireEvent.click(screen.getByText("Use recovery key"));
+  expect(container.querySelector("input")).not.toBeNull();
+  // Routine trust updates must not close the form while it is being filled in.
+  await act(async () => void client.emit(CryptoEvent.DevicesUpdated));
+  expect(container.querySelector("input")).not.toBeNull();
+  fireEvent.click(screen.getByText("Cancel"));
+  fireEvent.click(screen.getByText("Dismiss"));
+  expect(screen.queryByText(/can’t open your key backup/)).toBeNull();
+});
+
+test("a backup key that arrives later restores with visible progress", async () => {
+  let finish;
+  let progress;
+  const restoreKeyBackup = vi.fn(({ progressCallback }) => {
+    progress = progressCallback;
+    return new Promise((resolve) => (finish = resolve));
+  });
+  const { client, state } = verifiedClient(restoreKeyBackup);
+  const { container } = render(<Verification client={client} />);
+  await screen.findByText(/can’t open your key backup/);
+
+  state.hasKey = true;
+  act(() => void client.emit(CryptoEvent.KeyBackupDecryptionKeyCached, "1"));
+  // Even before the server has answered, the warning is gone.
+  expect(screen.queryByText(/can’t open your key backup/)).toBeNull();
+  await act(async () => {
+    client.emit(CryptoEvent.KeyBackupDecryptionKeyCached, "1");
+    client.emit(CryptoEvent.KeyBackupDecryptionKeyCached, "1");
+  });
+  await act(async () => progress({ stage: "load_keys", total: 400, successes: 150, failures: 50 }));
+  expect(screen.getByRole("status").textContent).toMatch(/200 of 400/);
+  expect(container.querySelector("progress").value).toBe(200);
+  expect(screen.queryByText(/can’t open your key backup/)).toBeNull();
+  expect(restoreKeyBackup).toHaveBeenCalledTimes(1);
+
+  await act(async () => finish({ total: 400, imported: 400 }));
+  await screen.findByText("Restored 400 message keys.");
+  expect(container.querySelector("progress")).toBeNull();
 });
 
 // --- New contacts ---
