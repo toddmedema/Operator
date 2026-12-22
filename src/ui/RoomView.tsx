@@ -52,13 +52,13 @@ export function RoomView({ client, chat, version, onBack }: Props) {
     .getEvents()
     .filter((e) => isDisplayable(e) && !client.isUserIgnored(e.getSender()!));
 
-  const loadOlder = async () => {
+  const loadOlder = async (count = 40) => {
     const el = scroller.current;
     if (!el || loadingOlder || atStart) return;
     setLoadingOlder(true);
     anchor.current = el.scrollHeight - el.scrollTop;
     try {
-      await client.scrollback(room, 40);
+      await client.scrollback(room, count);
       setAtStart(!room.getLiveTimeline().getPaginationToken("b" as any));
     } catch (e) {
       console.warn(e);
@@ -69,7 +69,7 @@ export function RoomView({ client, chat, version, onBack }: Props) {
 
   useEffect(() => {
     void room.loadMembersIfNeeded().catch(console.warn);
-    if (events.length < 20) void loadOlder();
+    if (events.length < 24) void loadOlder(48);
   }, [room]);
 
   // Keep the view at the bottom for new messages, and in place when older ones load above.
@@ -248,6 +248,10 @@ export function RoomView({ client, chat, version, onBack }: Props) {
           const el = e.currentTarget;
           stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
           if (el.scrollTop < 100) void loadOlder();
+        }}
+        // Images have no height until they load, which would push the newest message out of view.
+        onLoadCapture={(e) => {
+          if (stuck.current) e.currentTarget.scrollTop = e.currentTarget.scrollHeight;
         }}
       >
         {!atStart && (

@@ -55,7 +55,7 @@ export async function startClient(session: Session, onLoggedOut: () => void): Pr
   client.once(HttpApiEvent.SessionLoggedOut, onLoggedOut);
   autoAccept(client);
   void pruneAvatarCache().catch(() => {});
-  await client.startClient({ initialSyncLimit: 20, lazyLoadMembers: true });
+  await client.startClient({ initialSyncLimit: 24, lazyLoadMembers: true });
   return client;
 }
 
