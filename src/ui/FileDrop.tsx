@@ -1,5 +1,6 @@
 import { useEffect, useState, type DragEvent } from "react";
 import { PaperclipIcon } from "@phosphor-icons/react/Paperclip";
+import { PencilSimpleIcon } from "@phosphor-icons/react/PencilSimple";
 
 const carriesFiles = (data: DataTransfer | null) => !!data?.types.includes("Files");
 
@@ -101,9 +102,10 @@ function Target({ name, refusal, onDrop }: Props) {
     e.dataTransfer.dropEffect = "copy";
     setOver(true);
   };
+  const Icon = refusal ? PencilSimpleIcon : PaperclipIcon;
   return (
     <div
-      className={`file-drop ${over ? "over" : ""}`}
+      className={`file-drop ${over ? "over" : ""} ${refusal ? "refused" : ""}`}
       onDragEnter={hover}
       onDragOver={hover}
       onDragLeave={() => setOver(false)}
@@ -112,9 +114,13 @@ function Target({ name, refusal, onDrop }: Props) {
         onDrop(droppedFiles(e.dataTransfer));
       }}
     >
-      <PaperclipIcon size={32} aria-hidden="true" />
-      <strong>{refusal ?? "Drop to attach"}</strong>
-      <span>{name}</span>
+      <div className="drop-card">
+        <span className="drop-icon">
+          <Icon size={22} aria-hidden="true" />
+        </span>
+        <strong>{refusal ?? "Drop to attach"}</strong>
+        <span className="drop-name">{name}</span>
+      </div>
     </div>
   );
 }

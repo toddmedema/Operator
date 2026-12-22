@@ -228,11 +228,32 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 .split.stacked > .divider { width: auto; height: 1px; cursor: row-resize; }
 .split.stacked > .divider::after { inset: -3px 0; }
 .drop-hint { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: color-mix(in srgb, var(--accent) 16%, transparent); border: 2px dashed var(--accent); }
-/* Over a whole chat while files are dragged. Above the emoji matches, which sit over the timeline. */
-.file-drop { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 20px; text-align: center; overflow-wrap: anywhere; background: color-mix(in srgb, var(--bg) 88%, transparent); border: 2px dashed var(--dim); color: var(--dim); }
+/* Over a whole chat while files are dragged, above the emoji matches too. The one under the pointer takes the look
+   of .drop-hint and the others step back. The words sit on a card, clear of the messages behind. */
+.file-drop { position: absolute; inset: 0; z-index: 6; container: drop / size; display: flex; align-items: center; justify-content: center; padding: 8px; background: color-mix(in srgb, var(--bg) 65%, transparent); border: 2px dashed color-mix(in srgb, var(--dim) 55%, transparent); }
 .file-drop > * { pointer-events: none; }
-.file-drop.over { background: color-mix(in srgb, var(--on) 92%, transparent); border-color: var(--accent); color: var(--text); }
-.file-drop.over svg { color: var(--accent); }
+.file-drop.over { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
+.drop-card { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: min(220px, 100%); max-width: min(320px, 100%); padding: 16px 24px; text-align: center; overflow-wrap: anywhere; background: var(--pop); border: 1px solid var(--line); border-radius: 12px; color: var(--dim); }
+.drop-icon { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; margin-bottom: 6px; border-radius: 50%; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.drop-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--dim); }
+.over .drop-card { border-color: var(--accent); box-shadow: 0 8px 24px var(--shadow); color: var(--text); }
+.over .drop-icon { background: var(--accent); color: var(--bg); }
+/* A chat that can't take files just now says why, and doesn't light up as if it could. */
+.file-drop.over.refused { background: color-mix(in srgb, var(--caution) 12%, transparent); border-color: var(--caution); }
+.over.refused .drop-card { border-color: var(--caution); }
+.over.refused .drop-icon { background: var(--caution); }
+@container drop (max-width: 199px) { .drop-card { padding: 12px 6px; } }
+/* A short stacked chat has no room for the card upright. */
+@container drop (max-height: 180px) {
+  .drop-card { display: grid; grid-template-columns: auto minmax(0, auto); justify-content: center; align-items: center; column-gap: 12px; max-width: 100%; padding: 10px 14px; text-align: left; }
+  .drop-icon { grid-row: span 2; margin: 0; }
+  .drop-name { -webkit-line-clamp: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .file-drop { animation: fade-in .12s ease-out; transition: background-color .12s, border-color .12s; }
+  .drop-card, .drop-icon { transition: background-color .12s, border-color .12s, box-shadow .12s, color .12s; }
+  @keyframes fade-in { from { opacity: 0; } }
+}
 .drop-hint.left { right: 50%; } .drop-hint.right { left: 50%; } .drop-hint.top { bottom: 50%; } .drop-hint.bottom { top: 50%; }
 .room header .title { flex: 1; }
 .pane-tools { display: flex; flex: none; gap: 2px; }
