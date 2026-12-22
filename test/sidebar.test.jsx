@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+import { afterEach, expect, test, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { ChatList } from "../src/ui/ChatList";
+import { ICONS_ONLY, snapWidth } from "../src/ui/sidebar";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const chat = (name, over = {}) => ({
+  id: `!${name}`,
+  name,
+  originalName: name,
+  network: null,
+  preview: "",
+  ts: 0,
+  unread: false,
+  count: 0,
+  highlight: false,
+  pinned: false,
+  archived: false,
+  muted: false,
+  isNew: false,
+  failed: null,
+  room: { tags: {}, getMxcAvatarUrl: () => null, getAvatarFallbackMember: () => null },
+  ...over,
+});
+
+const CHATS = ["Ann", "Ben", "Cat", "Dan"].map((n) => chat(n));
+
+function list(props = {}) {
+  const client = { getIgnoredUsers: () => [], setRoomTag: vi.fn(async () => {}) };
+  const onSelect = vi.fn();
+  render(<ChatList client={client} chats={CHATS} selected={null} onSelect={onSelect} onRenamed={() => {}} {...props} />);
+  return { client, onSelect };
+}
+
+const row = (name) => screen.getByText(name, { selector: ".name" }).closest("button");
+const picked = () => [...document.querySelectorAll("li.picked .name")].map((n) => n.textContent);
+
+test("Ctrl/⌘-click picks chats without opening them, and a plain click opens and clears", () => {
+  const { onSelect } = list();
+  expect(screen.queryByText("Select")).toBeNull();
+  fireEvent.click(row("Ben"), { metaKey: true });
+  fireEvent.click(row("Dan"), { ctrlKey: true });
+  expect(picked()).toEqual(["Ben", "Dan"]);
+  screen.getByText("2 selected");
+  expect(onSelect).not.toHaveBeenCalled();
+  fireEvent.click(row("Dan"), { ctrlKey: true });
+  expect(picked()).toEqual(["Ben"]);
+  fireEvent.click(row("Cat"));
+  expect(onSelect).toHaveBeenCalledWith("!Cat");
+  expect(picked()).toEqual([]);
+  expect(screen.queryByText(/selected$/)).toBeNull();
+});
+
+test("a new selection includes the open chat, and Shift-click takes the range from it", () => {
+  list({ selected: "!Ben" });
+  fireEvent.click(row("Dan"), { metaKey: true });
+  expect(picked()).toEqual(["Ben", "Dan"]);
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(picked()).toEqual([]);
+  fireEvent.click(row("Ann"));
+  fireEvent.click(row("Cat"), { shiftKey: true });
+  expect(picked()).toEqual(["Ann", "Ben", "Cat"]);
+  // Shift again re-measures from the same start.
+  fireEvent.click(row("Ben"), { shiftKey: true });
+  expect(picked()).toEqual(["Ann", "Ben"]);
+});
+
+test("the row just picked is kept in view when the action bar appears", () => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  list();
+  fireEvent.click(row("Dan"), { metaKey: true });
+  expect(scroll.mock.contexts).toEqual([row("Dan")]);
+  delete Element.prototype.scrollIntoView;
+});
+
+test("a bulk action reaches every picked chat and then clears the selection", async () => {
+  const { client } = list();
+  fireEvent.click(row("Ann"), { metaKey: true });
+  fireEvent.click(row("Cat"), { metaKey: true });
+  await act(async () => fireEvent.click(screen.getByText("Pin")));
+  expect(client.setRoomTag.mock.calls.map((c) => c[0])).toEqual(["!Ann", "!Cat"]);
+  expect(picked()).toEqual([]);
+});
+
+test("the ⋯ button opens a floating menu that Escape and an outside press close", () => {
+  list();
+  const more = screen.getByLabelText("Options for Ann");
+  fireEvent.click(more);
+  const menu = screen.getByRole("menu");
+  expect(more.closest("li").contains(menu)).toBe(false);
+  expect(more.getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement.textContent).toBe("Pin to top");
+  fireEvent.keyDown(document.activeElement, { key: "Escape" });
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(document.activeElement).toBe(more);
+  fireEvent.click(more);
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByRole("menu")).toBeNull();
+});
+
+test("the menu survives another pane scrolling, and closes when the list does", () => {
+  list();
+  const more = screen.getByLabelText("Options for Ann");
+  fireEvent.click(more);
+  const elsewhere = document.body.appendChild(document.createElement("div"));
+  fireEvent.scroll(elsewhere);
+  screen.getByRole("menu");
+  fireEvent.scroll(more.closest("ul"));
+  expect(screen.queryByRole("menu")).toBeNull();
+  elsewhere.remove();
+});
+
+test("icons only drops the search, tabs and ⋯, and keeps names and unread counts", () => {
+  const chats = [chat("Ann", { unread: true, count: 120 })];
+  list({ chats, compact: true });
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  expect(screen.queryByText("Archived")).toBeNull();
+  expect(screen.queryByLabelText("Options for Ann")).toBeNull();
+  expect(row("Ann").title).toBe("Ann");
+  screen.getByText("99+");
+});
+
+test("narrow widths snap to icons only, the rest stay readable", () => {
+  expect(snapWidth(0)).toBe(ICONS_ONLY);
+  expect(snapWidth(171)).toBe(ICONS_ONLY);
+  expect(snapWidth(180)).toBe(280);
+  expect(snapWidth(333)).toBe(333);
+  expect(snapWidth(5000)).toBe(600);
+  expect(snapWidth(500, 400)).toBe(400);
+});
