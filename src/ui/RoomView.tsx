@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api";
 import { RoomStateEvent, type MatrixClient, type MatrixEvent } from "matrix-js-sdk";
 import { ArrowLeftIcon } from "@phosphor-icons/react/ArrowLeft";
+import { ArrowUpIcon } from "@phosphor-icons/react/ArrowUp";
 import { CircleNotchIcon } from "@phosphor-icons/react/CircleNotch";
 import { LockSimpleIcon } from "@phosphor-icons/react/LockSimple";
 import { PaperclipIcon } from "@phosphor-icons/react/Paperclip";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
+import { XCircleIcon } from "@phosphor-icons/react/XCircle";
 import { isDisplayable, markRead, type Chat } from "../chats";
 import { audience, revokeBridgeTrust, type Recipient } from "../recipients";
 import { confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, repliedIn } from "../contacts";
@@ -352,57 +354,66 @@ export function RoomView({ client, chat, version, onBack }: Props) {
       </div>
 
       <div className="composer">
-        {(replyTo || editing) && (
-          <div className="context">
-            <span>{editing ? "Editing your message" : `Replying to: ${plainBody(replyTo!).slice(0, 80)}`}</span>
-            <button
-              className="link"
-              onClick={() => {
-                if (editing) setText("");
-                setReplyTo(null);
-                setEditing(null);
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        )}
         {error && <div className="error">{error}</div>}
-        <div className="compose-row">
-          <label className="attach" title={busy ? "Uploading…" : "Attach a file"}>
-            {busy ? (
-              <CircleNotchIcon className="spin" size={20} aria-hidden="true" />
-            ) : (
-              <PaperclipIcon size={20} aria-hidden="true" />
-            )}
-            <input
-              type="file"
-              aria-label={busy ? "Uploading…" : "Attach a file"}
-              disabled={busy || preventSend}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) void upload(file);
+        <div className="compose-field">
+          {(replyTo || editing) && (
+            <div className="context">
+              <span>{editing ? "Editing your message" : `Replying to: ${plainBody(replyTo!).slice(0, 80)}`}</span>
+              <button
+                title="Cancel"
+                aria-label="Cancel"
+                onClick={() => {
+                  if (editing) setText("");
+                  setReplyTo(null);
+                  setEditing(null);
+                }}
+              >
+                <XCircleIcon size={18} weight="fill" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+          <div className="compose-row">
+            <textarea
+              rows={Math.min(6, text.split("\n").length)}
+              value={text}
+              placeholder="Message"
+              aria-label="Message"
+              autoFocus
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  void send();
+                }
               }}
             />
-          </label>
-          <textarea
-            rows={Math.min(6, text.split("\n").length)}
-            value={text}
-            placeholder="Message"
-            aria-label="Message"
-            autoFocus
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-          />
-          <button onClick={() => void send()} disabled={!text.trim() || preventSend}>
-            Send
-          </button>
+            <label className="attach" title={busy ? "Uploading…" : "Attach a file"}>
+              {busy ? (
+                <CircleNotchIcon className="spin" size={18} aria-hidden="true" />
+              ) : (
+                <PaperclipIcon size={18} aria-hidden="true" />
+              )}
+              <input
+                type="file"
+                aria-label={busy ? "Uploading…" : "Attach a file"}
+                disabled={busy || preventSend}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void upload(file);
+                }}
+              />
+            </label>
+            <button
+              className="send"
+              title="Send"
+              aria-label="Send"
+              onClick={() => void send()}
+              disabled={!text.trim() || preventSend}
+            >
+              <ArrowUpIcon size={16} weight="bold" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
     </div>
