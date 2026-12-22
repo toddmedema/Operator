@@ -199,3 +199,18 @@ test("only a new chat gets the New chip, before its preview, and an unverified t
   expect(row("Ann").querySelector(".new-chip")).toBeNull();
   expect(row("Ben").querySelector(".new-chip").nextElementSibling.textContent).toBe("Hi");
 });
+
+test("the search has an X for as long as there is a search, in use or not", () => {
+  list();
+  const box = screen.getByRole("searchbox");
+  const x = () => screen.queryByRole("button", { name: "Clear search" });
+  expect(x()).toBeNull();
+  fireEvent.change(box, { target: { value: "be" } });
+  expect(screen.queryByText("Ann", { selector: ".name" })).toBeNull();
+  box.blur();
+  fireEvent.click(x());
+  expect(box.value).toBe("");
+  expect(x()).toBeNull();
+  expect(document.activeElement).toBe(box);
+  screen.getByText("Ann", { selector: ".name" });
+});

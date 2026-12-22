@@ -4,6 +4,7 @@ import { CheckIcon } from "@phosphor-icons/react/Check";
 import { CircleNotchIcon } from "@phosphor-icons/react/CircleNotch";
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
+import { XIcon } from "@phosphor-icons/react/X";
 import { blockTarget, confirmAndBlock, markKnown, unblock } from "../contacts";
 import { CHAT_DRAG } from "../split";
 import { applyAction, matches, setNickname, type Action, type Chat } from "../chats";
@@ -63,6 +64,7 @@ export function ChatList(props: Props) {
   const [openHit, setOpenHit] = useState<string | null>(null);
   const [held, setHeld] = useState<{ ids: string[]; opened: string } | null>(null);
   const list = useRef<HTMLUListElement>(null);
+  const box = useRef<HTMLInputElement>(null);
 
   // The icons-only strip has no search box or tabs, so it always shows the main list.
   const q = compact ? "" : query.trim().toLowerCase();
@@ -110,6 +112,12 @@ export function ChatList(props: Props) {
   const menuChat = menu?.id ? chats.find((c) => c.id === menu.id) : undefined;
 
   const clearPicked = () => setPicked(new Set());
+
+  const changeQuery = (value: string) => {
+    setQuery(value);
+    setHeld(null);
+    if (value.trim() !== messages.search?.term) messages.clear();
+  };
 
   useEffect(() => sessionStorage.setItem(SEARCH, query), [query]);
   useEffect(() => localStorage.setItem(FILTER, filter), [filter]);
@@ -256,20 +264,33 @@ export function ChatList(props: Props) {
     <>
       {!compact && (
         <div className="list-head">
-          <input
-            type="search"
-            placeholder={`Search (${searchHint()})`}
-            aria-label="Search"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setHeld(null);
-              if (e.target.value.trim() !== messages.search?.term) messages.clear();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.nativeEvent.isComposing && searchable && elsewhere) searchMessages();
-            }}
-          />
+          <div className="search-box">
+            <input
+              ref={box}
+              type="search"
+              placeholder={`Search (${searchHint()})`}
+              aria-label="Search"
+              value={query}
+              onChange={(e) => changeQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing && searchable && elsewhere) searchMessages();
+              }}
+            />
+            {/* The browser's own X is tiny, and hides when the box isn't in use. */}
+            {query && (
+              <button
+                className="search-clear"
+                aria-label="Clear search"
+                title="Clear search"
+                onClick={() => {
+                  changeQuery("");
+                  box.current!.focus();
+                }}
+              >
+                <XIcon size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
           <div className="tabs">
             {FILTERS.map((f) => (
               <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
