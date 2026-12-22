@@ -69,40 +69,50 @@ interface Props {
   onMore: () => void;
 }
 
+/** What there is to say once there are no more pages. */
+export const endNote = (search: Search) =>
+  search.hits.length
+    ? "No older results. Encrypted messages aren’t searched."
+    : "No messages found. Encrypted messages aren’t searched, and only whole words match.";
+
+/** A found message: its chat, when it was sent, and who said what around the match. */
+export function HitText({ client, chat, hit, words }: { client: MatrixClient; chat: Chat; hit: Hit; words: string[] }) {
+  const who =
+    hit.sender === client.getSafeUserId() ? "You" : (chat.room.getMember(hit.sender)?.name ?? hit.senderName ?? hit.sender);
+  return (
+    <span className="chat-text">
+      <span className="row">
+        <span className="name">{chat.name}</span>
+        <span className="time">{when(hit.ts)}</span>
+      </span>
+      <span className="excerpt">
+        {/* Only unencrypted messages can be found, which in an encrypted chat is worth a warning. */}
+        {chat.room.hasEncryptionStateEvent() && (
+          <Mark className="shield" label="Sent without encryption">
+            <WarningIcon size={13} weight="fill" />
+          </Mark>
+        )}{" "}
+        {who}: {excerpt(hit.text, words).map((part, i) => (part.hit ? <mark key={i}>{part.text}</mark> : part.text))}
+      </span>
+    </span>
+  );
+}
+
 /** Matching messages, as rows of the chat list. */
 export function MessageResults({ client, chats, search, open, onOpen, onMore }: Props) {
-  const me = client.getSafeUserId();
   return (
     <>
       <li className="section">Messages</li>
       {search.hits.map((hit) => {
         const chat = chats.find((c) => c.id === hit.roomId);
         if (!chat) return null;
-        const who = hit.sender === me ? "You" : (chat.room.getMember(hit.sender)?.name ?? hit.senderName ?? hit.sender);
         return (
           <li key={hit.eventId} className={open === hit.eventId ? "on" : ""}>
             <button className="chat" onClick={() => onOpen(hit)}>
               <span className="face">
                 <Avatar client={client} mxc={roomAvatar(chat.room)} name={chat.name} />
               </span>
-              <span className="chat-text">
-                <span className="row">
-                  <span className="name">{chat.name}</span>
-                  <span className="time">{when(hit.ts)}</span>
-                </span>
-                <span className="excerpt">
-                  {/* Only unencrypted messages can be found, which in an encrypted chat is worth a warning. */}
-                  {chat.room.hasEncryptionStateEvent() && (
-                    <Mark className="shield" label="Sent without encryption">
-                      <WarningIcon size={13} weight="fill" />
-                    </Mark>
-                  )}{" "}
-                  {who}:{" "}
-                  {excerpt(hit.text, search.words).map((part, i) =>
-                    part.hit ? <mark key={i}>{part.text}</mark> : part.text,
-                  )}
-                </span>
-              </span>
+              <HitText client={client} chat={chat} hit={hit} words={search.words} />
             </button>
           </li>
         );
@@ -121,10 +131,8 @@ export function MessageResults({ client, chats, search, open, onOpen, onMore }: 
           <button className="link" onClick={onMore}>
             Show older results
           </button>
-        ) : search.hits.length ? (
-          "No older results. Encrypted messages aren’t searched."
         ) : (
-          "No messages found. Encrypted messages aren’t searched, and only whole words match."
+          endNote(search)
         )}
       </li>
     </>

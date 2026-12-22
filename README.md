@@ -41,9 +41,10 @@ Without that, older encrypted messages stay unreadable.
 - The smiley button beside the paperclip opens an emoji picker with categories and search. In the message box, `:` and
   two or more characters of a name offers matches: ↑ and ↓ choose, Enter or Tab inserts, Esc dismisses. A name typed
   in full, such as `:tada:`, becomes its emoji. Emoji and names are bundled with the app, so nothing is fetched.
-- ⌘K (Ctrl+K on Windows and Linux) opens a search in the middle of the window over every chat's name, network and
-  latest message, archived chats included. It doesn't search message history; the search box does. Arrows and Enter,
-  or a click, open a chat as a click in the list would. Escape clears the search, then closes it.
+- ⌘K (Ctrl+K on Windows and Linux) opens a search in the middle of the window, archived chats included. **Chats**
+  come first, matched by name, network and latest message as you type. **Messages** follow: pick **Search messages**,
+  or press ⌘↩ (Ctrl+↩), to search history as the search box does. Nothing is sent to your homeserver before that.
+  Arrows and Enter, or a click, open a chat or a message. Escape clears the search, then closes it.
   A Mac's Ctrl+K still deletes to the end of the line in the message box.
 - Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
   select several and do any of these but rename to all of them.
