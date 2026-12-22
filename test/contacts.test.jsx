@@ -80,6 +80,7 @@ function fakeClient(rooms = [], ignored = []) {
   let list = ignored;
   return Object.assign(new EventEmitter(), {
     getSafeUserId: () => ME,
+    getRooms: () => rooms,
     getVisibleRooms: () => rooms,
     getRoom: () => rooms[0],
     getIgnoredUsers: () => list,
@@ -324,6 +325,7 @@ const invited = (roomId) => ({
 test("an accepted invite is marked as a new contact", async () => {
   const client = fakeClient();
   autoAccept(client);
+  client.emit(ClientEvent.Sync, "PREPARED"); // invites wait for the server
   client.emit(RoomEvent.MyMembership, invited("!a"));
   await waitFor(() =>
     expect(client.setRoomAccountData).toHaveBeenCalledWith(
@@ -337,6 +339,7 @@ test("an accepted invite is marked as a new contact", async () => {
 test("an invite from a blocked user is turned down, not joined", async () => {
   const client = fakeClient([], [EVIL]);
   autoAccept(client);
+  client.emit(ClientEvent.Sync, "PREPARED"); // invites wait for the server
   client.emit(RoomEvent.MyMembership, invited("!a"));
   await waitFor(() => expect(client.leave).toHaveBeenCalledWith("!a"));
   expect(client.joinRoom).not.toHaveBeenCalled();
@@ -455,6 +458,7 @@ test("an offline account-data write keeps the new contact warning across reload"
   client.setRoomAccountData.mockRejectedValue(new Error("offline"));
   vi.spyOn(console, "warn").mockImplementation(() => {});
   autoAccept(client);
+  client.emit(ClientEvent.Sync, "PREPARED"); // invites wait for the server
   client.emit(RoomEvent.MyMembership, invited(room.roomId));
   await waitFor(() => expect(client.setRoomAccountData).toHaveBeenCalled());
   clearPendingContacts();
@@ -497,6 +501,7 @@ test("a successful account-data PUT cannot hide the warning before sync", async 
   const room = { ...fakeRoom(), roomId: "!awaiting" };
   const c = fakeClient([room]);
   autoAccept(c);
+  c.emit(ClientEvent.Sync, "PREPARED"); // invites wait for the server
   c.emit(RoomEvent.MyMembership, invited(room.roomId));
   await waitFor(() => expect(c.setRoomAccountData).toHaveBeenCalled());
   expect(buildChats(c)[0].isNew).toBe(true);

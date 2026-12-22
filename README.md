@@ -20,7 +20,7 @@ Without that, older encrypted messages stay unreadable.
 ## What differs from Element
 
 - One list. No People/Rooms split, no network sidebar. Spaces are not listed. A ? marks a network label supplied by the room. Anyone allowed to edit room state can claim a bridge.
-- Every invite is accepted automatically.
+- Every invite is accepted automatically, once the server has confirmed it is still open.
 - Opening the app opens the chat at the top of the list, once the server has answered, and marks it read.
 - Per chat (⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
   select several and do any of these but rename to all of them.
