@@ -24,10 +24,15 @@ Without that, older encrypted messages stay unreadable.
 - After signing in, the app opens the chat at the top of the list, once the server has answered, and marks it read.
   From then on a reload brings back the chats you had open and how they were arranged, plus the list's tab and, in the
   same browser tab, its search. They're marked read as any open chat is. If none of them is still there, the top chat opens.
-- Typing in the search box filters chats by name, network and latest message. Press Enter to also search message
-  history through your homeserver; your search text is sent to it only then. It finds whole words in **unencrypted**
-  messages in chats you're in. Encrypted messages aren't searched. A result opens the chat at that message without
-  marking anything read; **Jump to latest** goes back. Old messages there can't be edited or deleted.
+- Typing in the search box filters chats by name, network and latest message. From two characters it also searches the
+  whole history of the chats you have open, encrypted messages included. That history is downloaded and decrypted in
+  this browser when first searched (a long chat takes a while, newest matches first), and kept in memory only, until
+  you reload or close the tab. It matches parts of words, ignoring capitals and accents, and every word has to appear.
+  Messages this browser has no key for can't be searched, and it says how many.
+- Press Enter to also search your other chats through your homeserver; your search text is sent to it only then. It
+  finds whole words in **unencrypted** messages in chats you're in. Encrypted chats you haven't opened aren't searched.
+- A search result opens the chat at that message without marking anything read; **Jump to latest** goes back. Old
+  messages there can't be edited or deleted.
 - Two chats at once: ⌥-click (Alt-click) a chat, drag it onto the open one, or pick **Open beside** from its menu.
   Where you drop it puts them side by side or stacked, and a button in either top bar switches. A click in the list
   replaces the side you're working in, marked by a line along its top. Drag the line between them to resize (side by side, it stops before either gets too narrow to use), and ✕ closes a side.

@@ -8,6 +8,8 @@ import { Mark } from "./Mark";
 
 export interface Search extends Results {
   term: string;
+  /** Chats the server isn't asked about, because they are searched here. */
+  skipped: string[];
   busy: boolean;
   error: string;
 }
@@ -18,24 +20,25 @@ function problem(e: any): string {
   return `Search failed: ${e?.data?.error ?? e?.message ?? "try again in a moment."}`;
 }
 
-/** Searches the messages of every listed chat. Nothing is sent until `run` is called. */
+/** Searches messages through the homeserver. Nothing is sent until `run` is called. */
 export function useMessageSearch(client: MatrixClient, chats: Chat[]) {
   const [search, setSearch] = useState<Search | null>(null);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
-  const ask = async (term: string, so?: Search) => {
+  const ask = async (term: string, skipped: string[], so?: Search) => {
     request.current?.abort();
     const { signal } = (request.current = new AbortController());
     const sofar: Results = so ?? { hits: [], words: [] };
-    setSearch({ ...sofar, term, busy: true, error: "" });
+    setSearch({ ...sofar, term, skipped, busy: true, error: "" });
     try {
-      const rooms = chats.filter((c) => !c.failed).map((c) => c.id);
+      const rooms = chats.filter((c) => !c.failed && !skipped.includes(c.id)).map((c) => c.id);
       const page = await searchMessages(client, rooms, term, sofar.next, signal);
       if (signal.aborted) return;
       const known = new Set(sofar.hits.map((h) => h.eventId));
       setSearch({
         term,
+        skipped,
         busy: false,
         error: "",
         next: page.next,
@@ -43,15 +46,15 @@ export function useMessageSearch(client: MatrixClient, chats: Chat[]) {
         hits: [...sofar.hits, ...page.hits.filter((h) => !known.has(h.eventId))],
       });
     } catch (e) {
-      if (!signal.aborted) setSearch({ ...sofar, term, busy: false, error: problem(e) });
+      if (!signal.aborted) setSearch({ ...sofar, term, skipped, busy: false, error: problem(e) });
     }
   };
 
   return {
     search,
-    run: (term: string) => void ask(term),
+    run: (term: string, skipped: string[]) => void ask(term, skipped),
     /** The next page, or another go at the one that failed. */
-    more: () => search && void ask(search.term, search),
+    more: () => search && void ask(search.term, search.skipped, search),
     clear: () => {
       request.current?.abort();
       setSearch(null);
@@ -63,6 +66,8 @@ interface Props {
   client: MatrixClient;
   chats: Chat[];
   search: Search;
+  /** Chats whose matches are listed elsewhere. */
+  hide: string[];
   /** The result being shown, if one is. */
   open: string | null;
   onOpen: (hit: Hit) => void;
@@ -70,14 +75,14 @@ interface Props {
 }
 
 /** Matching messages, as rows of the chat list. */
-export function MessageResults({ client, chats, search, open, onOpen, onMore }: Props) {
+export function MessageResults({ client, chats, search, hide, open, onOpen, onMore }: Props) {
   const me = client.getSafeUserId();
   return (
     <>
-      <li className="section">Messages</li>
+      <li className="section elsewhere">{search.skipped.length ? "Messages in other chats" : "Messages"}</li>
       {search.hits.map((hit) => {
         const chat = chats.find((c) => c.id === hit.roomId);
-        if (!chat) return null;
+        if (!chat || hide.includes(chat.id)) return null;
         const who = hit.sender === me ? "You" : (chat.room.getMember(hit.sender)?.name ?? hit.senderName ?? hit.sender);
         return (
           <li key={hit.eventId} className={open === hit.eventId ? "on" : ""}>

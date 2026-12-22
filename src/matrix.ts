@@ -162,6 +162,18 @@ const reason = (e: any) => e?.data?.error ?? e?.message ?? String(e);
 
 const restoring = new WeakMap<MatrixClient, Promise<void>>();
 
+let restores = 0;
+const onRestore = new Set<() => void>();
+
+/** Counts the times old keys have been restored, after which what couldn't be decrypted is worth another go. */
+export const keyRestores = {
+  count: () => restores,
+  subscribe: (listener: () => void) => {
+    onRestore.add(listener);
+    return () => void onRestore.delete(listener);
+  },
+};
+
 /** Restores message keys from the server backup, reporting every outcome. */
 export function restoreKeys(client: MatrixClient, report: (status: RestoreStatus) => void): Promise<void> {
   // The recovery key form and the arrival of the backup key can both ask at once.
@@ -201,6 +213,9 @@ async function runRestore(client: MatrixClient, report: (status: RestoreStatus) 
   } catch (e) {
     console.warn("Key restore failed", e);
     report({ kind: "failed", text: `Older message keys could not be restored: ${reason(e)}` });
+  } finally {
+    restores++;
+    onRestore.forEach((listener) => listener());
   }
 }
 
