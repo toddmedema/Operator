@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import type { MatrixClient, MatrixEvent, Room } from "matrix-js-sdk";
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft";
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight";
@@ -116,8 +117,8 @@ function Tile({ client, item, onOpen }: { client: MatrixClient; item: Attachment
   );
 }
 
-/** The thing itself, downloaded when it's looked at, and a way to save it. */
-function Full({ client, item }: { client: MatrixClient; item: Attachment }) {
+/** The thing itself, downloaded when it's looked at. The way to save it goes in `bar`, once it's here. */
+function Full({ client, item, bar }: { client: MatrixClient; item: Attachment; bar: HTMLElement | null }) {
   const { src, failed } = useMedia(client, item.source, true);
   const [broken, setBroken] = useState(false);
   const { Icon } = KINDS[item.kind];
@@ -143,17 +144,14 @@ function Full({ client, item }: { client: MatrixClient; item: Attachment }) {
     <>
       <div className="viewer-shown">{shown()}</div>
       {item.caption && <p>{item.caption}</p>}
-      <footer>
-        <span className="muted small">
-          {item.name}
-          {item.size !== undefined && ` · ${sizeLabel(item.size)}`}
-        </span>
-        {src && (
-          <a href={src} download={item.name}>
-            <DownloadSimpleIcon className="inline" size={16} aria-hidden="true" /> Download
-          </a>
+      {src &&
+        bar &&
+        createPortal(
+          <a href={src} download={item.name} title="Download" aria-label="Download">
+            <DownloadSimpleIcon size={18} aria-hidden="true" /> <span>Download</span>
+          </a>,
+          bar,
         )}
-      </footer>
     </>
   );
 }
@@ -169,6 +167,7 @@ interface ViewerProps {
 /** One attachment, large, over the whole window. */
 function Viewer({ client, item, onNewer, onOlder, onClose }: ViewerProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [bar, setBar] = useState<HTMLElement | null>(null);
   // Modal, so the page behind is out of reach, and closing it puts focus back on the tile.
   useLayoutEffect(() => {
     const el = dialog.current!;
@@ -203,12 +202,19 @@ function Viewer({ client, item, onNewer, onOlder, onClose }: ViewerProps) {
       <div className="viewer-panel">
         <header>
           <div>
-            <strong title={item.event.getSender()}>{senderOf(item)}</strong>{" "}
-            <span className="muted small">
-              {new Date(item.event.getTs()).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
-            </span>{" "}
-            <Shield client={client} event={item.event} />
+            <div>
+              <strong title={item.event.getSender()}>{senderOf(item)}</strong>{" "}
+              <span className="muted small">
+                {new Date(item.event.getTs()).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+              </span>{" "}
+              <Shield client={client} event={item.event} />
+            </div>
+            <div className="muted small">
+              {item.name}
+              {item.size !== undefined && ` · ${sizeLabel(item.size)}`}
+            </div>
           </div>
+          <span className="viewer-save" ref={setBar} />
           <button title="Newer" aria-label="Newer" onClick={onNewer} disabled={!onNewer}>
             <CaretLeftIcon size={18} aria-hidden="true" />
           </button>
@@ -219,7 +225,7 @@ function Viewer({ client, item, onNewer, onOlder, onClose }: ViewerProps) {
             <XIcon size={18} aria-hidden="true" />
           </button>
         </header>
-        <Full key={`${item.id} ${item.event.replacingEventId() ?? ""}`} client={client} item={item} />
+        <Full key={`${item.id} ${item.event.replacingEventId() ?? ""}`} client={client} item={item} bar={bar} />
       </div>
     </dialog>
   );

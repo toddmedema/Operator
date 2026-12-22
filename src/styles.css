@@ -367,10 +367,13 @@ button.tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 1p
 .viewer-shown audio { width: min(360px, 100%); }
 .viewer-none { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .viewer p { margin: 0; max-height: 4.5em; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; text-align: center; }
-.viewer footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.viewer footer span { min-width: 0; overflow-wrap: anywhere; }
-.viewer footer a { flex: none; margin-left: auto; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
-.viewer footer a:hover { border-color: var(--accent); }
+.viewer-save { display: contents; }
+.viewer header a { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
+.viewer header a:hover { border-color: var(--accent); }
+@media (max-width: 500px) {
+  .viewer header a { padding: 6px; }
+  .viewer header a span { display: none; }
+}
 
 /* A narrow chat list gives its width to names. Last, so it wins over the rules above. */
 @container side (max-width: 319px) {

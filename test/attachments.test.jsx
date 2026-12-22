@@ -170,6 +170,13 @@ test("a tile opens large, with a download, and the arrows step through them", as
   expect(viewer().getAttribute("aria-label")).toBe("waves.mp4");
   expect(link().getAttribute("download")).toBe("waves.mp4");
   expect(link().getAttribute("href")).toBe("blob:test");
+  // In the top bar, before the arrows, with the file's name and size under who sent it.
+  const bar = viewer().querySelector("header");
+  expect(bar.contains(link())).toBe(true);
+  expect(link().compareDocumentPosition(within(viewer()).getByRole("button", { name: "Newer" }))).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  expect(bar.textContent).toContain("waves.mp4 · 240 KB");
   expect(within(viewer()).getByRole("button", { name: "Newer" }).disabled).toBe(true);
 
   await press(within(viewer()).getByRole("button", { name: "Older" }));
