@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
+import { Drafts } from "../drafts";
 import { completeSso, takeSsoCallback } from "../login";
 import { finishLogout, firstSync, logout, startClient, wipeLocalData } from "../matrix";
 import { loadSession, saveSession, type Session } from "../session";
@@ -10,7 +11,7 @@ import { Main } from "./Main";
 type State =
   | { view: "loading"; note: string }
   | { view: "login"; note?: string }
-  | { view: "ready"; client: MatrixClient }
+  | { view: "ready"; client: MatrixClient; drafts: Drafts }
   | { view: "error"; note: string }
   | { view: "elsewhere" };
 
@@ -42,7 +43,7 @@ async function connect(session: Session): Promise<State> {
       void logout(null, true);
     });
     await firstSync(client, reportProblem);
-    return { view: "ready", client };
+    return { view: "ready", client, drafts: await Drafts.load() };
   } finally {
     clearTimeout(slow);
   }
@@ -116,7 +117,7 @@ export function App() {
     case "login":
       return <Login onSession={signedIn} />;
     case "ready":
-      return <Main client={state.client} />;
+      return <Main client={state.client} drafts={state.drafts} />;
     case "error":
       return (
         <div className="center">

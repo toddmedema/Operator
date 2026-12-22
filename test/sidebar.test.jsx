@@ -6,6 +6,8 @@ import { ICONS_ONLY, snapWidth } from "../src/ui/sidebar";
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
+  sessionStorage.clear();
   vi.restoreAllMocks();
 });
 

@@ -13,7 +13,12 @@ import { Avatar, roomAvatar } from "./Avatar";
 import { Dropdown } from "./Dropdown";
 import { Mark } from "./Mark";
 
-type Filter = "all" | "unread" | "archived" | "blocked";
+const FILTERS = ["all", "unread", "archived", "blocked"] as const;
+type Filter = (typeof FILTERS)[number];
+
+// The tab is a way of working, so it's remembered. A search is only for this tab of the browser.
+const FILTER = "tm-list-filter";
+const SEARCH = "tm-list-search";
 
 const BULK = ["read", "pin", "unpin", "mute", "unmute", "archive", "unarchive", "leave"] as const;
 
@@ -52,8 +57,8 @@ interface Props {
 
 export function ChatList(props: Props) {
   const { client, chats, selected, beside, onSelect, onBeside, onClose, onDrag, onRenamed, compact = false } = props;
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState(() => sessionStorage.getItem(SEARCH) ?? "");
+  const [filter, setFilter] = useState<Filter>(() => FILTERS.find((f) => f === localStorage.getItem(FILTER)) ?? "all");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   // Which chat's menu is open. A null id is the menu for the selection. A right-click also gives the pointer.
   const [menu, setMenu] = useState<{ id: string | null; anchor: HTMLElement; point?: { x: number; y: number } } | null>(null);
@@ -81,6 +86,9 @@ export function ChatList(props: Props) {
   const menuChat = menu?.id ? chats.find((c) => c.id === menu.id) : undefined;
 
   const clearPicked = () => setPicked(new Set());
+
+  useEffect(() => sessionStorage.setItem(SEARCH, query), [query]);
+  useEffect(() => localStorage.setItem(FILTER, filter), [filter]);
 
   useEffect(() => {
     if (!picking) return;
@@ -200,7 +208,7 @@ export function ChatList(props: Props) {
             onChange={(e) => setQuery(e.target.value)}
           />
           <div className="tabs">
-            {(["all", "unread", "archived", "blocked"] as const).map((f) => (
+            {FILTERS.map((f) => (
               <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
                 {f[0].toUpperCase() + f.slice(1)}
                 {f === "archived" && archivedUnread > 0 && ` (${archivedUnread})`}

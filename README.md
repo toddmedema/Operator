@@ -21,14 +21,17 @@ Without that, older encrypted messages stay unreadable.
 
 - One list. No People/Rooms split, no network sidebar. Spaces are not listed. Bridged chats show the network name the room supplies. Anyone allowed to edit room state can claim a bridge, so for new contacts the chat header and a tooltip call the label unverified.
 - Every invite is accepted automatically, once the server has confirmed it is still open.
-- Opening the app opens the chat at the top of the list, once the server has answered, and marks it read.
+- After signing in, the app opens the chat at the top of the list, once the server has answered, and marks it read.
+  From then on a reload brings back the chats you had open and how they were arranged, plus the list's tab and, in the
+  same browser tab, its search. They're marked read as any open chat is. If none of them is still there, the top chat opens.
 - Two chats at once: ⌥-click (Alt-click) a chat, drag it onto the open one, or pick **Open beside** from its menu.
   Where you drop it puts them side by side or stacked, and a button in either top bar switches. A click in the list
   replaces the side you're working in, marked by a line along its top. Drag the line between them to resize, and ✕ closes a side.
-  A narrow window stacks them, and at phone width only one shows. The pair isn't reopened after a reload.
+  A narrow window stacks them, and at phone width only one shows.
 - Paste a copied image into the message box and it waits there with a preview. Nothing is sent until you press Send
   or Enter. Anything you typed with it follows as its own message.
-- Unsent text, pasted images, replies and edits are kept for each chat until you reload, in memory only.
+- Unsent text, pasted images, replies and edits are kept for each chat, through reloads and restarts, until you send
+  them or sign out. Something already on its way when you reload is not kept.
 - Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
   select several and do any of these but rename to all of them.
 - Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
@@ -50,6 +53,9 @@ verifying *other* users, desktop notifications.
 - The crypto database is encrypted. Its key and your access token are stored encrypted under a
   non-extractable browser key. Same-origin JavaScript can still use this key, so keep localhost:5180 dedicated to this app.
   Your password and recovery key are never persisted.
+- Unsent drafts, pasted images included, are saved encrypted the same way, so what you type into an encrypted chat
+  is not left readable on disk. Which chats are open, the list's tab and the search text are saved unencrypted.
+  Signing out deletes all of it.
 - As in Element, the local sync cache is not encrypted: messages from **unencrypted** chats
   (often bridged ones) sit readable in this browser profile. Signing out attempts to delete the session and databases before navigation. Incomplete cleanup is retried on startup.
   Retry any failed cleanup. If remote sign-out fails, revoke the session from another client.
@@ -64,8 +70,8 @@ verifying *other* users, desktop notifications.
   Automatic downloads are limited to 1 MiB for avatars and 5 MiB for images. Images with
   unknown or larger declared sizes require a click.
 - Auto-accept means anyone who can invite you appears in your list, and can see that you joined.
-  Block a user to stop their invites. If their chat is at the top when you open the app, it opens by
-  itself and sends them a read receipt.
+  Block a user to stop their invites. If their chat is at the top when you first open the app after
+  signing in, it opens by itself and sends them a read receipt.
 - With two chats open, both are marked read as messages arrive, even while you're looking at only one of them.
 - As in Element, others see how far you have read (an open chat counts) and that you are typing a new
   message. You see theirs: "Seen" under your latest message they have read, and "… is typing". Neither is

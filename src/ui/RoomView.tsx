@@ -17,7 +17,7 @@ import { audience, revokeBridgeTrust, type Recipient } from "../recipients";
 import { confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, repliedIn } from "../contacts";
 import { plainBody } from "../content";
 import { canShow, encryptionState, pastedImages, sendFile } from "../media";
-import { Drafts } from "../drafts";
+import { Drafts, type Draft } from "../drafts";
 import { Avatar, roomAvatar } from "./Avatar";
 import { Dropdown } from "./Dropdown";
 import { NewMark } from "./NewMark";
@@ -45,8 +45,8 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
   const [store] = useState(() => drafts ?? new Drafts());
   const [saved] = useState(() => store.get(room.roomId));
   const [text, setText] = useState(saved?.text ?? "");
-  const [replyTo, setReplyTo] = useState<MatrixEvent | null>(saved?.replyTo ?? null);
-  const [editing, setEditing] = useState<MatrixEvent | null>(saved?.editing ?? null);
+  const [replyTo, setReplyTo] = useState<Draft["replyTo"]>(saved?.replyTo ?? null);
+  const [editing, setEditing] = useState<string | null>(saved?.editing ?? null);
   const [images, setImages] = useState<File[]>(saved?.images ?? []);
   const [error, setError] = useState(saved?.error ?? "");
   const [uploads, setUploads] = useState(0);
@@ -240,13 +240,13 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
     const reply =
       !editing && replyTo
         ? {
-            "m.relates_to": { "m.in_reply_to": { event_id: replyTo.getId() } },
-            "m.mentions": { user_ids: [replyTo.getSender()] },
+            "m.relates_to": { "m.in_reply_to": { event_id: replyTo.id } },
+            "m.mentions": { user_ids: [replyTo.sender] },
           }
         : undefined;
     if (editing) {
       content["m.new_content"] = { msgtype: "m.text", body, "m.mentions": {} };
-      content["m.relates_to"] = { rel_type: "m.replace", event_id: editing.getId() };
+      content["m.relates_to"] = { rel_type: "m.replace", event_id: editing };
       content.body = `* ${body}`;
     } else Object.assign(content, reply);
     setText("");
@@ -301,6 +301,8 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
     encrypted === null ||
     (declared && !encrypted) ||
     (encrypted && (incomplete || changed.length > 0 || !recipients.length));
+  // The message being answered may be older than what has loaded since a reload.
+  const quoted = replyTo ? room.findEventById(replyTo.id) : undefined;
   const busy = uploads > 0;
   const ready = !!text.trim() || (!editing && images.length > 0);
   let day = "";
@@ -450,13 +452,13 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
                   grouped={grouped}
                   onReply={() => {
                     setEditing(null);
-                    setReplyTo(event);
+                    setReplyTo({ id: event.getId()!, sender: event.getSender()! });
                   }}
                   seen={seen.get(event.getId()!)}
                   onEdit={() => {
                     noticeTyping(false);
                     setReplyTo(null);
-                    setEditing(event);
+                    setEditing(event.getId()!);
                     setText(plainBody(event));
                   }}
                   onError={setError}
@@ -478,7 +480,13 @@ export function RoomView({ client, chat, version, onBack, drafts, autoFocus = tr
         <div className="compose-field">
           {(replyTo || editing) && (
             <div className="context">
-              <span>{editing ? "Editing your message" : `Replying to: ${plainBody(replyTo!).slice(0, 80)}`}</span>
+              <span>
+                {editing
+                  ? "Editing your message"
+                  : quoted
+                    ? `Replying to: ${plainBody(quoted).slice(0, 80)}`
+                    : "Replying to an earlier message"}
+              </span>
               <button
                 title="Cancel"
                 aria-label="Cancel"
