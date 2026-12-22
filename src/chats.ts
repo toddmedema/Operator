@@ -1,6 +1,6 @@
 import { EventTimeline, KnownMembership, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { failedInvites } from "./matrix";
-import { isBlockedChat, isNewContact, record } from "./contacts";
+import { botsIn, isBlockedChat, isNewContact, record } from "./contacts";
 import { plainBody } from "./content";
 
 export interface Chat {
@@ -141,6 +141,66 @@ export async function markRead(client: MatrixClient, room: Room) {
     await client.sendReadReceipt(latest);
     await client.setRoomReadMarkers(room.roomId, latest.getId()!);
   }
+}
+
+const list = (names: string[]) => {
+  if (names.length <= 2) return names.join(" and ");
+  const more = names.length - 2;
+  return `${names[0]}, ${names[1]} and ${more} ${more === 1 ? "other" : "others"}`;
+};
+
+/**
+ * The "Seen" notes under your messages, by message ID. Each person counts under the latest of
+ * yours they have read, unless they have written since: the reply already shows it.
+ */
+export function seenNotes(client: MatrixClient, room: Room): Map<string, { text: string; names: string }> {
+  const me = client.getSafeUserId();
+  const events = room.getLiveTimeline().getEvents();
+  const position = new Map<string, number>();
+  const spoke = new Map<string, number>();
+  // For each point in the timeline, where your latest sent message up to there is.
+  let latest = -1;
+  const mine = events.map((event, i) => {
+    position.set(event.getId()!, i);
+    if (isDisplayable(event)) {
+      if (event.getSender() !== me) spoke.set(event.getSender()!, i);
+      else if (!event.status) latest = i;
+    }
+    return latest;
+  });
+
+  // Bridge bots mark everything read, which says nothing about the person.
+  const bots = botsIn(room);
+  const readers = new Map<string, string[]>();
+  for (const { userId, name, membership } of room.getMembers()) {
+    if (membership !== KnownMembership.Join || userId === me || bots.has(userId) || client.isUserIgnored(userId))
+      continue;
+    const upTo = position.get(room.getEventReadUpTo(userId) ?? "");
+    const seen = upTo === undefined ? -1 : mine[upTo];
+    if (seen < 0 || (spoke.get(userId) ?? -1) > seen) continue;
+    const id = events[seen].getId()!;
+    readers.set(id, [...(readers.get(id) ?? []), name]);
+  }
+
+  const joinedBots = [...bots].filter((id) => room.getMember(id)?.membership === KnownMembership.Join).length;
+  const oneToOne = room.getJoinedMemberCount() - joinedBots <= 2;
+  return new Map(
+    [...readers].map(([id, names]) => [
+      id,
+      { text: oneToOne ? "Seen" : `Seen by ${list(names)}`, names: names.join(", ") },
+    ]),
+  );
+}
+
+/** Who is writing in this chat, as a sentence, or "" when nobody is. */
+export function typingText(client: MatrixClient, room: Room): string {
+  const names = room
+    .getMembers()
+    .filter((m) => m.typing && m.userId !== client.getSafeUserId() && !client.isUserIgnored(m.userId))
+    .map((m) => m.name);
+  if (!names.length) return "";
+  if (names.length > 2) return "Several people are typing…";
+  return `${names.join(" and ")} ${names.length === 1 ? "is" : "are"} typing…`;
 }
 
 export type Action = "pin" | "unpin" | "archive" | "unarchive" | "mute" | "unmute" | "read" | "unread" | "leave";

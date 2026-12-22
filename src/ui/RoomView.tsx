@@ -9,7 +9,7 @@ import { LockSimpleIcon } from "@phosphor-icons/react/LockSimple";
 import { PaperclipIcon } from "@phosphor-icons/react/Paperclip";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { XCircleIcon } from "@phosphor-icons/react/XCircle";
-import { isDisplayable, markRead, type Chat } from "../chats";
+import { isDisplayable, markRead, seenNotes, typingText, type Chat } from "../chats";
 import { audience, revokeBridgeTrust, type Recipient } from "../recipients";
 import { confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, repliedIn } from "../contacts";
 import { plainBody } from "../content";
@@ -19,6 +19,7 @@ import { Dropdown } from "./Dropdown";
 import { NewMark } from "./NewMark";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Message } from "./Message";
+import { useTypingNotice } from "./hooks";
 
 interface Props {
   client: MatrixClient;
@@ -64,6 +65,11 @@ export function RoomView({ client, chat, version, onBack }: Props) {
     .getLiveTimeline()
     .getEvents()
     .filter((e) => isDisplayable(e) && !client.isUserIgnored(e.getSender()!));
+  const seen = seenNotes(client, room);
+  // Read on each redraw, which every sync causes. The SDK's typing event is not reliable: after a
+  // gap in the timeline it stops firing for that room.
+  const typing = typingText(client, room);
+  const noticeTyping = useTypingNotice(client, room.roomId);
 
   const loadOlder = async (count = 40) => {
     const el = scroller.current;
@@ -195,6 +201,7 @@ export function RoomView({ client, chat, version, onBack }: Props) {
     setText("");
     setReplyTo(null);
     setEditing(null);
+    noticeTyping(false);
     stuck.current = true;
     try {
       await client.sendMessage(room.roomId, content);
@@ -355,7 +362,9 @@ export function RoomView({ client, chat, version, onBack }: Props) {
                     setEditing(null);
                     setReplyTo(event);
                   }}
+                  seen={seen.get(event.getId()!)}
                   onEdit={() => {
+                    noticeTyping(false);
                     setReplyTo(null);
                     setEditing(event);
                     setText(plainBody(event));
@@ -367,6 +376,11 @@ export function RoomView({ client, chat, version, onBack }: Props) {
             </div>
           );
         })}
+        {typing && (
+          <div className="typing muted small" role="status">
+            {typing}
+          </div>
+        )}
       </div>
 
       <div className="composer">
@@ -395,7 +409,11 @@ export function RoomView({ client, chat, version, onBack }: Props) {
               placeholder="Message"
               aria-label="Message"
               autoFocus
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                // Rewriting an old message is not something for others to wait on.
+                noticeTyping(!editing && !!e.target.value.trim());
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();

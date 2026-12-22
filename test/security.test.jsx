@@ -151,15 +151,18 @@ test("identity checks include members beyond the first 200", async () => {
     hasEncryptionStateEvent: () => true,
     getJoinedMemberCount: () => 201,
     getEncryptionTargetMembers: async () => Array.from({ length: 201 }, (_, i) => ({ userId: "@user" + i })),
-    getLiveTimeline: () => ({ getEvents: () => [], getPaginationToken: () => null }),
+    getLiveTimeline: () => ({ getEvents: () => [], getPaginationToken: () => null, getState: () => undefined }),
     getMxcAvatarUrl: () => null,
     getAvatarFallbackMember: () => null,
     loadMembersIfNeeded: async () => {},
     getAccountData: () => null,
+    getMembers: () => [],
+    getMember: () => null,
   };
   const c = Object.assign(new EventEmitter(), {
     isUserIgnored: () => false,
     scrollback: async () => {},
+    getSafeUserId: () => "@me:test",
     getCrypto: () => ({
       isEncryptionEnabledInRoom: async () => true,
       getUserVerificationStatus: async (userId) => ({ needsUserApproval: userId === "@user200" }),
@@ -176,15 +179,18 @@ test("recipients sit behind the info button, but the blocked-member warning does
     hasEncryptionStateEvent: () => true,
     getJoinedMemberCount: () => 2,
     getEncryptionTargetMembers: async () => [{ userId: "@me:test" }, { userId: "@them:test", membership: "invite" }],
-    getLiveTimeline: () => ({ getEvents: () => [], getPaginationToken: () => null }),
+    getLiveTimeline: () => ({ getEvents: () => [], getPaginationToken: () => null, getState: () => undefined }),
     getMxcAvatarUrl: () => null,
     getAvatarFallbackMember: () => null,
     loadMembersIfNeeded: async () => {},
     getAccountData: () => null,
+    getMembers: () => [],
+    getMember: () => null,
   };
   const c = Object.assign(new EventEmitter(), {
     isUserIgnored: (userId) => userId === "@them:test",
     scrollback: async () => {},
+    getSafeUserId: () => "@me:test",
     getCrypto: () => ({
       isEncryptionEnabledInRoom: async () => true,
       getUserVerificationStatus: async () => ({ needsUserApproval: false }),

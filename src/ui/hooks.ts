@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ClientEvent,
   MatrixEventEvent,
@@ -46,4 +46,36 @@ export function useClientVersion(client: MatrixClient): number {
     };
   }, [client]);
   return version;
+}
+
+const TYPING_IDLE = 10_000; // how long after the last keystroke you stop counting as typing
+const TYPING_LEASE = 30_000; // how long the server keeps saying so unless renewed
+
+/**
+ * Returns a function to call with whether you are writing, so that others in the room see it.
+ * It stops by itself after a pause, and when the chat is closed.
+ */
+export function useTypingNotice(client: MatrixClient, roomId: string): (writing: boolean) => void {
+  const notice = useRef<{ sent: number; idle?: number }>({ sent: 0 });
+  const update = useCallback(
+    (writing: boolean) => {
+      const state = notice.current;
+      const say = (on: boolean) => void client.sendTyping(roomId, on, TYPING_LEASE).catch(() => {});
+      window.clearTimeout(state.idle);
+      if (!writing) {
+        if (state.sent) say(false);
+        state.sent = 0;
+        return;
+      }
+      // Renewed early enough that it can't lapse between two keystrokes.
+      if (Date.now() - state.sent > TYPING_LEASE - TYPING_IDLE) {
+        state.sent = Date.now();
+        say(true);
+      }
+      state.idle = window.setTimeout(() => update(false), TYPING_IDLE);
+    },
+    [client, roomId],
+  );
+  useEffect(() => () => update(false), [update]);
+  return update;
 }

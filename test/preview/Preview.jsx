@@ -43,7 +43,7 @@ function say(who, body, over = {}) {
   };
 }
 
-function chat(name, events, { members = 2, bridge, tags = {}, unread = 0, data = {}, reactions = {}, encrypted = false, people = [] } = {}) {
+function chat(name, events, { members = 2, bridge, tags = {}, unread = 0, data = {}, reactions = {}, encrypted = false, people = [], read = {}, typing = [] } = {}) {
   const state = bridge ? [{ getContent: () => ({ protocol: { displayname: bridge } }) }] : [];
   return {
     roomId: `!${name}`,
@@ -61,8 +61,16 @@ function chat(name, events, { members = 2, bridge, tags = {}, unread = 0, data =
     getLastActiveTimestamp: () => 0,
     getJoinedMemberCount: () => members,
     getInvitedMemberCount: () => 0,
-    getMembers: () => [],
+    // Anyone who has read something or is writing. `read` is who → the event they're up to.
+    getMembers: () =>
+      [...new Set([...Object.keys(read), ...typing])].map((who) => ({
+        userId: `@${who}:test`,
+        name: NAMES[`@${who}:test`],
+        membership: "join",
+        typing: typing.includes(who),
+      })),
     getMember: () => null,
+    getEventReadUpTo: (userId) => read[userId.slice(1, -":test".length)] ?? null,
     getEncryptionTargetMembers: async () => people.map((userId) => ({ userId, membership: "join" })),
     hasEncryptionStateEvent: () => encrypted,
     hasUserReadEvent: () => !unread,
@@ -86,6 +94,8 @@ function chat(name, events, { members = 2, bridge, tags = {}, unread = 0, data =
 }
 
 const question = say("alice", "Are we still on for Saturday?");
+// Made when used, so they land after what comes before them.
+let last, noon;
 const rooms = [
   chat(
     "Alice Example",
@@ -103,13 +113,17 @@ const rooms = [
         formatted_body: "<p>Gate code:</p><pre><code>0000 then the green button, then wait for the buzzer</code></pre>",
       }),
       say("alice", "👍"),
+      (last = say("me", "See you Saturday")),
     ],
-    { tags: { "m.favourite": {} }, reactions: { [question.getId()]: ["🎉"] } },
+    { tags: { "m.favourite": {} }, reactions: { [question.getId()]: ["🎉"] }, read: { alice: last.getId() }, typing: ["alice"] },
   ),
   chat(
     "Weekend plans",
-    Array.from({ length: 40 }, (_, i) => say(["bob", "carol", "me"][Math.floor(i / 3) % 3], `Plan number ${i + 1}`)),
-    { members: 4, bridge: "WhatsApp", unread: 3 },
+    [
+      ...Array.from({ length: 40 }, (_, i) => say(["bob", "carol", "me"][Math.floor(i / 3) % 3], `Plan number ${i + 1}`)),
+      (noon = say("me", "Shall we say noon?")),
+    ],
+    { members: 4, bridge: "WhatsApp", unread: 3, read: { bob: noon.getId(), carol: noon.getId() } },
   ),
   chat("Bob Sample", [say("bob", "Hi, is this the right number?")], {
     bridge: "Google Voice",
@@ -179,6 +193,7 @@ export const client = {
       "deleteRoomTag",
       "setRoomMutePushRule",
       "sendMessage",
+      "sendTyping",
       "sendEvent",
       "redactEvent",
       "uploadContent",

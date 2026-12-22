@@ -59,6 +59,9 @@ verifying *other* users, desktop notifications.
 - Auto-accept means anyone who can invite you appears in your list, and can see that you joined.
   Block a user to stop their invites. If their chat is at the top when you open the app, it opens by
   itself and sends them a read receipt.
+- As in Element, others see how far you have read (an open chat counts) and that you are typing a new
+  message. You see theirs: "Seen" under your latest message they have read, and "… is typing". Neither is
+  end-to-end encrypted, even in encrypted chats. The homeserver, and any bridge, sees them.
 - Warnings shown: unverified or unknown sender devices, unencrypted messages in encrypted chats,
   and changed user identities.
 
