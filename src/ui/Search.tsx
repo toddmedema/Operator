@@ -4,6 +4,7 @@ import type { MatrixClient, Room } from "matrix-js-sdk";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { when, type Chat } from "../chats";
 import { keyRestores } from "../matrix";
+import { chatsIn, parseQuery } from "../scope";
 import { excerpt, fold } from "../search";
 import { readerOf, transcriptOf, type Line } from "../transcript";
 import { Avatar, roomAvatar } from "./Avatar";
@@ -21,10 +22,26 @@ export const chatsNamed = (count: number) => `${count} ${count === 1 ? "chat" : 
 export const undecrypted = (count: number) =>
   count ? ` ${count} ${count === 1 ? "message" : "messages"} couldn’t be decrypted.` : "";
 
+/** A query's `in:` chats, if it has any, what is left of it to search for, and names that mean no chat. */
+export function useScoped(chats: Chat[], query: string) {
+  const { text, names } = parseQuery(query);
+  const named = useMemo(() => (names.length ? chatsIn(chats, names) : null), [chats, names.join("\n")]);
+  return {
+    text,
+    scope: named?.chats ?? null,
+    unknown: named?.unknown.map((name) => `No chat named “${name}”.`) ?? [],
+  };
+}
+
+/** Says which chats an `in:` with nothing to search for yet would search. */
+export const typeToSearch = (scope: Chat[]) =>
+  `Type to search the messages in ${scope.length === 1 ? scope[0].name : chatsNamed(scope.length)}.`;
+
 /**
  * Searches the history of every chat for the words in `term`, reading what hasn't been read: the `first`
  * chats to begin with and the archived ones last. The reading carries on after this is gone. What comes
- * back leaves out the `apart` chats, whose matches are listed separately.
+ * back leaves out the `apart` chats, whose matches are listed separately. When the chats are only the
+ * ones the search named (`scoped`), they are read ahead of any others.
  */
 export function useHistorySearch(
   client: MatrixClient,
@@ -32,6 +49,7 @@ export function useHistorySearch(
   term: string,
   first: (string | null)[],
   apart: string[] = [],
+  scoped = false,
 ) {
   const reader = readerOf(client);
   // Changes whenever there is more to look through.
@@ -59,12 +77,12 @@ export function useHistorySearch(
         Math.max(0, last + REDRAW - Date.now()),
       );
     });
-    reader.read(rooms, restores);
+    reader.read(rooms, restores, scoped);
     return () => {
       unwatch();
       window.clearTimeout(due);
     };
-  }, [reader, ids, latest, restores]);
+  }, [reader, ids, latest, restores, scoped]);
 
   const listed = searched.filter((c) => !apart.includes(c.id));
   // Gathered only when there is something else to find, not at every movement of a highlight.
@@ -86,13 +104,20 @@ export function useHistorySearch(
   const reading = done + failed.length < states.length;
 
   const others = apart.length > 0;
+  // Chats that were named are named back.
+  const only = scoped && states.length === 1 ? states[0].chat.name : "";
+  const named = only || `${states.length} ${others ? "other " : ""}${states.length === 1 ? "chat" : "chats"}`;
   const progress = reading
-    ? `Searching… ${done} of ${chatsNamed(states.length)} done.`
-    : failed.length
+    ? only
+      ? `Searching ${only}…`
+      : `Searching… ${done} of ${chatsNamed(states.length)} done.`
+    : failed.length || (scoped && !states.length)
       ? ""
       : matches.length
-        ? `Searched all your ${others ? "other " : ""}chats.`
-        : `No matches in ${others ? "other chats" : "any chat"}.`;
+        ? scoped
+          ? `Searched ${only ? "all of " : ""}${named}.`
+          : `Searched all your ${others ? "other " : ""}chats.`
+        : `No matches in ${scoped ? named : others ? "other chats" : "any chat"}.`;
 
   return {
     words,
@@ -109,7 +134,7 @@ export function useHistorySearch(
       : "",
     /** What went wrong with each chat that couldn't be read. */
     errors: reader.errors,
-    retry: () => reader.read(rooms, restores),
+    retry: () => reader.read(rooms, restores, scoped),
   };
 }
 

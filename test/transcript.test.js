@@ -395,6 +395,18 @@ test("many chats are read a page of each in turn, three at once, and not again u
   expect(paths(authedRequest)).toEqual(["!b", "!b"]);
 });
 
+test("chats a search names are read ahead of those already waiting", async () => {
+  const { rooms, client, authedRequest, complete } = many(["!a", "!b", "!c", "!d", "!e"]);
+  const reader = readerOf(client);
+  reader.read(rooms);
+  reader.read([rooms[4]], 0, true);
+  await vi.waitFor(() => expect(complete()).toBe(true));
+  // Three were under way. The named one goes next, and for its second page doesn't queue behind the others.
+  const order = paths(authedRequest);
+  expect(order[3]).toBe("!e");
+  for (const other of ["!b", "!c"]) expect(order.lastIndexOf("!e")).toBeLessThan(order.lastIndexOf(other));
+});
+
 test("a chat that fails doesn't stop the rest, and one that was left isn't read", async () => {
   const { rooms, client, authedRequest } = many(["!a"]);
   const reader = readerOf(client);

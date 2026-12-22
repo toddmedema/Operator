@@ -13,7 +13,8 @@ import { Avatar, roomAvatar } from "./Avatar";
 import { ChatMatches } from "./ChatMatches";
 import { ChatText } from "./ChatText";
 import { Dropdown } from "./Dropdown";
-import { MessageResults, useHistorySearch } from "./Search";
+import { useInDropdown } from "./InChats";
+import { MessageResults, typeToSearch, useHistorySearch, useScoped } from "./Search";
 
 const FILTERS = ["all", "unread", "archived", "blocked"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -65,9 +66,15 @@ export function ChatList(props: Props) {
   const box = useRef<HTMLInputElement>(null);
 
   // The icons-only strip has no search box or tabs, so it always shows the main list.
-  const q = compact ? "" : query.trim().toLowerCase();
+  const { text: term, scope, unknown } = useScoped(chats, compact ? "" : query);
+  const q = term.toLowerCase();
   const tab = compact ? "all" : filter;
+  // Messages are searched as you type, here. One letter would match nearly all of them.
+  const searching = !!onOpenMessage && term.length >= 2;
+  const inScope = (id: string) => !scope || scope.some((c) => c.id === id);
   const visible = chats.filter((c) => {
+    // The chats an `in:` names are listed until there is something to find in them.
+    if (scope) return !searching && inScope(c.id);
     // Searching covers everything, archived chats included.
     if (q) return matches(c, q);
     if (tab === "blocked") return false;
@@ -75,16 +82,15 @@ export function ChatList(props: Props) {
     if (c.archived) return false;
     return tab !== "unread" || c.unread || c.id === selected || c.id === beside;
   });
-  const term = compact ? "" : query.trim();
-  // Messages are searched as you type, here. One letter would match nearly all of them.
-  const searching = !!onOpenMessage && term.length >= 2;
   const open = [selected, beside].filter((id): id is string => chats.some((c) => c.id === id && !c.failed));
   // Opening a result mustn't rearrange the list under the pointer, so it goes on listing the same chats apart.
   const kept = held && open.includes(held.opened) && open.every((id) => id === held.opened || held.ids.includes(id));
-  const local = searching ? (kept ? held.ids : open).flatMap((id) => chats.find((c) => c.id === id) ?? []) : [];
+  const local = searching
+    ? (kept ? held.ids : open).filter(inScope).flatMap((id) => chats.find((c) => c.id === id) ?? [])
+    : [];
   const localIds = local.map((c) => c.id);
   // The chats on screen get a list each, and are read first. The rest share one.
-  const history = useHistorySearch(client, chats, searching ? term : "", localIds, localIds);
+  const history = useHistorySearch(client, scope ?? chats, searching ? term : "", localIds, localIds, !!scope);
   const openResult = (chatId: string, eventId: string) => {
     setOpenHit(eventId);
     setHeld({ ids: localIds, opened: chatId });
@@ -103,6 +109,8 @@ export function ChatList(props: Props) {
     setQuery(value);
     setHeld(null);
   };
+
+  const inChats = useInDropdown(client, box, query, changeQuery, chats);
 
   useEffect(() => sessionStorage.setItem(SEARCH, query), [query]);
   useEffect(() => localStorage.setItem(FILTER, filter), [filter]);
@@ -189,7 +197,7 @@ export function ChatList(props: Props) {
       if (done === "left") onClose([chat.id]);
     });
 
-  const blocked = tab === "blocked" && !q ? client.getIgnoredUsers() : null;
+  const blocked = tab === "blocked" && !q && !scope ? client.getIgnoredUsers() : null;
 
   const rename = (chat: Chat) => {
     const name = prompt(`Your name for this chat (blank restores “${chat.originalName}”)`, chat.name);
@@ -224,7 +232,11 @@ export function ChatList(props: Props) {
               placeholder={`Search (${searchHint()})`}
               aria-label="Search"
               value={query}
-              onChange={(e) => changeQuery(e.target.value)}
+              onChange={(e) => {
+                changeQuery(e.target.value);
+                inChats.follow(e.target);
+              }}
+              {...inChats.boxProps}
             />
             {/* The browser's own X is tiny, and hides when the box isn't in use. */}
             {query && (
@@ -240,6 +252,7 @@ export function ChatList(props: Props) {
                 <XIcon size={16} aria-hidden="true" />
               </button>
             )}
+            {inChats.list}
           </div>
           <div className="tabs">
             {FILTERS.map((f) => (
@@ -322,9 +335,15 @@ export function ChatList(props: Props) {
             )}
           </li>
         ))}
-        {!visible.length && !compact && !searching && (
+        {!visible.length && !compact && !searching && !scope && (
           <li className="empty muted">{q ? "No chats match" : "Nothing here"}</li>
         )}
+        {unknown.map((note) => (
+          <li key={note} className="empty muted">
+            {note}
+          </li>
+        ))}
+        {!!scope?.length && !searching && <li className="search-state muted small">{typeToSearch(scope)}</li>}
         {local.map((c) => (
           <ChatMatches
             key={c.id}

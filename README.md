@@ -34,6 +34,10 @@ Without that, older encrypted messages stay unreadable.
   It matches parts of words, ignoring capitals and accents, and every word has to appear. Messages this browser has no
   key for can't be searched, and it says how many. A result that was sent unencrypted in an encrypted chat is marked
   with a warning.
+- `in:` narrows either search box to a chat, as in `in:alice saturday` or `in:"Weekend plans" noon`. Typing it lists
+  matching chat names to take with Enter, Tab or a click (↑ and ↓ choose, Esc puts the list away). A whole name means
+  that chat, and part of one means every chat with it in its name. More than one `in:` searches all of those named.
+  Only the chats named are searched, and they're downloaded ahead of the rest.
 - A search result opens the chat at that message without marking anything read; **Jump to latest** goes back. Old
   messages there can't be edited or deleted.
 - Two chats at once: ⌥-click (Alt-click) a chat, drag it onto the open one, or pick **Open beside** from its menu.

@@ -426,6 +426,8 @@ export class Reader {
   private workers = 0;
   private restores = 0;
   private watchers = new Set<() => void>();
+  /** Chats a search names, which take their turns ahead of the rest. */
+  private urgent = new Set<string>();
   /** Room ID → why it couldn't be read, until it is asked for again. */
   readonly errors = new Map<string, string>();
 
@@ -437,8 +439,9 @@ export class Reader {
   }
 
   /** Reads whatever is new or still unread in these chats, starting in the order given. */
-  read(rooms: Room[], restores = 0): void {
+  read(rooms: Room[], restores = 0, urgent = false): void {
     this.restores = restores;
+    this.urgent = new Set(urgent ? rooms.map((r) => r.roomId) : []);
     for (const room of rooms) {
       this.errors.delete(room.roomId);
       this.queue.set(room.roomId, { room, check: true });
@@ -451,9 +454,15 @@ export class Reader {
     this.watchers.forEach((watcher) => watcher());
   }
 
+  /** The next chat's turn: the first one waiting that is urgent, or else the first one waiting. */
+  private next() {
+    for (const job of this.queue) if (this.urgent.has(job[0])) return job;
+    return this.queue.entries().next().value;
+  }
+
   private async work() {
     this.workers++;
-    for (let job; (job = this.queue.entries().next().value); ) {
+    for (let job; (job = this.next()); ) {
       const [id, { room, check }] = job;
       this.queue.delete(id);
       // Not after leaving the chat or signing out, which delete what was saved.

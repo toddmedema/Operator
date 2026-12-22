@@ -3,9 +3,11 @@ import type { MatrixClient } from "matrix-js-sdk";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/MagnifyingGlass";
 import { searchChats, type Chat } from "../chats";
 import { isSearchKey } from "../keys";
+import { chatsIn, parseQuery } from "../scope";
 import { Avatar, roomAvatar } from "./Avatar";
 import { ChatText } from "./ChatText";
-import { HitText, useHistorySearch } from "./Search";
+import { InChoice, useInChats } from "./InChats";
+import { chatsNamed, HitText, typeToSearch, useHistorySearch, useScoped } from "./Search";
 
 // Few enough that the messages below them are in view.
 const CHATS = 3;
@@ -85,11 +87,14 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
   const [picked, setPicked] = useState<string>();
   const [allChats, setAllChats] = useState(false);
   const [extra, setExtra] = useState(0);
-  const term = query.trim();
+  const typing = !!query.trim();
+  const { text: term, scope, unknown } = useScoped(chats, query);
 
   // The history of every chat is searched here, as you type, the chats on screen read first.
-  const history = useHistorySearch(client, chats, term, open);
+  const history = useHistorySearch(client, scope ?? chats, term, open, [], !!scope);
   const { words, matches, reading } = history;
+  // `change` is below: it is only called for a choice, long after this.
+  const inChats = useInChats(input, query, (value) => change(value), chats);
 
   // Closed first: while it's open, the chat behind can't take the cursor.
   const leaveFor = (go: () => void) => {
@@ -97,7 +102,12 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
     go();
   };
 
-  const matched = searchChats(chats, query);
+  // The chats to list for a query: with `in:`, the ones it names until there is something to find in them.
+  const chatsFor = (value: string) => {
+    const { text, names } = parseQuery(value);
+    return names.length ? (text ? [] : chatsIn(chats, names).chats) : searchChats(chats, text);
+  };
+  const matched = chatsFor(query);
   // Never cut off the picked one, which a new message can push further down.
   const fit = Math.max(CHATS, matched.findIndex((c) => c.id === picked) + 1);
   // Folding away a single chat would save less than the row that brings it back.
@@ -154,6 +164,8 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
       },
     });
   }
+  messageRows.push(...unknown);
+  if (scope?.length && !term) messageRows.push(typeToSearch(scope));
   if (history.failure) {
     messageRows.push(history.failure, {
       id: "retry",
@@ -167,10 +179,23 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
   }
   if (term && history.note) messageRows.push(history.note);
 
-  const sections: Section[] = [
-    { id: "chats", label: "Chats", rows: chatRows },
-    { id: "messages", label: "Messages", rows: messageRows },
-  ].filter((section) => section.rows.length);
+  // While a name is being typed after `in:`, the chats it could be are all there is to pick.
+  const suggestions: Option[] = inChats.matches.map((chat) => ({
+    id: `in ${chat.id}`,
+    className: "suggestion",
+    run: () => inChats.take(chat),
+    content: <InChoice client={client} chat={chat} />,
+  }));
+  const suggesting = suggestions.length > 0;
+
+  const sections: Section[] = (
+    suggesting
+      ? [{ id: "in", label: "Search in", rows: suggestions }]
+      : [
+          { id: "chats", label: "Chats", rows: chatRows },
+          { id: "messages", label: "Messages", rows: messageRows },
+        ]
+  ).filter((section) => section.rows.length);
   const options = sections.flatMap((section) => optionsIn(section.rows));
 
   let at = options.findIndex((o) => o.id === picked);
@@ -178,6 +203,8 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
   // nothing is picked, rather than something you didn't mean.
   if (at < 0 && (picked === TOP || pickedHit) && (matches.length || !reading))
     at = options.indexOf(optionsIn(messageRows)[0]);
+  // A name is offered with the first one ready to take, and putting the names away goes back to the top.
+  if (at < 0 && options.length && (suggesting || picked?.startsWith("in "))) at = 0;
 
   // Modal, so the page behind is out of reach, and closing it puts the cursor back where it was.
   useLayoutEffect(() => {
@@ -191,7 +218,7 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
     setQuery(value);
     setAllChats(false);
     setExtra(0);
-    setPicked(searchChats(chats, value)[0]?.id ?? TOP);
+    setPicked(chatsFor(value)[0]?.id ?? TOP);
     // Left scrolled down, the list would hide the result that Enter opens.
     list.current!.scrollTop = 0;
   };
@@ -211,13 +238,15 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
     } else if (e.key === "Tab") {
       // The box is the only stop. Leaving it and coming back would select the query, to be typed over.
       e.preventDefault();
+      if (suggesting && !e.shiftKey) options[at]?.run();
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (!e.repeat) options[at]?.run();
     } else if (e.key === "Escape") {
       e.preventDefault();
-      // As in Spotlight, Escape clears the search first and closes second.
-      if (query) change("");
+      // As in Spotlight, Escape clears the search first and closes second. A list of names goes before either.
+      if (suggesting) inChats.dismiss();
+      else if (query) change("");
       else onClose();
     }
   };
@@ -251,7 +280,13 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
 
   // What a screen reader is told: once the search is done, how much it found, and what is written under that.
   // Not how far it has got, which changes too often to be read out.
-  const said = !term ? "" : reading ? "Searching…" : found(matches.length) + notesIn(messageRows);
+  const said = !typing
+    ? ""
+    : suggesting
+      ? `${chatsNamed(suggestions.length)} to search in.`
+      : reading
+        ? "Searching…"
+        : found(matches.length) + notesIn(messageRows);
 
   return (
     <dialog
@@ -277,17 +312,21 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
           aria-label="Search chats and messages"
           aria-autocomplete="list"
           aria-controls="spotlight-results"
-          aria-expanded={!!term}
+          aria-expanded={typing}
           aria-activedescendant={at >= 0 ? `spotlight-${at}` : undefined}
           autoComplete="off"
           spellCheck={false}
           placeholder="Search"
           value={query}
-          onChange={(e) => change(e.target.value)}
+          onChange={(e) => {
+            change(e.target.value);
+            inChats.follow(e.target);
+          }}
+          {...inChats.boxProps}
         />
       </label>
       {/* A list that scrolls would otherwise be a Tab stop, taking the cursor out of the search box. */}
-      <div ref={list} id="spotlight-results" role="listbox" aria-label="Results" tabIndex={-1} hidden={!term}>
+      <div ref={list} id="spotlight-results" role="listbox" aria-label="Results" tabIndex={-1} hidden={!typing}>
         {sections.map((section) => (
           <div key={section.id} role="group" aria-labelledby={`spotlight-${section.id}`}>
             <div id={`spotlight-${section.id}`} className="section">
