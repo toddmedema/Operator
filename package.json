@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --dir test"
   },
   "dependencies": {
     "@matrix-org/matrix-sdk-crypto-wasm": "^19.3.1",

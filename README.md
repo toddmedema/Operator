@@ -21,7 +21,10 @@ Without that, older encrypted messages stay unreadable.
 
 - One list. No People/Rooms split, no network sidebar. Spaces are not listed. A ? marks a network label supplied by the room. Anyone allowed to edit room state can claim a bridge.
 - Every invite is accepted automatically.
-- Per chat (⋯) or in bulk (Select): pin, mute, mark read or unread, archive, rename, leave.
+- Opening the app opens the chat at the top of the list, once the server has answered, and marks it read.
+- Per chat (⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
+  select several and do any of these but rename to all of them.
+- Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
   Archived chats stay archived when new messages arrive.
 - Custom names are kept only in this browser and are lost when you sign out.
@@ -54,7 +57,8 @@ verifying *other* users, desktop notifications.
   Automatic downloads are limited to 1 MiB for avatars and 5 MiB for images. Images with
   unknown or larger declared sizes require a click.
 - Auto-accept means anyone who can invite you appears in your list, and can see that you joined.
-  Block a user to stop their invites.
+  Block a user to stop their invites. If their chat is at the top when you open the app, it opens by
+  itself and sends them a read receipt.
 - Warnings shown: unverified or unknown sender devices, unencrypted messages in encrypted chats,
   and changed user identities.
 
@@ -94,5 +98,9 @@ RustCrypto.encryptEvent. Recheck that integration and repeat the signed/unsigned
 
 Run `npm test` for offline security regressions and `npm run build` for type checking and a production build.
 
-`test/seed.mjs` and `test/peer.mjs` work only against a throwaway Synapse at `http://localhost:8008`
-with open registration. Never point them at a real account.
+To see the signed-in screen with invented data and no server, run `npx vite --port 5181` and open
+<http://localhost:5181/test/preview/>.
+
+`sh test/synapse.sh` starts a throwaway Synapse at `http://localhost:8008` with fake accounts, then runs
+`test/seed.mjs` and `test/peer.mjs` against it. The first run installs Synapse into `~/.cache/thematrix-synapse`.
+Those scripts create fake accounts and messages, so never point them at a real account.
