@@ -462,3 +462,60 @@ test("only a few chats show until asked, so messages stay in view, and the picke
   await press("Enter", { ctrlKey: true });
   expect(options()).toHaveLength(3);
 });
+
+test("a message can't pass itself off as another row by the id it claims to edit", async () => {
+  // An edit's target is whatever its sender wrote there: here a chat's id, and another row's.
+  const page = answer([2, 1], "page2");
+  for (const [i, of] of ["!Weekend plans", "further"].entries()) {
+    const { content } = page.search_categories.room_events.results[i].result;
+    Object.assign(content, {
+      "m.new_content": { body: content.body },
+      "m.relates_to": { rel_type: "m.replace", event_id: of },
+    });
+  }
+  await searching(vi.fn(async () => page));
+  type("noon");
+  await press("Enter", { ctrlKey: true });
+  expect(picked()).toBe(rows("messages")[0]);
+  await press("ArrowDown");
+  expect(picked()).toBe(rows("messages")[1]);
+  await press("ArrowDown");
+  expect(picked().textContent).toBe("Show older results");
+  fireEvent.pointerMove(rows("messages")[0]);
+  expect(picked()).toBe(rows("messages")[0]);
+});
+
+test("after older results are asked for, a message that has a row stays picked", async () => {
+  // The server also searches the rooms a chat was upgraded from, which aren't listed.
+  const page = answer([2, 1], "page2");
+  page.search_categories.room_events.results[1].result.room_id = "!Before the upgrade";
+  const search = vi.fn(async () => answer([])).mockResolvedValueOnce(page);
+  await searching(search);
+  type("note");
+  await press("Enter");
+  await press("ArrowDown");
+  expect(picked().textContent).toBe("Show older results");
+  await press("Enter");
+  expect(search).toHaveBeenCalledTimes(2);
+  expect(picked()).toBe(rows("messages")[0]);
+});
+
+test("arrows with Shift or ⌘ are left to the text box", async () => {
+  await start();
+  await shortcut();
+  type("e");
+  const before = chosen();
+  // True means the press was not cancelled.
+  expect(fireEvent.keyDown(box(), { key: "ArrowUp", shiftKey: true })).toBe(true);
+  expect(fireEvent.keyDown(box(), { key: "ArrowDown", metaKey: true })).toBe(true);
+  expect(chosen()).toBe(before);
+});
+
+test("the Enter that ends a composition in Safari doesn't send the words anywhere", async () => {
+  const search = vi.fn(client.search);
+  await searching(search);
+  type("にほん");
+  await press("Enter", { keyCode: 229 });
+  await press("Enter", { keyCode: 229, ctrlKey: true });
+  expect(search).not.toHaveBeenCalled();
+});

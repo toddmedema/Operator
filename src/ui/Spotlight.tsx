@@ -149,7 +149,8 @@ function Panel({ client, chats, onSelect, onOpenMessage, dialog, onClose }: Pane
     const chat = chats.find((c) => c.id === hit.roomId);
     if (!chat) continue;
     messageOptions.push({
-      id: hit.eventId,
+      // An edit's sender writes the id it stands for, so it is kept apart from the other rows' ids.
+      id: `hit ${hit.eventId}`,
       className: "result",
       run: () => leaveFor(() => onOpenMessage(hit.roomId, hit.eventId)),
       content: (
@@ -162,6 +163,8 @@ function Panel({ client, chats, onSelect, onOpenMessage, dialog, onClose }: Pane
   }
   const further = !!search && !search.busy && !!(search.error || search.next);
   if (further) {
+    // The last one with a row: a hit from a chat that isn't listed has none to stay on.
+    const last = messageOptions.at(-1)?.id ?? MESSAGES;
     messageOptions.push({
       id: "further",
       className: "action",
@@ -169,7 +172,7 @@ function Panel({ client, chats, onSelect, onOpenMessage, dialog, onClose }: Pane
       run: () => {
         messages.more();
         // Stay by what is already here, with the new ones arriving below.
-        setPicked(search!.hits.at(-1)?.eventId ?? MESSAGES);
+        setPicked(last);
       },
     });
   }
@@ -212,8 +215,10 @@ function Panel({ client, chats, onSelect, onOpenMessage, dialog, onClose }: Pane
   };
 
   const key = (e: KeyboardEvent) => {
-    if (e.nativeEvent.isComposing) return;
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    // Safari ends a composition before its Enter arrives, which then only the key code gives away.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    // With Shift or ⌘, the arrows are the text box's own, to move and select in.
+    const step = e.shiftKey || e.metaKey || e.ctrlKey || e.altKey ? undefined : { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (step) {
       e.preventDefault();
       if (!options.length) return;
