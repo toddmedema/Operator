@@ -1,12 +1,12 @@
 :root {
   color-scheme: light dark;
   --bg: #fff; --side: #f5f6f8; --line: #e3e6ea; --text: #17191c; --dim: #6b7280;
-  --accent: #0a7d63; --on: #e2f1ed; --warn: #fff3cd; --bad: #c0362c;
+  --accent: #0a7d63; --on: #e2f1ed; --warn: #fff3cd; --bad: #c0362c; --theirs: #eef0f3; --mine: #d2ebe4;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #15171a; --side: #1c1f24; --line: #2d3138; --text: #e7e9ec; --dim: #969ca6;
-    --accent: #2fbf9a; --on: #1f3a35; --warn: #4a3d12; --bad: #ff7b6f;
+    --accent: #2fbf9a; --on: #1f3a35; --warn: #4a3d12; --bad: #ff7b6f; --theirs: #25292f; --mine: #1f3f38;
   }
 }
 * { box-sizing: border-box; }
@@ -78,20 +78,34 @@ button.more { border: 0; background: none; color: var(--dim); margin-right: 4px;
 .timeline::before { content: ""; margin-top: auto; }
 .older { display: block; margin: 0 auto; }
 .day { text-align: center; color: var(--dim); font-size: 12px; margin: 14px 0 6px; }
-.message { position: relative; display: flex; gap: 10px; margin-top: 10px; }
+/* One reading column, so the two sides of a conversation stay close on wide windows. */
+.timeline > div, .composer > * { max-width: 760px; margin-inline: auto; }
+.message { position: relative; display: flex; gap: 10px; margin-top: 16px; }
 .message.grouped { margin-top: 2px; }
 .gutter { width: 36px; flex: none; }
-.bubble { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-.meta { display: flex; gap: 8px; align-items: baseline; }
+.column { min-width: 0; flex: 1; }
+.meta { display: flex; gap: 8px; align-items: baseline; margin-bottom: 3px; }
+.line { display: flex; gap: 6px; }
+.bubble { min-width: 0; max-width: 75%; overflow-wrap: anywhere; padding: 6px 12px; border-radius: 16px; background: var(--theirs); --dim: color-mix(in srgb, var(--text) 70%, transparent); }
+/* A large photo's natural width would otherwise stretch its bubble past the picture. */
+.bubble:has(> .media) { max-width: min(75%, 444px); }
+.mine .line { flex-direction: row-reverse; }
+.mine .meta, .mine .reactions { justify-content: flex-end; }
+.mine .bubble { background: var(--mine); }
+.mine .bubble a, .mine .bubble button.link { color: color-mix(in srgb, var(--accent) 80%, var(--text)); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .text { white-space: pre-wrap; }
-.html p { margin: 0 0 4px; } .html pre { background: var(--side); padding: 8px; border-radius: 8px; overflow-x: auto; }
-.html blockquote, blockquote.reply { margin: 2px 0; padding-left: 8px; border-left: 3px solid var(--line); color: var(--dim); }
+.html p { margin: 0 0 4px; } .html p:last-child { margin-bottom: 0; } .html pre { background: var(--bg); padding: 8px; border-radius: 8px; overflow-x: auto; }
+.html blockquote, blockquote.reply { margin: 2px 0; padding-left: 8px; border-left: 3px solid color-mix(in srgb, var(--text) 20%, transparent); color: var(--dim); }
 .media { max-width: min(420px, 100%); max-height: 360px; border-radius: 8px; display: block; }
 .flags { display: inline-flex; gap: 6px; align-items: center; }
 .reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
 .reactions button { font-size: 12px; padding: 1px 7px; }
 .reactions button.on { background: var(--on); border-color: var(--accent); }
-.actions { position: absolute; right: 0; top: -10px; display: flex; gap: 2px; opacity: 0; pointer-events: none; }
+/* Actions open beside the bubble, and slide back over it only when the space beside it is too narrow. */
+.tools { position: relative; flex: 1 1 0; min-width: 0; container-type: inline-size; }
+.actions { position: absolute; left: 0; top: -12px; width: max-content; display: flex; gap: 2px; opacity: 0; pointer-events: none; transform: translateX(min(0px, 100cqw - 100%)); }
+.mine .actions { left: auto; right: 0; transform: translateX(max(0px, 100% - 100cqw)); }
 .message:hover .actions, .message:focus-within .actions, .actions.open { opacity: 1; pointer-events: auto; }
 .actions button { padding: 1px 7px; }
 .composer { border-top: 1px solid var(--line); padding: 10px 14px; }
@@ -111,6 +125,8 @@ button.more { border: 0; background: none; color: var(--dim); margin-right: 4px;
   .panes { grid-template-columns: minmax(0, 1fr); }
   .app.has-chat aside, .app:not(.has-chat) main { display: none; }
   .back { display: inline-block; }
+  .bubble { max-width: 85%; }
+  .actions { top: -20px; }
 }
 .flags:empty { display: none; }
 .new-mark { flex: none; font-size: 12px; margin-left: 2px; }
