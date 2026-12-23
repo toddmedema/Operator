@@ -306,6 +306,17 @@ test("reacting counts as using an emoji, and taking a reaction back does not", a
   expect(recentEmoji().map((m) => m.emoji.char)).toEqual(["😮"]);
 });
 
+test("a press outside the reaction picker closes it, and one inside does not", async () => {
+  await start();
+  const choice = () => screen.queryByRole("button", { name: "😮" });
+  await press(screen.getAllByRole("button", { name: "React" })[0]);
+  fireEvent.pointerDown(choice());
+  expect(choice()).not.toBeNull();
+  fireEvent.pointerDown(document.body);
+  expect(choice()).toBeNull();
+  expect(recentEmoji()).toEqual([]);
+});
+
 const picker = () => screen.queryByRole("dialog", { name: "Emoji" });
 const opener = () => screen.getByRole("button", { name: "Emoji" });
 const search = () => screen.getByRole("searchbox", { name: "Search emoji" });

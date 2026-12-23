@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EventStatus, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { contentOf, plainBody, safeHtml } from "../content";
 import { keepRecent } from "../emoji";
@@ -223,6 +223,15 @@ export function Shield({ client, event, covered }: ShieldProps) {
 export function Message(props: Props) {
   const { client, room, event, grouped, seen: seenBy, onReply, onEdit, onError, onBlock, past, find } = props;
   const [picking, setPicking] = useState(false);
+  const actions = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!picking) return;
+    const outside = (e: Event) => {
+      if (!actions.current?.contains(e.target as Node)) setPicking(false);
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [picking]);
   const me = client.getSafeUserId();
   const sender = event.sender?.name ?? event.getSender()!;
   const mine = event.getSender() === me;
@@ -322,7 +331,7 @@ export function Message(props: Props) {
           </div>
           {sent && !event.isRedacted() && (
             <div className="tools">
-              <div className={`actions ${picking ? "open" : ""}`}>
+              <div ref={actions} className={`actions ${picking ? "open" : ""}`}>
                 {picking ? (
                   QUICK.map((k) => (
                     <button key={k} onClick={() => react(k)}>
