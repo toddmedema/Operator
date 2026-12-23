@@ -52,7 +52,7 @@ interface Props {
   onSelect: (id: string) => void;
   /** Opens a chat next to the open one. Left out when there's no room for two. */
   onBeside?: (id: string) => void;
-  /** These chats are going away, so take them off the screen. */
+  /** Takes these chats off the screen: closed from the menu, or going away. */
   onClose: (ids: string[]) => void;
   /** A row is being dragged toward the chats, or no longer is. */
   onDrag?: (id: string | null) => void;
@@ -479,6 +479,11 @@ export function ChatList(props: Props) {
           label={`Options for ${menuChat.name}`}
           onClose={() => setMenu(null)}
         >
+          {(menuChat.id === selected || menuChat.id === beside) && (
+            <button role="menuitem" onClick={() => onClose([menuChat.id])}>
+              Close
+            </button>
+          )}
           {onBeside && selected && menuChat.id !== selected && menuChat.id !== beside && (
             <button role="menuitem" onClick={() => onBeside(menuChat.id)}>
               Open beside <span className="key">{BESIDE_KEY}</span>

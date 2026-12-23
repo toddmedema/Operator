@@ -127,6 +127,33 @@ test("the ⋯ menu opens beside, the header switches to stacked, and a drag can 
   expect(document.querySelector(".drop-hint")).toBeNull();
 });
 
+test("an open chat's menu closes it, down to none, and it stays closed after a reload", async () => {
+  await start();
+  const options = (name) => press(screen.getByLabelText(`Options for ${name}`));
+  const closeItem = () => screen.queryByRole("menuitem", { name: "Close" });
+
+  // Only an open chat can be closed.
+  await options("Bob Sample");
+  expect(closeItem()).toBeNull();
+  await press(screen.getByRole("menuitem", { name: /Open beside/ }));
+
+  // Closing the side you're not in leaves you in the other.
+  await options("Alice Example");
+  expect(screen.getAllByRole("menuitem")[0]).toBe(closeItem());
+  await press(closeItem());
+  expect(names()).toEqual(["Bob Sample"]);
+  expect(document.activeElement).toBe(box(0));
+
+  await options("Bob Sample");
+  await press(closeItem());
+  expect(panes()).toHaveLength(0);
+  expect(screen.getByText("Select a chat")).not.toBeNull();
+
+  cleanup();
+  await start();
+  expect(panes()).toHaveLength(0);
+});
+
 test("a chat dragged onto the only one opens beside it, but dragged text does nothing", async () => {
   await start();
   const split = document.querySelector(".split");

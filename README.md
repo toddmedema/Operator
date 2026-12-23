@@ -60,6 +60,7 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
 - Two chats at once: ⌥-click (Alt-click) a chat, drag it onto the open one, or pick **Open beside** from its menu.
   Where you drop it puts them side by side or stacked, and a button in either top bar switches. A click in the list
   replaces the side you're working in, marked by a line along its top. Drag the line between them to resize (side by side, it stops before either gets too narrow to use), and ✕ closes a side.
+  An open chat's menu starts with **Close**, which also closes the only one, leaving none open.
   A narrow window stacks them, and at phone width only one shows.
 - Files you attach with the paperclip or drag onto a chat, and copied images you paste, wait in the message box,
   pictures with a preview. Nothing is sent until you press Send or Enter. Anything you typed with them follows as its own
