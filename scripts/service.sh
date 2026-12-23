@@ -42,9 +42,8 @@ cat >"$plist" <<EOF
   <key>Label</key><string>$label</string>
   <key>ProgramArguments</key>
   <array>
+    <string>$root/scripts/thematrix</string>
     <string>$node</string>
-    <string>$root/node_modules/vite/bin/vite.js</string>
-    <string>preview</string>
   </array>
   <key>WorkingDirectory</key><string>$root</string>
   <key>RunAtLoad</key><true/>

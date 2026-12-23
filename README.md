@@ -28,6 +28,7 @@ It builds the app, then installs a LaunchAgent (`local.thematrix`) that serves i
 It serves what is in `dist/`, so `npm run build` updates it. After changing `vite.config.ts` or upgrading
 dependencies, restart it with `launchctl kickstart -k gui/$(id -u)/local.thematrix`. Its output goes to
 `~/Library/Logs/thematrix.log`. `sh scripts/service.sh remove` stops and uninstalls it.
+It's listed as `thematrix` under Login Items in System Settings and in Activity Monitor. `lsof` still says `node`.
 
 ## What differs from Element
 
