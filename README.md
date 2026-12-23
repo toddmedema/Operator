@@ -17,6 +17,18 @@ Sign in with your homeserver (`matrix.org`, your own domain, or your full `@name
 then **verify the session** with another Element session (emoji) or your recovery key.
 Without that, older encrypted messages stay unreadable.
 
+On a Mac, you can instead have it served from login, with no terminal to keep open. Run this once from
+this folder, after stopping `npm start`:
+
+```bash
+sh scripts/service.sh
+```
+
+It builds the app, then installs a LaunchAgent (`local.thematrix`) that serves it and restarts if it exits.
+It serves what is in `dist/`, so `npm run build` updates it. After changing `vite.config.ts` or upgrading
+dependencies, restart it with `launchctl kickstart -k gui/$(id -u)/local.thematrix`. Its output goes to
+`~/Library/Logs/thematrix.log`. `sh scripts/service.sh remove` stops and uninstalls it.
+
 ## What differs from Element
 
 - One list. No People/Rooms split, no network sidebar. Spaces are not listed. Bridged chats show the network name the room supplies. Anyone allowed to edit room state can claim a bridge, so for new contacts the chat header and a tooltip call the label unverified.

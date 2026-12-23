@@ -25,9 +25,11 @@ Other sessions work in parallel, so `main` may have moved since you branched.
 3. `git -C /Users/todd/thematrix status --short --branch` must show `main` and no changes. If not, stop and say so.
 4. `git -C /Users/todd/thematrix merge --ff-only <your-branch>`. If it refuses, `main` moved: go back to step 1.
 5. `npm --prefix /Users/todd/thematrix run build` (`npm install` there first if dependencies changed).
-   The running server serves the new build without a restart. If `vite.config.ts` changed, ask them to restart it.
-6. If nothing is listening on 5180, run `npm --prefix /Users/todd/thematrix start` in the Terminal panel,
-   not as your own background task, so it keeps running.
+   The running server serves the new build without a restart. If `vite.config.ts` or dependencies changed, ask them to
+   run `launchctl kickstart -k gui/$(id -u)/local.thematrix`.
+6. A login item (`scripts/service.sh`) keeps the server running, so don't start your own. If nothing is listening
+   on 5180, check `~/Library/Logs/thematrix.log` and run `launchctl kickstart gui/$(id -u)/local.thematrix`.
+   If the login item isn't installed, run `sh /Users/todd/thematrix/scripts/service.sh`.
 
 If you're working in the main checkout itself, run the checks, commit, and go to step 5.
 
