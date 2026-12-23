@@ -176,6 +176,8 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 .reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
 .reactions button { font-size: 14.4px; padding: 1.5px 8px; border-radius: 10px; }
 .reactions button.on { background: var(--on); border-color: var(--accent); }
+/* One that can't be sent from here is as easy to see. It just doesn't respond. */
+.reactions button:disabled { opacity: 1; }
 .seen { margin-top: 2px; text-align: right; }
 /* Lined up with other people's bubbles, past the avatar gutter. */
 .timeline > .typing { flex: none; margin-top: 12px; padding-left: 46px; }

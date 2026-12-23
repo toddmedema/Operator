@@ -145,7 +145,7 @@ const rooms = [
       ...album(),
       (last = say("me", "See you Saturday")),
     ],
-    { tags: { "m.favourite": {} }, reactions: { [question.getId()]: ["🎉", "👍", "👍"] }, read: { alice: last.getId() }, typing: ["alice"] },
+    { tags: { "m.favourite": {} }, reactions: { [question.getId()]: ["🎉", "👍\uFE0F", "👍", "💯"] }, read: { alice: last.getId() }, typing: ["alice"] },
   ),
   chat(
     "Weekend plans",

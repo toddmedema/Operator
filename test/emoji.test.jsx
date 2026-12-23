@@ -326,7 +326,49 @@ test("Escape or a press outside closes the reaction picker, and a press inside d
 test("a reaction shows its count only when there is more than one", async () => {
   await start();
   const chips = [...document.querySelectorAll(".reactions button")];
-  expect(chips.map((chip) => chip.textContent)).toEqual(["🎉", "👍 2"]);
+  expect(chips.map((chip) => chip.textContent)).toEqual(["🎉", "👍 2", "💯"]);
+});
+
+/** Opens the preview's first chat with these `[key, sender]` reactions on its first message. */
+async function reacted(...list) {
+  const room = client.getRoom("!Alice Example");
+  const first = room.getLiveTimeline().getEvents()[0].getId();
+  const relations = list.map(([key, sender], i) => ({
+    getContent: () => ({ "m.relates_to": { key } }),
+    getSender: () => sender,
+    getId: () => `$r${i}`,
+    isRedacted: () => false,
+  }));
+  vi.spyOn(room.relations, "getChildEventsForEvent").mockImplementation((id) =>
+    id === first ? { getRelations: () => relations } : undefined,
+  );
+  const sendEvent = vi.fn(async () => {});
+  const redactEvent = vi.fn(async () => {});
+  render(<Main client={{ ...client, sendEvent, redactEvent }} />);
+  await act(async () => {});
+  const chips = () => [...document.querySelectorAll(".reactions button")];
+  const sentKeys = () => sendEvent.mock.calls.map(([, , content]) => content["m.relates_to"].key);
+  return { chips, sentKeys, redactEvent };
+}
+
+test("an emoji with and without its invisible selector is one reaction", async () => {
+  const thumb = "👍\uFE0F";
+  const { chips, sentKeys } = await reacted([thumb, "@a:test"], ["👍", "@b:test"], ["❤", "@a:test"], ["💯", "@a:test"]);
+  expect(chips().map((chip) => chip.textContent)).toEqual(["👍 2", "❤️", "💯"]);
+  expect(chips().map((chip) => chip.disabled)).toEqual([false, false, true]);
+  // Joining sends the form that was received, from the chip or from the picker.
+  await press(chips()[0]);
+  await press(screen.getAllByRole("button", { name: "React" })[0]);
+  await press(screen.getByRole("button", { name: "👍" }));
+  expect(sentKeys()).toEqual([thumb, thumb]);
+});
+
+test("taking a reaction back removes both forms of yours", async () => {
+  const { chips, sentKeys, redactEvent } = await reacted(["👍", "@me:test"], ["👍\uFE0F", "@me:test"]);
+  expect(chips().map((chip) => chip.textContent)).toEqual(["👍"]);
+  await press(chips()[0]);
+  expect(redactEvent.mock.calls.map(([, id]) => id)).toEqual(["$r0", "$r1"]);
+  expect(sentKeys()).toEqual([]);
 });
 
 const picker = () => screen.queryByRole("dialog", { name: "Emoji" });

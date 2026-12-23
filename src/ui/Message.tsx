@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EventStatus, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { contentOf, plainBody, safeHtml } from "../content";
-import { keepRecent } from "../emoji";
+import { keepRecent, plain } from "../emoji";
 import { CryptoEvent, DecryptionFailureCode, EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
 import { ArrowBendUpLeftIcon } from "@phosphor-icons/react/ArrowBendUpLeft";
 import { DownloadSimpleIcon } from "@phosphor-icons/react/DownloadSimple";
@@ -40,6 +40,9 @@ interface Props {
 }
 
 const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
+/** The only keys a button here will send: each of those, with and without U+FE0F. */
+const SENDABLE = QUICK.flatMap((q) => [plain(q), `${plain(q)}\uFE0F`]);
+const builtIn = (key: string) => QUICK.find((q) => plain(q) === plain(key));
 
 function linkify(text: string) {
   return text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'])/g).map((part, i) =>
@@ -252,39 +255,46 @@ export function Message(props: Props) {
     contentOf(event)["m.relates_to"]?.["m.in_reply_to"]?.event_id;
   const replied = replyId ? (find ? find(replyId) : room.findEventById(replyId)) : undefined;
 
-  const reactions = new Map<string, { count: number; own?: string }>();
+  // Both forms of an emoji share a chip. `key` is one that was received, to send so other apps count it with that.
+  const reactions = new Map<string, { key: string; senders: Set<string>; own: string[] }>();
   const related = event.getId()
     ? room.relations.getChildEventsForEvent(event.getId()!, "m.annotation", "m.reaction")
     : undefined;
-  const seen = new Set<string>();
   for (const r of related?.getRelations() ?? []) {
     const key = contentOf(r)["m.relates_to"]?.key;
-    if (r.isRedacted() || typeof key !== "string" || !key || seen.has(`${r.getSender()}|${key}`)) continue;
+    if (r.isRedacted() || typeof key !== "string" || !key) continue;
     if (client.isUserIgnored(r.getSender()!)) continue;
-    seen.add(`${r.getSender()}|${key}`);
-    const entry = reactions.get(key) ?? { count: 0 };
-    entry.count++;
-    if (r.getSender() === me) entry.own = r.getId();
-    reactions.set(key, entry);
+    const entry = reactions.get(plain(key)) ?? { key, senders: new Set<string>(), own: [] };
+    entry.senders.add(r.getSender()!);
+    if (r.getSender() === me) entry.own.push(r.getId()!);
+    reactions.set(plain(key), entry);
   }
 
   const run = (work: Promise<unknown>) => void work.catch((e) => onError(e?.data?.error ?? e.message));
 
   const react = (key: string) => {
     setPicking(false);
-    const own = reactions.get(key)?.own;
-    if (own ? past : !QUICK.includes(key)) return;
-    if (!own) keepRecent(key);
+    const entry = reactions.get(plain(key));
+    if (entry?.own.length) {
+      // Every one of yours under this chip, in case you have both forms.
+      if (!past) entry.own.forEach((id) => run(client.redactEvent(room.roomId, id)));
+      return;
+    }
+    const quick = builtIn(key);
+    if (!quick) return;
+    keepRecent(quick);
     run(
-      own
-        ? client.redactEvent(room.roomId, own)
-        : client.sendEvent(
-            room.roomId,
-            "m.reaction" as any,
-            {
-              "m.relates_to": { rel_type: "m.annotation", event_id: event.getId(), key },
-            } as any,
-          ),
+      client.sendEvent(
+        room.roomId,
+        "m.reaction" as any,
+        {
+          "m.relates_to": {
+            rel_type: "m.annotation",
+            event_id: event.getId(),
+            key: entry && SENDABLE.includes(entry.key) ? entry.key : quick,
+          },
+        } as any,
+      ),
     );
   };
 
@@ -391,16 +401,16 @@ export function Message(props: Props) {
         </div>
         {reactions.size > 0 && (
           <div className="reactions">
-            {[...reactions].map(([key, r]) => (
+            {[...reactions].map(([id, r]) => (
               <button
-                key={key}
-                disabled={r.own ? past : !QUICK.includes(key)}
+                key={id}
+                disabled={r.own.length ? past : !builtIn(id)}
                 title="Reactions are public to the homeserver"
-                className={r.own ? "on" : ""}
-                onClick={() => react(key)}
+                className={r.own.length ? "on" : ""}
+                onClick={() => react(r.key)}
               >
-                {key.slice(0, 16)}
-                {r.count > 1 && ` ${r.count}`}
+                {(builtIn(id) ?? r.key).slice(0, 16)}
+                {r.senders.size > 1 && ` ${r.senders.size}`}
               </button>
             ))}
           </div>
