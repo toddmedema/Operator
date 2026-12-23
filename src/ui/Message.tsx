@@ -229,8 +229,18 @@ export function Message(props: Props) {
     const outside = (e: Event) => {
       if (!actions.current?.contains(e.target as Node)) setPicking(false);
     };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // So the same press doesn't also clear the picked chats.
+      e.preventDefault();
+      setPicking(false);
+    };
     document.addEventListener("pointerdown", outside, true);
-    return () => document.removeEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", escape, true);
+    };
   }, [picking]);
   const me = client.getSafeUserId();
   const sender = event.sender?.name ?? event.getSender()!;
