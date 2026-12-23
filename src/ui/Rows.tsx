@@ -6,19 +6,22 @@ interface Props {
   events: MatrixEvent[];
   /** A message to outline, such as the search result being shown. */
   found?: { id: string; ref: RefObject<HTMLDivElement | null> };
+  /** Your user IDs, which count as one person. */
+  mine: Set<string>;
   /** Draws one message. `grouped` means it follows closely on another from the same person. */
   children: (event: MatrixEvent, grouped: boolean) => ReactNode;
 }
 
 /** Messages in order, with a heading for each day. */
-export function Rows({ events, found, children }: Props) {
+export function Rows({ events, found, mine, children }: Props) {
   let day = "";
+  const who = (event: MatrixEvent) => (mine.has(event.getSender()!) ? "" : event.getSender());
   return events.map((event, i) => {
     const date = new Date(event.getTs()).toDateString();
     const newDay = date !== day;
     day = date;
     const prev = events[i - 1];
-    const grouped = !newDay && prev?.getSender() === event.getSender() && event.getTs() - prev.getTs() < 5 * 60_000;
+    const grouped = !newDay && !!prev && who(prev) === who(event) && event.getTs() - prev.getTs() < 5 * 60_000;
     const here = !!found && event.getId() === found.id;
     return (
       <div key={event.getTxnId() ?? event.getId()} ref={here ? found.ref : undefined} className={here ? "found" : undefined}>

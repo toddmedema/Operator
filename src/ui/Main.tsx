@@ -1,7 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { SyncState, type MatrixClient } from "matrix-js-sdk";
 import { buildChats, type Chat } from "../chats";
 import { logout } from "../matrix";
+import { onOwnChange, ownRevision } from "../own";
 import { Drafts } from "../drafts";
 import { faviconHref } from "../favicon";
 import { beside, close, keepView, NOTHING, replace, savedView, show, type View } from "../split";
@@ -83,7 +84,9 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   const version = useClientVersion(client);
   const [nickVersion, setNickVersion] = useState(0);
   const devices = useNewDevices(client, version);
-  const chats = useMemo(() => buildChats(client, devices), [client, version, nickVersion, devices]);
+  // Saying which accounts are you changes what's unread, and which side of a chat their messages are on.
+  const own = useSyncExternalStore(onOwnChange, ownRevision);
+  const chats = useMemo(() => buildChats(client, devices), [client, version, nickVersion, devices, own]);
   // What was open before a reload. Undefined the first time, until a chat is opened or closed.
   const [view, setView] = useState(savedView);
   const landed = useRef(false);

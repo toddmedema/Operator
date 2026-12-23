@@ -3,6 +3,7 @@ import type { MatrixClient, MatrixEvent, Room } from "matrix-js-sdk";
 import { isDisplayable } from "../chats";
 import { loadAround, loadMore, type Past } from "../history";
 import type { NewDevice } from "../senders";
+import { myIds } from "../own";
 import { Message } from "./Message";
 import { Rows } from "./Rows";
 
@@ -124,7 +125,7 @@ export function History(props: Props) {
             </div>
           ))}
         {edge("b", "Load older messages")}
-        <Rows events={events} found={{ id: eventId, ref: found }}>
+        <Rows events={events} mine={myIds(client)} found={{ id: eventId, ref: found }}>
           {(event, grouped) => (
             <Message
               client={client}

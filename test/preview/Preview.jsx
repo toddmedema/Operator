@@ -5,7 +5,7 @@ import { EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-a
 import { NEW_CONTACT } from "../../src/contacts";
 
 const ME = "@me:test";
-const NAMES = { [ME]: "Me", "@alice:test": "Alice Example", "@bob:test": "Bob Sample", "@carol:test": "Carol Placeholder", "@dana:test": "Dana Demo" };
+const NAMES = { [ME]: "Me", "@alice:test": "Alice Example", "@bob:test": "Bob Sample", "@carol:test": "Carol Placeholder", "@dana:test": "Dana Demo", "@myphone:test": "Me (WA)" };
 const start = Date.now() - 2 * 24 * 60 * 60_000;
 let count = 0;
 
@@ -124,7 +124,7 @@ const album = () => [
   shared("alice", "m.video", "waves.mp4", { thumbnail_url: "mxc://test/waves-still" }),
 ];
 // Made when used, so they land after what comes before them.
-let last, noon;
+let last, noon, fromPhone;
 const rooms = [
   chat(
     "Alice Example",
@@ -190,10 +190,21 @@ const rooms = [
     "Dana Demo",
     [
       bridged("dana", "Running ten minutes late"),
-      bridged("me", "No problem, I sent this from my phone"),
+      bridged("me", "No problem, I sent this from here"),
       bridged("dana", "See you soon"),
+      // Sent from the other network's own app, so under the account the bridge keeps for you.
+      bridged("myphone", "And I sent this from my phone"),
+      (fromPhone = bridged("myphone", "So did I send this")),
     ],
-    { bridge: "WhatsApp", bridgebot: "@whatsappbot:test", encrypted: true, people: ["@dana:test"] },
+    {
+      bridge: "WhatsApp",
+      bridgebot: "@whatsappbot:test",
+      encrypted: true,
+      people: ["@dana:test"],
+      get read() {
+        return { dana: fromPhone.getId() };
+      },
+    },
   ),
   chat("Old archive with a very long name that has to be cut off somewhere", [say("carol", "Bye")], {
     tags: { "m.lowpriority": {} },

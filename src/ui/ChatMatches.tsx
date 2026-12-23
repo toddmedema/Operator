@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import { when, type Chat } from "../chats";
+import { myIds } from "../own";
 import { excerpt, fold } from "../search";
 import { transcriptOf, type Line, type Transcript } from "../transcript";
 import { undecrypted, Unencrypted, useMembers } from "./Search";
@@ -43,7 +44,7 @@ export function ChatMatches({ client, chat, term, first, error, open, onOpen, on
   const words = fold(term).split(/\s+/).filter(Boolean);
   const lines = transcript.find(words);
   const shown = lines.slice(0, first + extra);
-  const me = client.getSafeUserId();
+  const mine = myIds(client);
 
   return (
     <>
@@ -52,7 +53,7 @@ export function ChatMatches({ client, chat, term, first, error, open, onOpen, on
         {lines.length > 0 && ` · ${lines.length} ${lines.length === 1 ? "match" : "matches"}`}
       </li>
       {shown.map((line) => {
-        const who = line.sender === me ? "You" : (chat.room.getMember(line.sender)?.name ?? line.sender);
+        const who = mine.has(line.sender) ? "You" : (chat.room.getMember(line.sender)?.name ?? line.sender);
         return (
           <li key={line.eventId} className={open === line.eventId ? "on" : ""}>
             <button className="chat match" onClick={() => onOpen(line)}>

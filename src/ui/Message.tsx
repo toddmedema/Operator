@@ -11,8 +11,12 @@ import { PlayIcon } from "@phosphor-icons/react/Play";
 import { ProhibitIcon } from "@phosphor-icons/react/Prohibit";
 import { SmileyIcon } from "@phosphor-icons/react/Smiley";
 import { TrashIcon } from "@phosphor-icons/react/Trash";
+import { UserCheckIcon } from "@phosphor-icons/react/UserCheck";
+import { UserMinusIcon } from "@phosphor-icons/react/UserMinus";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { useMedia } from "../media";
+import { botsIn } from "../contacts";
+import { isBridged, myIds, setOwnAccount } from "../own";
 import { Avatar } from "./Avatar";
 import { Mark } from "./Mark";
 import { deviceId, knownDevices, knownRevision, onKnownChange, type NewDevice } from "../senders";
@@ -247,7 +251,9 @@ export function Message(props: Props) {
   }, [picking]);
   const me = client.getSafeUserId();
   const sender = event.sender?.name ?? event.getSender()!;
-  const mine = event.getSender() === me;
+  // Sent as you, so you can change it. `mine` also covers your accounts on other networks.
+  const here = event.getSender() === me;
+  const mine = myIds(client).has(event.getSender()!);
   const sent = !event.status && !!event.getId()?.startsWith("$");
 
   const replyId =
@@ -296,6 +302,21 @@ export function Message(props: Props) {
         } as any,
       ),
     );
+  };
+
+  /** Says whether the account that sent this is you on another network. */
+  const claim = (yes: boolean) => {
+    const id = event.getSender()!;
+    if (
+      yes &&
+      !confirm(`Is ${sender} (${id}) you? Its messages will show as yours, in every chat, in this browser.`)
+    )
+      return;
+    try {
+      setOwnAccount(client, id, yes);
+    } catch {
+      onError("That couldn’t be saved in this browser.");
+    }
   };
 
   // Your messages sit on the right with no avatar or name; everyone else's sit on the left.
@@ -366,9 +387,23 @@ export function Message(props: Props) {
                     <button onClick={onReply} title="Reply" aria-label="Reply">
                       <ArrowBendUpLeftIcon size={16} aria-hidden="true" />
                     </button>
-                    {mine && !past && contentOf(event).msgtype === "m.text" && (
+                    {here && !past && contentOf(event).msgtype === "m.text" && (
                       <button onClick={onEdit} title="Edit" aria-label="Edit">
                         <PencilSimpleIcon size={16} aria-hidden="true" />
+                      </button>
+                    )}
+                    {!mine && isBridged(room) && !botsIn(room).has(event.getSender()!) && (
+                      <button onClick={() => claim(true)} title="This is me" aria-label="This is me">
+                        <UserCheckIcon size={16} aria-hidden="true" />
+                      </button>
+                    )}
+                    {mine && !here && (
+                      <button
+                        onClick={() => claim(false)}
+                        title={`Not me: ${event.getSender()}`}
+                        aria-label="Not me"
+                      >
+                        <UserMinusIcon size={16} aria-hidden="true" />
                       </button>
                     )}
                     {!mine && onBlock && (
@@ -381,7 +416,7 @@ export function Message(props: Props) {
                         <ProhibitIcon size={16} aria-hidden="true" />
                       </button>
                     )}
-                    {mine && !past && (
+                    {here && !past && (
                       <button
                         className="destructive"
                         title="Delete"

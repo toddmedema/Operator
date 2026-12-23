@@ -4,6 +4,7 @@ import type { MatrixClient, Room } from "matrix-js-sdk";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { when, type Chat } from "../chats";
 import { keyRestores } from "../matrix";
+import { myIds } from "../own";
 import { chatsIn, parseQuery } from "../scope";
 import { excerpt, fold } from "../search";
 import { readerOf, transcriptOf, type Line } from "../transcript";
@@ -164,7 +165,7 @@ interface HitProps {
 /** A found message: its chat, when it was sent, and who said what around the match. */
 export function HitText({ client, chat, line, words }: HitProps) {
   useMembers(chat.room);
-  const who = line.sender === client.getSafeUserId() ? "You" : (chat.room.getMember(line.sender)?.name ?? line.sender);
+  const who = myIds(client).has(line.sender) ? "You" : (chat.room.getMember(line.sender)?.name ?? line.sender);
   return (
     <span className="chat-text">
       <span className="row">

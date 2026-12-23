@@ -3,7 +3,9 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { EventEmitter } from "node:events";
-import { seenNotes, typingText } from "../src/chats";
+import { buildChats, seenNotes, typingText } from "../src/chats";
+import { myIds, setOwnAccount } from "../src/own";
+import { MatrixEvent, Room, ReceiptType } from "matrix-js-sdk";
 import { RoomView } from "../src/ui/RoomView";
 
 afterEach(() => {
@@ -122,6 +124,108 @@ test("bridge bots, blocked people and receipts outside the loaded history are le
     read: { alice: "$older", bot: "$m3", carol: "$m3" },
   });
   expect(notes(room, fakeClient([who("carol")]))).toEqual({});
+});
+
+test("an account you point out counts as you: seen, not a reader, not typing", () => {
+  // Sent from another app, so under the account a bridge keeps for you, which may also read and type.
+  const events = [say("alice", "$a1"), say("phone", "$p1")];
+  const room = fakeRoom({ events, people: ["alice", "phone", "bot"], bot: "bot", read: { alice: "$p1", phone: "$p1" } });
+  expect(notes(room)).toEqual({});
+
+  setOwnAccount(fakeClient(), who("phone"), true);
+  expect(notes(room)).toEqual({ $p1: "Seen" });
+  room.members.forEach((m) => (m.typing = m.name === "Phone"));
+  expect(typingText(fakeClient(), room)).toBe("");
+
+  setOwnAccount(fakeClient(), who("phone"), false);
+  expect([...myIds(fakeClient())]).toEqual([ME]);
+  expect(notes(room)).toEqual({});
+});
+
+test("what you sent from another app doesn't leave the chat unread", () => {
+  const room = Object.assign(fakeRoom({ events: [say("alice", "$a1"), say("phone", "$p1")] }), {
+    name: "Alice",
+    tags: {},
+    isSpaceRoom: () => false,
+    getMyMembership: () => "join",
+    getUnreadNotificationCount: () => 2,
+    getLastActiveTimestamp: () => 0,
+    getInvitedMemberCount: () => 0,
+    hasUserReadEvent: () => false,
+  });
+  const client = Object.assign(fakeClient(), { getVisibleRooms: () => [room], getIgnoredUsers: () => [] });
+  expect(buildChats(client)[0]).toMatchObject({ unread: true, count: 2 });
+  setOwnAccount(client, who("phone"), true);
+  expect(buildChats(client)[0]).toMatchObject({ unread: false, count: 0, preview: "You: $p1" });
+});
+
+test("This is me moves an account's messages to your side once you confirm, and Not me undoes it", async () => {
+  const client = fakeClient();
+  const room = fakeRoom({ events: [say("phone", "$p1")], people: ["phone"] });
+  room.getLiveTimeline().getState = () => undefined;
+  const bridge = { getStateEvents: (type) => (type === "m.bridge" ? [{ getContent: () => ({}) }] : []) };
+  const timeline = room.getLiveTimeline();
+  room.getLiveTimeline = () => ({ ...timeline, getState: () => bridge });
+  const event = room.getLiveTimeline().getEvents()[0];
+  event.getId = () => "$p1";
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+  let version = 1;
+  const view = () => <RoomView client={client} chat={{ room, name: "Alice", newDevices: [] }} version={version++} />;
+  const { container, rerender } = render(view());
+  await act(async () => {});
+  const mine = () => !!container.querySelector(".message.mine");
+
+  fireEvent.click(screen.getByRole("button", { name: "This is me" }));
+  expect([...myIds(client)]).toEqual([ME]);
+  fireEvent.click(screen.getByRole("button", { name: "This is me" }));
+  rerender(view());
+  expect(confirm.mock.calls[0][0]).toContain(who("phone"));
+  expect(mine()).toBe(true);
+  // Yours to look at, but it was not sent by this account, so it can't be changed from here.
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Not me" }));
+  rerender(view());
+  expect(mine()).toBe(false);
+  confirm.mockRestore();
+});
+
+test("Seen follows the SDK's own receipts, on a message sent from another app", () => {
+  const client = Object.assign(fakeClient(), {
+    getUserId: () => ME,
+    supportsThreads: () => false,
+    isInitialSyncComplete: () => true,
+  });
+  const room = new Room("!real:test", client, ME, { timelineSupport: true });
+  const member = (userId) =>
+    new MatrixEvent({
+      type: "m.room.member",
+      state_key: userId,
+      sender: userId,
+      room_id: room.roomId,
+      event_id: `$join-${userId}`,
+      content: { membership: "join", displayname: userId },
+    });
+  room.currentState.setStateEvents([member(ME), member(who("alice")), member(who("phone"))]);
+  const sent = new MatrixEvent({
+    type: "m.room.message",
+    sender: who("phone"),
+    room_id: room.roomId,
+    event_id: "$fromphone",
+    origin_server_ts: 1,
+    content: { msgtype: "m.text", body: "Hello" },
+  });
+  room.addLiveEvents([sent], { addToState: false });
+  room.addReceipt(
+    new MatrixEvent({
+      type: "m.receipt",
+      room_id: room.roomId,
+      content: { $fromphone: { [ReceiptType.Read]: { [who("alice")]: { ts: 2 } } } },
+    }),
+  );
+  setOwnAccount(client, who("phone"), true);
+  expect([...seenNotes(client, room).keys()]).toEqual(["$fromphone"]);
 });
 
 test("says who is typing, leaving out you and blocked people", () => {

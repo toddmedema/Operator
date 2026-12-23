@@ -16,6 +16,7 @@ import { XIcon } from "@phosphor-icons/react/X";
 import { XCircleIcon } from "@phosphor-icons/react/XCircle";
 import { acceptChat, isDisplayable, markRead, seenNotes, typingText, type Chat } from "../chats";
 import { markDevicesKnown } from "../senders";
+import { myIds } from "../own";
 import { audience, revokeBridgeTrust, type Recipient } from "../recipients";
 import { confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, repliedIn } from "../contacts";
 import { plainBody } from "../content";
@@ -515,7 +516,7 @@ export function RoomView(props: Props) {
                 {loadingOlder ? "Loading…" : "Load older messages"}
               </button>
             )}
-            <Rows events={events}>
+            <Rows events={events} mine={myIds(client)}>
               {(event, grouped) => (
                 <Message
                   client={client}

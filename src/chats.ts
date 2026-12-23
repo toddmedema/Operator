@@ -2,6 +2,7 @@ import { EventTimeline, KnownMembership, type MatrixClient, type MatrixEvent, ty
 import { failedInvites } from "./matrix";
 import { botsIn, isBlockedChat, isNewContact, markKnown, record } from "./contacts";
 import { markDevicesKnown, type NewDevice } from "./senders";
+import { myIds } from "./own";
 import { plainBody } from "./content";
 
 export interface Chat {
@@ -98,6 +99,7 @@ export function lastMessage(room: Room, hidden: (userId: string) => boolean = ()
 /** Every person and group, from every network, in one list. Spaces are only containers, so they are left out. */
 export function buildChats(client: MatrixClient, devices?: Map<string, NewDevice[]>): Chat[] {
   const me = client.getSafeUserId();
+  const mine = myIds(client);
   const names = nicknames(client);
   const muted = mutedRooms(client);
   const chats: Chat[] = [];
@@ -109,12 +111,15 @@ export function buildChats(client: MatrixClient, devices?: Map<string, NewDevice
     if (membership !== KnownMembership.Join && !failed) continue;
 
     const last = lastMessage(room, (userId) => client.isUserIgnored(userId));
-    const count = room.getUnreadNotificationCount() ?? 0;
+    const from = last?.getSender();
+    // Having written from another app, you've seen the chat, though the server counts that message as new.
+    const elsewhere = !!from && from !== me && mine.has(from);
+    const count = elsewhere ? 0 : (room.getUnreadNotificationCount() ?? 0);
     const marked = !!(room.getAccountData(MARKED_UNREAD) as any)?.getContent().unread;
-    const unseen = !!last && last.getSender() !== me && !room.hasUserReadEvent(me, last.getId()!);
+    const unseen = !!last && !mine.has(from!) && !room.hasUserReadEvent(me, last.getId()!);
     let preview = failed ? `Could not join: ${failed}` : "";
     if (last) {
-      const sender = last.getSender() === me ? "You" : (last.sender?.name ?? last.getSender()!);
+      const sender = mine.has(from!) ? "You" : (last.sender?.name ?? from!);
       preview = `${sender}: ${last.isRedacted() ? "Message deleted" : plainBody(last)}`;
     }
 
@@ -128,7 +133,7 @@ export function buildChats(client: MatrixClient, devices?: Map<string, NewDevice
       ts: last?.getTs() ?? Math.max(room.getLastActiveTimestamp(), 0),
       unread: marked || count > 0 || unseen,
       count,
-      highlight: (room.getUnreadNotificationCount("highlight" as any) ?? 0) > 0,
+      highlight: !elsewhere && (room.getUnreadNotificationCount("highlight" as any) ?? 0) > 0,
       pinned: PIN_TAG in room.tags,
       archived: ARCHIVE_TAG in room.tags,
       muted: muted.has(room.roomId),
@@ -202,6 +207,7 @@ export const list = (names: string[]) => {
  */
 export function seenNotes(client: MatrixClient, room: Room): Map<string, { text: string; names: string }> {
   const me = client.getSafeUserId();
+  const own = myIds(client);
   const events = room.getLiveTimeline().getEvents();
   const position = new Map<string, number>();
   const spoke = new Map<string, number>();
@@ -210,7 +216,7 @@ export function seenNotes(client: MatrixClient, room: Room): Map<string, { text:
   const mine = events.map((event, i) => {
     position.set(event.getId()!, i);
     if (isDisplayable(event)) {
-      if (event.getSender() !== me) spoke.set(event.getSender()!, i);
+      if (!own.has(event.getSender()!)) spoke.set(event.getSender()!, i);
       else if (!event.status) latest = i;
     }
     return latest;
@@ -220,7 +226,7 @@ export function seenNotes(client: MatrixClient, room: Room): Map<string, { text:
   const bots = botsIn(room);
   const readers = new Map<string, string[]>();
   for (const { userId, name, membership } of room.getMembers()) {
-    if (membership !== KnownMembership.Join || userId === me || bots.has(userId) || client.isUserIgnored(userId))
+    if (membership !== KnownMembership.Join || own.has(userId) || bots.has(userId) || client.isUserIgnored(userId))
       continue;
     const upTo = position.get(room.getEventReadUpTo(userId) ?? "");
     const seen = upTo === undefined ? -1 : mine[upTo];
@@ -229,8 +235,11 @@ export function seenNotes(client: MatrixClient, room: Room): Map<string, { text:
     readers.set(id, [...(readers.get(id) ?? []), name]);
   }
 
-  const joinedBots = [...bots].filter((id) => room.getMember(id)?.membership === KnownMembership.Join).length;
-  const oneToOne = room.getJoinedMemberCount() - joinedBots <= 2;
+  // Neither bots nor your accounts on other networks make it a group.
+  const extras = [...new Set([...bots, ...own])].filter(
+    (id) => id !== me && room.getMember(id)?.membership === KnownMembership.Join,
+  );
+  const oneToOne = room.getJoinedMemberCount() - extras.length <= 2;
   return new Map(
     [...readers].map(([id, names]) => [
       id,
@@ -241,9 +250,10 @@ export function seenNotes(client: MatrixClient, room: Room): Map<string, { text:
 
 /** Who is writing in this chat, as a sentence, or "" when nobody is. */
 export function typingText(client: MatrixClient, room: Room): string {
+  const own = myIds(client);
   const names = room
     .getMembers()
-    .filter((m) => m.typing && m.userId !== client.getSafeUserId() && !client.isUserIgnored(m.userId))
+    .filter((m) => m.typing && !own.has(m.userId) && !client.isUserIgnored(m.userId))
     .map((m) => m.name);
   if (!names.length) return "";
   if (names.length > 2) return "Several people are typing…";
