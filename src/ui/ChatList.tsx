@@ -12,6 +12,7 @@ import { isMac, searchHint } from "../keys";
 import { Avatar, roomAvatar } from "./Avatar";
 import { ChatMatches } from "./ChatMatches";
 import { ChatText } from "./ChatText";
+import { trustQuestion } from "./DeviceNote";
 import { Dropdown } from "./Dropdown";
 import { useInDropdown } from "./InChats";
 import { MessageResults, typeToSearch, useHistorySearch, useScoped } from "./Search";
@@ -158,6 +159,11 @@ export function ChatList(props: Props) {
 
   /** Returns false if it was called off. */
   const act = async (targets: Chat[], action: Action) => {
+    // Trusting a new device switches its warning off, so it's shown first.
+    if (action === "trust") {
+      const question = trustQuestion(client, targets);
+      if (question && !confirm(question)) return false;
+    }
     if (action === "leave") {
       const what = targets.length === 1 ? `“${targets[0].name}”` : `${targets.length} chats`;
       if (!confirm(`Leave ${what}? You may not be able to rejoin, and the history will be removed for you.`)) return false;
