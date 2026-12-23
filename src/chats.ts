@@ -70,7 +70,8 @@ function network(room: Room): string | null {
   for (const type of ["m.bridge", "uk.half-shot.bridge"]) {
     const protocol = state?.getStateEvents(type)[0]?.getContent().protocol;
     const name = protocol?.displayname ?? protocol?.id;
-    if (typeof name === "string") return name;
+    // Messenger's bridge gives its parent company's name too, which only takes up room.
+    if (typeof name === "string") return name === "Facebook Messenger" ? "Messenger" : name;
   }
   return null;
 }

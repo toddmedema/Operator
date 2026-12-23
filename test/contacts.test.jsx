@@ -47,8 +47,8 @@ const message = (sender, body = "hi", over = {}) => ({
   ...over,
 });
 
-function fakeRoom({ events = [], members = [ME, EVIL], data = {}, membership = "join", bots, name = "Mom" } = {}) {
-  const state = bots ? [{ getContent: () => ({ bridgebot: bots }) }] : [];
+function fakeRoom({ events = [], members = [ME, EVIL], data = {}, membership = "join", bots, protocol, name = "Mom" } = {}) {
+  const state = bots || protocol ? [{ getContent: () => ({ bridgebot: bots, protocol }) }] : [];
   return {
     roomId: "!r",
     name,
@@ -443,6 +443,11 @@ test("a one-to-one chat with a blocked person is hidden until unblocked", async 
   expect(buildChats(client).map((c) => c.room)).toEqual([bridged, group]);
   await unblock(client, EVIL);
   expect(buildChats(client)).toHaveLength(3);
+});
+
+test("Facebook Messenger is called just Messenger, and other networks keep their names", () => {
+  const rooms = ["Facebook Messenger", "WhatsApp"].map((displayname) => fakeRoom({ protocol: { displayname } }));
+  expect(buildChats(fakeClient(rooms)).map((c) => c.network)).toEqual(["Messenger", "WhatsApp"]);
 });
 
 test("the Blocked tab lists people and unblocks them", async () => {
