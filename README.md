@@ -71,6 +71,7 @@ Without that, older encrypted messages stay unreadable.
 - Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
   Archived chats stay archived when new messages arrive.
+- The browser tab's title and icon show how many chats are unread, leaving out muted and archived ones.
 - The chat list has **All** and **Unread** tabs. Archived chats and blocked people are behind the ⋯ beside them.
   So is a filter for each bridged network your unarchived chats name, such as WhatsApp or Google Voice, so a new
   bridge gets one by itself.

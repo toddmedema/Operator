@@ -3,6 +3,7 @@ import { SyncState, type MatrixClient } from "matrix-js-sdk";
 import { buildChats, type Chat } from "../chats";
 import { logout } from "../matrix";
 import { Drafts } from "../drafts";
+import { faviconHref } from "../favicon";
 import { beside, close, keepView, NOTHING, replace, savedView, show, type View } from "../split";
 import { useClientVersion, useNewDevices } from "./hooks";
 import { ChatList } from "./ChatList";
@@ -120,6 +121,8 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
 
   useEffect(() => {
     document.title = unread ? `(${unread}) The Matrix` : "The Matrix";
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (icon) icon.href = faviconHref(unread);
   }, [unread]);
 
   useEffect(() => localStorage.setItem(STACKED, stacked ? "1" : "0"), [stacked]);
