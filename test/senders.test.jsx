@@ -182,14 +182,14 @@ test("the list marks a chat with a new device", async () => {
   expect(screen.getByRole("img", { name: /New device/ }).textContent).toBe("New device");
 });
 
-test("the bar names the device in place of triangles, and can mark it known", async () => {
+test("the bar names the device in place of triangles, and can mark it trusted", async () => {
   await openChat([message(GHOST), message(GHOST)]);
   const bar = document.querySelector(".banner");
   expect(bar.textContent).toContain(`New device: ${BOT} encrypts messages sent as Dana Demo`);
   expect(bar.textContent).toContain("Fingerprint abcd efgh ijkl");
   expect(screen.queryByTitle(MISMATCH)).toBeNull();
   expect(screen.queryByText("Block")).toBeNull();
-  await act(async () => fireEvent.click(screen.getByText("Mark as known")));
+  await act(async () => fireEvent.click(screen.getByText("Mark trusted")));
   expect(knownDevices({ getSafeUserId: () => ME })).toEqual(new Set([ID]));
 });
 

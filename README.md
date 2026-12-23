@@ -65,18 +65,21 @@ Without that, older encrypted messages stay unreadable.
   come first, matched by name, network and latest message, then **Messages** from every chat, from the first character.
   Arrows and Enter, or a click, open a chat or a message. Escape clears the search, then closes it.
   A Mac's Ctrl+K still deletes to the end of the line in the message box.
-- Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, leave. Shift-click or Ctrl/⌘-click chats to
-  select several and do any of these but rename to all of them.
+- Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive, rename, mark
+  trusted, leave. Shift-click or Ctrl/⌘-click chats to select several and do any of these but rename to all of them.
+  Leaving always asks first, for one chat or many.
 - Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
   Archived chats stay archived when new messages arrive.
 - Custom names are kept only in this browser and are lost when you sign out.
-- Chats started by someone else's invite show a "New" chip before the message preview (and an icon in the chat header) until you send a new message or mark them as known.
+- Chats started by someone else's invite show a "New" chip before the message preview (and an icon in the chat header) until you send a new message or mark them as trusted.
   A local fallback keeps the warning visible while the homeserver write is pending or fails. This covers invites
   this app accepts, not ones accepted earlier in another app.
 - A bridge encrypts messages with its own device and sends them under other people's names. Such a device gets a
   "New device" chip and a bar naming it, its fingerprint and who it sends as, instead of a warning on every message.
-  It stays until you send a message in a chat showing it, or mark it as known. After that it is quiet in every chat.
+  It stays until you send a message in a chat showing it, or mark it as trusted. After that it is quiet in every chat.
+  **Mark trusted** only clears these two warnings. It isn't the approval of a bridge device for sending, described
+  under Encrypted recipients and bridges.
 - Block someone from a chat's menu, the new-contact banner or the block button on a message. It uses Matrix's ignore list,
   so it applies in Element too. One-to-one chats with blocked people are hidden. In groups, blocking hides their messages. They can still read yours. Unblock from the Blocked tab.
 
@@ -121,11 +124,12 @@ verifying *other* users, desktop notifications.
   end-to-end encrypted, even in encrypted chats. The homeserver, and any bridge, sees them.
 - Warnings shown: unverified or unknown sender devices, unencrypted messages in encrypted chats,
   and changed user identities.
-- A device that sends under another account's name is the one warning you can switch off. Once it is known, nothing
+- A device that sends under another account's name is the one warning you can switch off. Once it is trusted, nothing
   flags messages it encrypts for users of the same server, you included, so whoever controls that device can write
   as them unnoticed. A server could put its own device in a chat this way: check the bar before you reply, since
-  replying accepts what it names. The list of known devices stays in this browser until you sign out. Only replies
-  sent from this app count, and knowing a device changes nothing about who your messages are encrypted to.
+  replying accepts what it names. **Mark trusted** on several chats at once accepts every new device in them without
+  showing you any of those bars. The list of trusted devices stays in this browser until you sign out. Only replies
+  sent from this app count, and trusting a device this way changes nothing about who your messages are encrypted to.
 
 ### Encrypted recipients and bridges
 

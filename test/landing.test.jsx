@@ -62,7 +62,7 @@ test("a device sending under other names is marked in the list and named in the 
   await settle();
   expect(document.querySelector(".banner").textContent).toContain("@whatsappbot:test");
   expect(screen.queryByTitle(/does not match/)).toBeNull();
-  fireEvent.click(screen.getByText("Mark as known"));
+  fireEvent.click(screen.getByText("Mark trusted"));
   await settle();
   expect(chip()).toBeNull();
   expect(document.querySelector(".device-note")).toBeNull();

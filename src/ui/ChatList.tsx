@@ -7,7 +7,7 @@ import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { XIcon } from "@phosphor-icons/react/X";
 import { blockTarget, confirmAndBlock, unblock } from "../contacts";
 import { CHAT_DRAG } from "../split";
-import { acceptChat, applyAction, matches, setNickname, type Action, type Chat } from "../chats";
+import { acceptChat, applyAction, canTrust, matches, setNickname, type Action, type Chat } from "../chats";
 import { isMac, searchHint } from "../keys";
 import { Avatar, roomAvatar } from "./Avatar";
 import { ChatMatches } from "./ChatMatches";
@@ -23,11 +23,12 @@ type Filter = (typeof FILTERS)[number];
 const FILTER = "tm-list-filter";
 const SEARCH = "tm-list-search";
 
-const BULK = ["read", "pin", "unpin", "mute", "unmute", "archive", "unarchive", "leave"] as const;
+const BULK = ["read", "trust", "pin", "unpin", "mute", "unmute", "archive", "unarchive", "leave"] as const;
 
 const BESIDE_KEY = isMac() ? "⌥ click" : "Alt click";
 
-const bulkLabel = (a: Action) => (a === "read" ? "Mark read" : a[0].toUpperCase() + a.slice(1));
+const LABELS: Partial<Record<Action, string>> = { read: "Mark read", trust: "Mark trusted" };
+const bulkLabel = (a: Action) => LABELS[a] ?? a[0].toUpperCase() + a.slice(1);
 
 interface Props {
   client: MatrixClient;
@@ -214,7 +215,7 @@ export function ChatList(props: Props) {
         key={a}
         role={role}
         className={a === "leave" ? "danger" : undefined}
-        disabled={busy}
+        disabled={busy || (a === "trust" && !chosen.some(canTrust))}
         onClick={() => void actOnChosen(a)}
       >
         {bulkLabel(a)}
@@ -444,9 +445,9 @@ export function ChatList(props: Props) {
           <button role="menuitem" onClick={() => rename(menuChat)}>
             Rename
           </button>
-          {(menuChat.isNew || menuChat.newDevices.length > 0) && !menuChat.failed && (
+          {canTrust(menuChat) && (
             <button role="menuitem" onClick={() => void attempt(() => acceptChat(client, menuChat))}>
-              Mark as known
+              Mark trusted
             </button>
           )}
           <hr />

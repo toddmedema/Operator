@@ -91,6 +91,48 @@ test("a bulk action reaches every picked chat and then clears the selection", as
   expect(picked()).toEqual([]);
 });
 
+test("leaving several chats asks first, and saying no leaves all of them in place", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const client = { getIgnoredUsers: () => [], leave: vi.fn(async () => {}), forget: vi.fn(async () => {}) };
+  const onClose = vi.fn();
+  list({ client, onClose });
+  fireEvent.click(row("Ann"), { metaKey: true });
+  fireEvent.click(row("Cat"), { metaKey: true });
+  await act(async () => fireEvent.click(screen.getByText("Leave")));
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Leave 2 chats?"));
+  expect(client.leave).not.toHaveBeenCalled();
+  expect(client.forget).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(picked()).toEqual(["Ann", "Cat"]);
+
+  confirm.mockReturnValue(true);
+  await act(async () => fireEvent.click(screen.getByText("Leave")));
+  expect(client.leave.mock.calls).toEqual([["!Ann"], ["!Cat"]]);
+  expect(onClose).toHaveBeenCalledWith(["!Ann", "!Cat"]);
+});
+
+test("Mark trusted covers the picked chats with something new, and only those", async () => {
+  const client = { getIgnoredUsers: () => [], getSafeUserId: () => "@me:test", setRoomAccountData: vi.fn(async () => {}) };
+  const room = (roomId) => ({ ...CHATS[0].room, roomId, getAccountData: () => undefined });
+  const chats = [
+    chat("Ann", { isNew: true, room: room("!Ann") }),
+    chat("Ben", { newDevices: [{ id: "key test", senders: ["@ghost:test"] }] }),
+    chat("Cat"),
+    chat("Dan", { isNew: true, failed: "No longer invited" }),
+  ];
+  list({ client, chats });
+  fireEvent.click(row("Cat"), { metaKey: true });
+  const trust = () => screen.getByText("Mark trusted");
+  // Nothing in the selection is new.
+  expect(picked()).toEqual(["Cat"]);
+  expect(trust().disabled).toBe(true);
+  for (const name of ["Ann", "Ben", "Dan"]) fireEvent.click(row(name), { metaKey: true });
+  await act(async () => fireEvent.click(trust()));
+  expect(client.setRoomAccountData.mock.calls.map((c) => c[0])).toEqual(["!Ann"]);
+  expect(JSON.parse(localStorage.getItem("tm-known-devices:@me:test"))).toEqual(["key test"]);
+  expect(picked()).toEqual([]);
+});
+
 test("the ⋯ button opens a floating menu that Escape and an outside press close", () => {
   list();
   const more = screen.getByLabelText("Options for Ann");

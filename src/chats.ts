@@ -160,6 +160,9 @@ export function searchChats(chats: Chat[], query: string): Chat[] {
   return chats.filter((chat) => matches(chat, q)).sort((a, b) => rank(a) - rank(b));
 }
 
+/** Whether there is anything to trust: a new contact or device, in a chat that was joined. */
+export const canTrust = (chat: Chat) => !chat.failed && (chat.isNew || chat.newDevices.length > 0);
+
 /** Marks known whatever is new about a chat: the contact, and the devices that send there. */
 export async function acceptChat(client: MatrixClient, chat: Chat) {
   markDevicesKnown(
@@ -246,7 +249,7 @@ export function typingText(client: MatrixClient, room: Room): string {
   return `${names.join(" and ")} ${names.length === 1 ? "is" : "are"} typing…`;
 }
 
-export type Action = "pin" | "unpin" | "archive" | "unarchive" | "mute" | "unmute" | "read" | "unread" | "leave";
+export type Action = "pin" | "unpin" | "archive" | "unarchive" | "mute" | "unmute" | "read" | "unread" | "trust" | "leave";
 
 export async function applyAction(client: MatrixClient, chat: Chat, action: Action) {
   switch (action) {
@@ -266,6 +269,9 @@ export async function applyAction(client: MatrixClient, chat: Chat, action: Acti
       return markRead(client, chat.room);
     case "unread":
       await client.setRoomAccountData(chat.id, MARKED_UNREAD as any, { unread: true } as any);
+      return;
+    case "trust":
+      if (canTrust(chat)) await acceptChat(client, chat);
       return;
     case "leave":
       await client.leave(chat.id);

@@ -472,7 +472,7 @@ export function RoomView(props: Props) {
               <DeviceNote key={device.id} client={client} room={room} device={device} />
             ))}
           </span>
-          <button onClick={() => void acceptChat(client, chat).catch((e) => setError(e.message))}>Mark as known</button>
+          <button onClick={() => void acceptChat(client, chat).catch((e) => setError(e.message))}>Mark trusted</button>
           {chat.isNew && (
             <button className="danger" onClick={() => void blockSender()}>
               Block

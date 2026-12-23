@@ -366,12 +366,12 @@ test("the list shows the New chip", () => {
   expect(screen.getByRole("img", { name: /New contact/ }).textContent).toBe("New");
 });
 
-test("opening a new chat names the inviter and can mark it known", async () => {
+test("opening a new chat names the inviter and can mark it trusted", async () => {
   const room = fakeRoom({ data: flagged, events: [message(EVIL)] });
   const client = fakeClient([room]);
   render(<RoomView client={client} chat={buildChats(client)[0]} version={1} onBack={() => {}} />);
   screen.getByText(EVIL, { selector: ".banner strong" });
-  fireEvent.click(screen.getByText("Mark as known"));
+  fireEvent.click(screen.getByText("Mark trusted"));
   expect(client.setRoomAccountData).toHaveBeenCalledWith("!r", NEW_CONTACT, { new: false, inviter: EVIL });
 });
 
