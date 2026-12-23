@@ -286,7 +286,7 @@ test("a chat's menu and the emoji picker don't stay open under the search", asyn
 });
 
 test("chats named for the search come first, and otherwise keep the list's order", () => {
-  const chat = (name, over = {}) => ({ name, originalName: name, network: null, preview: "", ...over });
+  const chat = (name, over = {}) => ({ name, originalName: name, network: null, preview: "", newDevices: [], ...over });
   const chats = [
     chat("Zed", { preview: "ask Sam" }),
     chat("Flotsam"),
@@ -375,9 +375,9 @@ test("the chats on screen are read first and the archived ones last", async () =
   expect(authedRequest).not.toHaveBeenCalled();
   type("s");
   await searched();
-  expect(asked(authedRequest)).toHaveLength(5);
+  expect(asked(authedRequest)).toHaveLength(6);
   expect(asked(authedRequest)[0]).toBe("!Carol Placeholder");
-  expect(asked(authedRequest)[4]).toMatch(/^!Old archive/);
+  expect(asked(authedRequest)[5]).toMatch(/^!Old archive/);
 });
 
 /** A chat with these messages, newest first, which a test can add to. */
@@ -398,7 +398,7 @@ function writing(...numbers) {
     hasEncryptionStateEvent: () => false,
     getLiveTimeline: () => ({ getEvents: () => sent.map((e) => ({ getId: () => e.event_id })).reverse() }),
   };
-  const chat = { id: "!a", name: "Chat", originalName: "Chat", network: null, preview: "", ts: 0, room };
+  const chat = { id: "!a", name: "Chat", originalName: "Chat", network: null, preview: "", ts: 0, room, newDevices: [] };
   const authedRequest = vi.fn(async () => ({ chunk: [...sent] }));
   const writer = { ...client, http: { authedRequest } };
   const view = () => (
@@ -471,7 +471,7 @@ test("how many chats are done shows while the rest are read, and their matches a
   render(<Spotlight client={mine} chats={chats} open={[]} onSelect={() => {}} onOpenMessage={() => {}} />);
   await shortcut();
   type("e");
-  await searched("Searching… 4 of 5 chats done." + UNREAD);
+  await searched("Searching… 5 of 6 chats done." + UNREAD);
   expect(found().length).toBeGreaterThan(0);
   expect(said()).toBe("Searching…");
   await act(async () => release());
@@ -507,6 +507,7 @@ test("only a few chats show until asked, so messages stay in view, and the picke
     preview: "",
     ts: 0,
     room: room("!" + i),
+    newDevices: [],
   }));
   const mine = { ...client, http: { authedRequest: async () => ({ chunk: [] }) } };
   const view = (list) => (

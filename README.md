@@ -74,6 +74,9 @@ Without that, older encrypted messages stay unreadable.
 - Chats started by someone else's invite show a "New" chip before the message preview (and an icon in the chat header) until you send a new message or mark them as known.
   A local fallback keeps the warning visible while the homeserver write is pending or fails. This covers invites
   this app accepts, not ones accepted earlier in another app.
+- A bridge encrypts messages with its own device and sends them under other people's names. Such a device gets a
+  "New device" chip and a bar naming it, its fingerprint and who it sends as, instead of a warning on every message.
+  It stays until you send a message in a chat showing it, or mark it as known. After that it is quiet in every chat.
 - Block someone from a chat's menu, the new-contact banner or the block button on a message. It uses Matrix's ignore list,
   so it applies in Element too. One-to-one chats with blocked people are hidden. In groups, blocking hides their messages. They can still read yours. Unblock from the Blocked tab.
 
@@ -118,6 +121,11 @@ verifying *other* users, desktop notifications.
   end-to-end encrypted, even in encrypted chats. The homeserver, and any bridge, sees them.
 - Warnings shown: unverified or unknown sender devices, unencrypted messages in encrypted chats,
   and changed user identities.
+- A device that sends under another account's name is the one warning you can switch off. Once it is known, nothing
+  flags messages it encrypts for users of the same server, you included, so whoever controls that device can write
+  as them unnoticed. A server could put its own device in a chat this way: check the bar before you reply, since
+  replying accepts what it names. The list of known devices stays in this browser until you sign out. Only replies
+  sent from this app count, and knowing a device changes nothing about who your messages are encrypted to.
 
 ### Encrypted recipients and bridges
 

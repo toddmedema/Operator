@@ -168,7 +168,7 @@ test("identity checks include members beyond the first 200", async () => {
       getUserVerificationStatus: async (userId) => ({ needsUserApproval: userId === "@user200" }),
     }),
   });
-  render(<RoomView client={c} chat={{ room, name: "test" }} version={1} />);
+  render(<RoomView client={c} chat={{ room, name: "test", newDevices: [] }} version={1} />);
   await screen.findByText("@user200", {selector: ".banner strong"});
 });
 
@@ -196,7 +196,7 @@ test("recipients sit behind the info button, but the blocked-member warning does
       getUserVerificationStatus: async () => ({ needsUserApproval: false }),
     }),
   });
-  render(<RoomView client={c} chat={{ room, name: "test" }} version={1} />);
+  render(<RoomView client={c} chat={{ room, name: "test", newDevices: [] }} version={1} />);
   const button = await screen.findByRole("button", { name: "Eligible recipients" });
   screen.getByText(/Blocked members can\s+still read messages/);
   expect(screen.queryByText(/eligible recipients including you/)).toBeNull();

@@ -50,6 +50,9 @@ h1 { font-size: 22px; } h2 { font-size: 16px; margin: 0; } h3 { margin-top: 0; }
 .app { height: 100%; display: flex; flex-direction: column; }
 .banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 14px; background: var(--on); border-bottom: 1px solid var(--line); }
 .banner.warn { background: var(--warn); }
+/* A fingerprint sits under the sentence about its device, and may break anywhere it has a space. */
+.banner > span { min-width: 0; }
+.fingerprint { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .banner progress { width: 160px; accent-color: var(--accent); }
 .panes { flex: 1; min-height: 0; display: grid; grid-template-columns: min(var(--side-width, 360px), 60vw) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 aside { container: side / inline-size; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--side); border-right: 1px solid var(--line); }

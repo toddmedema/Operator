@@ -25,6 +25,7 @@ const chat = (name, over = {}) => ({
   archived: false,
   muted: false,
   isNew: false,
+  newDevices: [],
   failed: null,
   room: { tags: {}, getMxcAvatarUrl: () => null, getAvatarFallbackMember: () => null },
   ...over,

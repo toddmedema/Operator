@@ -5,9 +5,9 @@ import { CircleNotchIcon } from "@phosphor-icons/react/CircleNotch";
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { XIcon } from "@phosphor-icons/react/X";
-import { blockTarget, confirmAndBlock, markKnown, unblock } from "../contacts";
+import { blockTarget, confirmAndBlock, unblock } from "../contacts";
 import { CHAT_DRAG } from "../split";
-import { applyAction, matches, setNickname, type Action, type Chat } from "../chats";
+import { acceptChat, applyAction, matches, setNickname, type Action, type Chat } from "../chats";
 import { isMac, searchHint } from "../keys";
 import { Avatar, roomAvatar } from "./Avatar";
 import { ChatMatches } from "./ChatMatches";
@@ -444,8 +444,8 @@ export function ChatList(props: Props) {
           <button role="menuitem" onClick={() => rename(menuChat)}>
             Rename
           </button>
-          {menuChat.isNew && !menuChat.failed && (
-            <button role="menuitem" onClick={() => void attempt(() => markKnown(client, menuChat.room))}>
+          {(menuChat.isNew || menuChat.newDevices.length > 0) && !menuChat.failed && (
+            <button role="menuitem" onClick={() => void attempt(() => acceptChat(client, menuChat))}>
               Mark as known
             </button>
           )}

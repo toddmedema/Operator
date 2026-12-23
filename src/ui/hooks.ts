@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ClientEvent,
   MatrixEventEvent,
@@ -7,7 +7,10 @@ import {
   RoomStateEvent,
   type MatrixClient,
 } from "matrix-js-sdk";
+import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api";
+import { isDisplayable } from "../chats";
 import { isSearchKey } from "../keys";
+import { forgetChecks, knownDevices, knownRevision, newDevices, onKnownChange, type NewDevice } from "../senders";
 
 const EVENTS = [
   ClientEvent.Sync,
@@ -47,6 +50,54 @@ export function useClientVersion(client: MatrixClient): number {
     };
   }, [client]);
   return version;
+}
+
+/** By room ID, the devices not yet known that send as someone else among each chat's loaded messages. */
+export function useNewDevices(client: MatrixClient, version: number): Map<string, NewDevice[]> {
+  const [found, setFound] = useState(() => new Map<string, NewDevice[]>());
+  const [crypto, setCrypto] = useState(0);
+  const revision = useSyncExternalStore(onKnownChange, knownRevision);
+  // A slow look mustn't be thrown away for a newer one, or a busy sync would never show anything.
+  const scans = useRef({ started: 0, shown: 0 });
+
+  useEffect(() => {
+    const again = () => {
+      forgetChecks();
+      setCrypto((n) => n + 1);
+    };
+    client.on(CryptoEvent.DevicesUpdated, again);
+    client.on(CryptoEvent.UserTrustStatusChanged, again);
+    return () => {
+      client.off(CryptoEvent.DevicesUpdated, again);
+      client.off(CryptoEvent.UserTrustStatusChanged, again);
+    };
+  }, [client]);
+
+  useEffect(() => {
+    const scan = ++scans.current.started;
+    void (async () => {
+      const next = new Map<string, NewDevice[]>();
+      for (const room of client.getVisibleRooms()) {
+        if (room.getMyMembership() !== "join") continue;
+        const devices = await newDevices(client, room, room.getLiveTimeline().getEvents().filter(isDisplayable));
+        if (devices.length) next.set(room.roomId, devices);
+      }
+      if (scan < scans.current.shown) return;
+      scans.current.shown = scan;
+      setFound((now) => (JSON.stringify([...now]) === JSON.stringify([...next]) ? now : next));
+    })().catch(console.warn);
+  }, [client, version, crypto]);
+
+  // Marking one known takes it away at once, without waiting for another look.
+  return useMemo(() => {
+    const known = knownDevices(client);
+    return new Map(
+      [...found].flatMap(([room, devices]) => {
+        const left = devices.filter((d) => !known.has(d.id));
+        return left.length ? [[room, left] as const] : [];
+      }),
+    );
+  }, [client, found, revision]);
 }
 
 const TYPING_IDLE = 10_000; // how long after the last keystroke you stop counting as typing

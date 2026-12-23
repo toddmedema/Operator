@@ -25,7 +25,7 @@ test("the preview renders the list and every chat without errors", async () => {
 
   // Each chat is rendered directly, so this doesn't depend on how the list is laid out.
   const chats = buildChats(client);
-  expect(chats).toHaveLength(5);
+  expect(chats).toHaveLength(6);
   for (const chat of chats) {
     const view = render(<RoomView client={client} chat={chat} version={0} onBack={() => {}} />);
     await act(async () => {});

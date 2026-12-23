@@ -4,7 +4,7 @@ import { buildChats, type Chat } from "../chats";
 import { logout } from "../matrix";
 import { Drafts } from "../drafts";
 import { beside, close, keepView, NOTHING, replace, savedView, show, type View } from "../split";
-import { useClientVersion } from "./hooks";
+import { useClientVersion, useNewDevices } from "./hooks";
 import { ChatList } from "./ChatList";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useStrayDropGuard } from "./FileDrop";
@@ -81,7 +81,8 @@ const ChatPane = memo(
 export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: Drafts }) {
   const version = useClientVersion(client);
   const [nickVersion, setNickVersion] = useState(0);
-  const chats = useMemo(() => buildChats(client), [client, version, nickVersion]);
+  const devices = useNewDevices(client, version);
+  const chats = useMemo(() => buildChats(client, devices), [client, version, nickVersion, devices]);
   // What was open before a reload. Undefined the first time, until a chat is opened or closed.
   const [view, setView] = useState(savedView);
   const landed = useRef(false);

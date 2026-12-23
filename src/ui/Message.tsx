@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { EventStatus, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { contentOf, plainBody, safeHtml } from "../content";
 import { keepRecent } from "../emoji";
@@ -15,6 +15,7 @@ import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { useMedia } from "../media";
 import { Avatar } from "./Avatar";
 import { Mark } from "./Mark";
+import { deviceId, knownDevices, knownRevision, onKnownChange, type NewDevice } from "../senders";
 
 interface Props {
   client: MatrixClient;
@@ -34,6 +35,8 @@ interface Props {
   past?: boolean;
   /** Where to look up the message this one answers, if not in the chat's own timeline. */
   find?: (eventId: string) => MatrixEvent | undefined;
+  /** Devices the chat's bar already points out, so these messages need no warning for them. */
+  covered?: NewDevice[];
 }
 
 const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
@@ -160,8 +163,16 @@ const warning = (why: string) => (
   </Mark>
 );
 
-export function Shield({ client, event }: { client: MatrixClient; event: MatrixEvent }) {
+interface ShieldProps {
+  client: MatrixClient;
+  event: MatrixEvent;
+  /** Devices a bar above these messages already points out. */
+  covered?: NewDevice[];
+}
+
+export function Shield({ client, event, covered }: ShieldProps) {
   const displayed = event.replacingEvent() ?? event;
+  useSyncExternalStore(onKnownChange, knownRevision);
   const [shield, setShield] = useState<{ colour: EventShieldColour; reason: EventShieldReason | null }>();
   useEffect(() => {
     let revision = 0;
@@ -199,6 +210,12 @@ export function Shield({ client, event }: { client: MatrixClient; event: MatrixE
   }
   // Grey shields are deliberately not shown; only red ones warn.
   if (shield?.colour !== EventShieldColour.RED) return null;
+  // Another account's device sending for them, as a bridge's does, is pointed out once rather than
+  // on every message: by the chat's bar until it's known, and not at all after.
+  if (shield.reason === EventShieldReason.MISMATCHED_SENDER) {
+    const id = deviceId(displayed);
+    if (id && (covered?.some((d) => d.id === id) || knownDevices(client).has(id))) return null;
+  }
   const why = reasons[shield.reason ?? EventShieldReason.UNKNOWN] ?? "Unable to verify sender";
   return warning(why);
 }
@@ -282,7 +299,7 @@ export function Message(props: Props) {
             )}
             <Body client={client} event={event} />
             <span className="flags">
-              <Shield client={client} event={event} />
+              <Shield client={client} event={event} covered={props.covered} />
               {event.replacingEventId() && !event.isRedacted() && <span className="muted small">(edited)</span>}
               {event.status === EventStatus.NOT_SENT ? (
                 <>

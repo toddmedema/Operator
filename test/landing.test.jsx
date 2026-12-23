@@ -50,3 +50,21 @@ test("landing opens the top chat once the server has answered, and only then", a
   await settle();
   expect(open()).toBeUndefined();
 });
+
+test("a device sending under other names is marked in the list and named in the chat until it's known", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,");
+  render(<Main client={syncing("SYNCING")} />);
+  await settle();
+  const chip = () => screen.queryByRole("img", { name: /New device/ });
+  fireEvent.click(chip().closest("button"));
+  await settle();
+  expect(document.querySelector(".banner").textContent).toContain("@whatsappbot:test");
+  expect(screen.queryByTitle(/does not match/)).toBeNull();
+  fireEvent.click(screen.getByText("Mark as known"));
+  await settle();
+  expect(chip()).toBeNull();
+  expect(document.querySelector(".device-note")).toBeNull();
+  expect(screen.queryByTitle(/does not match/)).toBeNull();
+});

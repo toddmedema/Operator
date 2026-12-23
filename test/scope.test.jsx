@@ -36,7 +36,7 @@ afterEach(() => {
   Object.assign(URL, { createObjectURL, revokeObjectURL });
 });
 
-const chat = (name, over = {}) => ({ id: over.id ?? name, name, originalName: name, network: null, archived: false, failed: null, ...over });
+const chat = (name, over = {}) => ({ id: over.id ?? name, name, originalName: name, network: null, archived: false, failed: null, newDevices: [], ...over });
 const names = (chats) => chats.map((c) => c.name);
 
 test("in: and its name are taken out of the words to search for", () => {

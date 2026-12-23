@@ -14,7 +14,8 @@ import { SmileyIcon } from "@phosphor-icons/react/Smiley";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { XIcon } from "@phosphor-icons/react/X";
 import { XCircleIcon } from "@phosphor-icons/react/XCircle";
-import { isDisplayable, markRead, seenNotes, typingText, type Chat } from "../chats";
+import { acceptChat, isDisplayable, markRead, seenNotes, typingText, type Chat } from "../chats";
+import { markDevicesKnown } from "../senders";
 import { audience, revokeBridgeTrust, type Recipient } from "../recipients";
 import { confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, repliedIn } from "../contacts";
 import { plainBody } from "../content";
@@ -30,6 +31,7 @@ import { NewMark } from "./NewMark";
 import { History } from "./History";
 import { FileDrop, type Dropped } from "./FileDrop";
 import { Message } from "./Message";
+import { DeviceNote } from "./DeviceNote";
 import { Rows } from "./Rows";
 import { Staged } from "./Staged";
 import { useTypingNotice } from "./hooks";
@@ -282,6 +284,9 @@ export function RoomView(props: Props) {
     const attached = editing ? [] : files;
     if (!body && !attached.length) return;
     setError("");
+    // Replying accepts the new devices the bar was naming when you sent. Only a reply made here
+    // counts: the server could make up one that seems to come from your other apps.
+    const accepted = editing ? [] : chat.newDevices.map((d) => d.id);
     const content: any = { msgtype: "m.text", body, "m.mentions": {} };
     const reply =
       !editing && replyTo
@@ -311,6 +316,7 @@ export function RoomView(props: Props) {
         left = attached.slice(i + 1);
       }
       if (body) await client.sendMessage(room.roomId, content);
+      markDevicesKnown(client, accepted);
     } catch (e: any) {
       store.giveBack(room.roomId, { text: body, files: left, error: e?.data?.error ?? e?.message ?? "Could not send" });
     } finally {
@@ -448,21 +454,30 @@ export function RoomView(props: Props) {
         </Dropdown>
       )}
 
-      {chat.isNew && (
+      {(chat.isNew || chat.newDevices.length > 0) && (
         <div className="banner">
           <span>
-            New contact
-            {chat.inviter && (
+            {chat.isNew && (
               <>
-                : invited by <strong>{chat.inviter}</strong>
+                New contact
+                {chat.inviter && (
+                  <>
+                    : invited by <strong>{chat.inviter}</strong>
+                  </>
+                )}
+                . Check the address before you trust the name.{" "}
               </>
             )}
-            . Check the address before you trust the name.
+            {chat.newDevices.map((device) => (
+              <DeviceNote key={device.id} client={client} room={room} device={device} />
+            ))}
           </span>
-          <button onClick={() => void markKnown(client, room).catch((e) => setError(e.message))}>Mark as known</button>
-          <button className="danger" onClick={() => void blockSender()}>
-            Block
-          </button>
+          <button onClick={() => void acceptChat(client, chat).catch((e) => setError(e.message))}>Mark as known</button>
+          {chat.isNew && (
+            <button className="danger" onClick={() => void blockSender()}>
+              Block
+            </button>
+          )}
         </div>
       )}
       {incomplete && <div className="banner warn">Identity checks incomplete</div>}
@@ -509,6 +524,7 @@ export function RoomView(props: Props) {
                   grouped={grouped}
                   onReply={() => reply(event)}
                   seen={seen.get(event.getId()!)}
+                  covered={chat.newDevices}
                   onEdit={() => {
                     noticeTyping(false);
                     setReplyTo(null);
@@ -540,6 +556,7 @@ export function RoomView(props: Props) {
               onError={setError}
               onBlock={(userId) => void blockSender(userId)}
               onLatest={() => onLatest?.()}
+              covered={chat.newDevices}
             />
           )}
 

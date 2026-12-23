@@ -24,6 +24,11 @@ export function ChatText({ chat: c, className = "chat-text" }: { chat: Chat; cla
             New
           </Mark>
         )}
+        {!c.isNew && c.newDevices.length > 0 && (
+          <Mark className="new-chip" label="New device: another account's device encrypts messages here">
+            New device
+          </Mark>
+        )}
         <span className="preview">{c.preview}</span>
         {c.muted && (
           <Mark className="muted" label="Muted">

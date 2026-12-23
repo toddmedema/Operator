@@ -221,7 +221,7 @@ test("a chat that can't be read says so, and can be tried again", async () => {
   await press(row("Weekend plans"));
   fireEvent.change(searchBox(), { target: { value: "noon" } });
   await screen.findByText(/Couldn’t search the whole chat: offline/);
-  screen.getByText("Couldn’t search all of 4 chats: offline");
+  screen.getByText("Couldn’t search all of 5 chats: offline");
   offline = false;
   await press(screen.getAllByText("Try again")[0]);
   await screen.findByText("Searched the whole chat.");

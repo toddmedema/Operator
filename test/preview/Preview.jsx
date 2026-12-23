@@ -1,10 +1,11 @@
 // The real signed-in screen over invented data, for checking layout without a server.
 // Actions such as send, pin or leave do nothing.
 import { Main } from "../../src/ui/Main";
+import { EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
 import { NEW_CONTACT } from "../../src/contacts";
 
 const ME = "@me:test";
-const NAMES = { [ME]: "Me", "@alice:test": "Alice Example", "@bob:test": "Bob Sample", "@carol:test": "Carol Placeholder" };
+const NAMES = { [ME]: "Me", "@alice:test": "Alice Example", "@bob:test": "Bob Sample", "@carol:test": "Carol Placeholder", "@dana:test": "Dana Demo" };
 const start = Date.now() - 2 * 24 * 60 * 60_000;
 let count = 0;
 
@@ -52,8 +53,17 @@ function say(who, body, over = {}) {
   };
 }
 
-function chat(name, events, { members = 2, bridge, tags = {}, unread = 0, data = {}, reactions = {}, encrypted = false, people = [], read = {}, typing = [] } = {}) {
-  const state = bridge ? [{ getContent: () => ({ protocol: { displayname: bridge } }) }] : [];
+/** A message a bridge sent: under `who`'s name, encrypted by its own bot's device. */
+const bridged = (who, body) =>
+  say(who, body, {
+    getRoomId: () => "!Dana Demo",
+    getWireContent: () => ({ session_id: "bridge" }),
+    getSenderKey: () => "bridge-key",
+    isEncrypted: () => true,
+  });
+
+function chat(name, events, { members = 2, bridge, bridgebot, tags = {}, unread = 0, data = {}, reactions = {}, encrypted = false, people = [], read = {}, typing = [] } = {}) {
+  const state = bridge ? [{ getContent: () => ({ protocol: { displayname: bridge }, bridgebot }) }] : [];
   return {
     roomId: `!${name}`,
     name,
@@ -176,6 +186,15 @@ const rooms = [
     // A blocked member who can still read, for the header warning.
     { encrypted: true, people: ["@carol:test", "@dave:test"] },
   ),
+  chat(
+    "Dana Demo",
+    [
+      bridged("dana", "Running ten minutes late"),
+      bridged("me", "No problem, I sent this from my phone"),
+      bridged("dana", "See you soon"),
+    ],
+    { bridge: "WhatsApp", bridgebot: "@whatsappbot:test", encrypted: true, people: ["@dana:test"] },
+  ),
   chat("Old archive with a very long name that has to be cut off somewhere", [say("carol", "Bye")], {
     tags: { "m.lowpriority": {} },
   }),
@@ -240,7 +259,19 @@ export const client = {
     getDeviceVerificationStatus: async () => ({ crossSigningVerified: true }),
     getKeyBackupInfo: async () => null,
     getUserVerificationStatus: async () => ({ needsUserApproval: false }),
-    isEncryptionEnabledInRoom: async (id) => id === "!Carol Placeholder",
+    isEncryptionEnabledInRoom: async (id) => id === "!Carol Placeholder" || id === "!Dana Demo",
+    // Only the bridged chat's messages are marked encrypted, so only they are ever asked about.
+    getEncryptionInfoForEvent: async () => ({
+      shieldColour: EventShieldColour.RED,
+      shieldReason: EventShieldReason.MISMATCHED_SENDER,
+    }),
+    getUserDeviceInfo: async () =>
+      new Map([
+        [
+          "@whatsappbot:test",
+          new Map([["BOT", { getIdentityKey: () => "bridge-key", getFingerprint: () => "Xq7rT2mVb9KdLpW4sNf0HcYj8uZaEo3GiR6nQv1tMx5" }]]),
+        ],
+      ]),
   }),
   mxcUrlToHttp: (mxc) => (mxc.endsWith("alice") ? picture(72, 72) : picture(320, 200, mxc)),
   getAccessToken: () => "none",

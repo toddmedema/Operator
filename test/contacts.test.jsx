@@ -132,7 +132,7 @@ test("a message that still fails to render does not take the chat with it", () =
     message(EVIL, "still here"),
   ];
   const room = fakeRoom({ events });
-  render(<RoomView client={fakeClient([room])} chat={{ room, name: "Mom" }} version={1} onBack={() => {}} />);
+  render(<RoomView client={fakeClient([room])} chat={{ room, name: "Mom", newDevices: [] }} version={1} onBack={() => {}} />);
   screen.getByText("This message couldn’t be displayed.");
   screen.getByText("still here");
 });
@@ -423,7 +423,7 @@ test("blocking someone in a group hides their messages without leaving", async (
   const events = [message("@friend:test", "from friend"), message(EVIL, "from evil")];
   const room = fakeRoom({ events, members: [ME, EVIL, "@friend:test"] });
   const client = fakeClient([room]);
-  const chat = { room, name: "Group" };
+  const chat = { room, name: "Group", newDevices: [] };
   const view = render(<RoomView client={client} chat={chat} version={1} onBack={() => {}} />);
   fireEvent.click(screen.getByLabelText(`Block ${EVIL}`));
   await waitFor(() => expect(client.getIgnoredUsers()).toEqual([EVIL]));

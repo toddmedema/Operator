@@ -1,6 +1,7 @@
 import { EventTimeline, KnownMembership, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { failedInvites } from "./matrix";
-import { botsIn, isBlockedChat, isNewContact, record } from "./contacts";
+import { botsIn, isBlockedChat, isNewContact, markKnown, record } from "./contacts";
+import { markDevicesKnown, type NewDevice } from "./senders";
 import { plainBody } from "./content";
 
 export interface Chat {
@@ -19,6 +20,8 @@ export interface Chat {
   muted: boolean;
   failed: string | null;
   isNew: boolean;
+  /** Devices not yet known that send here as someone else. */
+  newDevices: NewDevice[];
   inviter: string | null;
 }
 
@@ -92,7 +95,7 @@ export function lastMessage(room: Room, hidden: (userId: string) => boolean = ()
 }
 
 /** Every person and group, from every network, in one list. Spaces are only containers, so they are left out. */
-export function buildChats(client: MatrixClient): Chat[] {
+export function buildChats(client: MatrixClient, devices?: Map<string, NewDevice[]>): Chat[] {
   const me = client.getSafeUserId();
   const names = nicknames(client);
   const muted = mutedRooms(client);
@@ -130,6 +133,7 @@ export function buildChats(client: MatrixClient): Chat[] {
       muted: muted.has(room.roomId),
       failed,
       isNew: !!failed || isNewContact(room, me),
+      newDevices: devices?.get(room.roomId) ?? [],
       inviter: record(room).inviter ?? null,
     });
   }
@@ -156,6 +160,15 @@ export function searchChats(chats: Chat[], query: string): Chat[] {
   return chats.filter((chat) => matches(chat, q)).sort((a, b) => rank(a) - rank(b));
 }
 
+/** Marks known whatever is new about a chat: the contact, and the devices that send there. */
+export async function acceptChat(client: MatrixClient, chat: Chat) {
+  markDevicesKnown(
+    client,
+    chat.newDevices.map((d) => d.id),
+  );
+  if (chat.isNew) await markKnown(client, chat.room);
+}
+
 async function setTag(client: MatrixClient, chat: Chat, tag: string, on: boolean) {
   if (on) await client.setRoomTag(chat.id, tag, {});
   else if (tag in chat.room.tags) await client.deleteRoomTag(chat.id, tag);
@@ -173,7 +186,7 @@ export async function markRead(client: MatrixClient, room: Room) {
   }
 }
 
-const list = (names: string[]) => {
+export const list = (names: string[]) => {
   if (names.length <= 2) return names.join(" and ");
   const more = names.length - 2;
   return `${names[0]}, ${names[1]} and ${more} ${more === 1 ? "other" : "others"}`;

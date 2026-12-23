@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MatrixClient, MatrixEvent, Room } from "matrix-js-sdk";
 import { isDisplayable } from "../chats";
 import { loadAround, loadMore, type Past } from "../history";
+import type { NewDevice } from "../senders";
 import { Message } from "./Message";
 import { Rows } from "./Rows";
 
@@ -14,12 +15,15 @@ interface Props {
   onError: (message: string) => void;
   onBlock: (userId?: string) => void;
   onLatest: () => void;
+  /** Devices the chat's bar already points out, as for the latest messages. */
+  covered?: NewDevice[];
 }
 
 const reason = (e: any): string => e?.data?.error ?? e?.message ?? "Try again in a moment.";
 
 /** An earlier part of a chat, in place of its latest messages. Nothing in it is marked as read. */
-export function History({ client, room, eventId, onReply, onError, onBlock, onLatest }: Props) {
+export function History(props: Props) {
+  const { client, room, eventId, onReply, onError, onBlock, onLatest, covered } = props;
   const [past, setPast] = useState<Past>();
   const [failed, setFailed] = useState("");
   const [loading, setLoading] = useState<"b" | "f" | null>(null);
@@ -128,6 +132,7 @@ export function History({ client, room, eventId, onReply, onError, onBlock, onLa
               event={event}
               grouped={grouped}
               past
+              covered={covered}
               find={find}
               onReply={() => onReply(event)}
               onEdit={() => {}}

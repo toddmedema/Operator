@@ -141,7 +141,7 @@ test("says who is typing, leaving out you and blocked people", () => {
 test("the open chat shows both as they change", async () => {
   const client = fakeClient();
   const room = fakeRoom({ events: [say("me", "$m1")] });
-  const view = (version) => <RoomView client={client} chat={{ room, name: "Alice" }} version={version} />;
+  const view = (version) => <RoomView client={client} chat={{ room, name: "Alice", newDevices: [] }} version={version} />;
   const { rerender } = render(view(1));
   await act(async () => {});
   expect(screen.queryByText("Seen")).toBeNull();
@@ -163,7 +163,7 @@ test("the open chat shows both as they change", async () => {
 async function compose() {
   const client = fakeClient();
   const room = fakeRoom({ events: [say("me", "$m1")] });
-  const view = render(<RoomView client={client} chat={{ room, name: "Alice" }} version={1} />);
+  const view = render(<RoomView client={client} chat={{ room, name: "Alice", newDevices: [] }} version={1} />);
   await act(async () => {});
   vi.useFakeTimers();
   const box = screen.getByRole("textbox", { name: "Message" });
