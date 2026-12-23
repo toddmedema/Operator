@@ -127,8 +127,9 @@ verifying *other* users, desktop notifications.
 - A device that sends under another account's name is the one warning you can switch off. Once it is trusted, nothing
   flags messages it encrypts for users of the same server, you included, so whoever controls that device can write
   as them unnoticed. A server could put its own device in a chat this way: check the bar before you reply, since
-  replying accepts what it names. **Mark trusted** on several chats at once accepts every new device in them without
-  showing you any of those bars. The list of trusted devices stays in this browser until you sign out. Only replies
+  replying accepts what it names. **Mark trusted** on selected chats first lists the new devices it would accept,
+  with their fingerprints, and does nothing if you cancel. From one chat's menu it accepts them straight away.
+  The list of trusted devices stays in this browser until you sign out. Only replies
   sent from this app count, and trusting a device this way changes nothing about who your messages are encrypted to.
 
 ### Encrypted recipients and bridges

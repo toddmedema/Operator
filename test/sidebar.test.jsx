@@ -112,11 +112,15 @@ test("leaving several chats asks first, and saying no leaves all of them in plac
 });
 
 test("Mark trusted covers the picked chats with something new, and only those", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
   const client = { getIgnoredUsers: () => [], getSafeUserId: () => "@me:test", setRoomAccountData: vi.fn(async () => {}) };
   const room = (roomId) => ({ ...CHATS[0].room, roomId, getAccountData: () => undefined });
+  const device = { id: "key test", senders: ["@ghost:test", "@me:test"], owner: "@bot:test", fingerprint: "abcdefgh" };
+  // A name can't add lines of its own to the question.
+  const ghosts = { ...CHATS[0].room, getMember: () => ({ name: "Gail\n\nGhost" }) };
   const chats = [
     chat("Ann", { isNew: true, room: room("!Ann") }),
-    chat("Ben", { newDevices: [{ id: "key test", senders: ["@ghost:test"] }] }),
+    chat("Ben", { newDevices: [device], room: ghosts }),
     chat("Cat"),
     chat("Dan", { isNew: true, failed: "No longer invited" }),
   ];
@@ -128,9 +132,27 @@ test("Mark trusted covers the picked chats with something new, and only those", 
   expect(trust().disabled).toBe(true);
   for (const name of ["Ann", "Ben", "Dan"]) fireEvent.click(row(name), { metaKey: true });
   await act(async () => fireEvent.click(trust()));
+  expect(confirm.mock.calls[0][0]).toBe(
+    "Trust this new device? Check that you expect it.\n\n" +
+      "@bot:test encrypts messages sent as Gail Ghost and you, as a bridge does.\nFingerprint abcd efgh\n\n" +
+      "It won’t be flagged again in any chat.",
+  );
+  // Saying no leaves the new contact and the device as they were, and the chats picked.
+  expect(client.setRoomAccountData).not.toHaveBeenCalled();
+  expect(localStorage.getItem("tm-known-devices:@me:test")).toBeNull();
+  expect(picked()).toEqual(["Ann", "Ben", "Cat", "Dan"]);
+
+  confirm.mockReturnValue(true);
+  await act(async () => fireEvent.click(trust()));
   expect(client.setRoomAccountData.mock.calls.map((c) => c[0])).toEqual(["!Ann"]);
   expect(JSON.parse(localStorage.getItem("tm-known-devices:@me:test"))).toEqual(["key test"]);
   expect(picked()).toEqual([]);
+
+  // A new contact alone has no device to show, so nothing is asked.
+  confirm.mockClear();
+  fireEvent.click(row("Ann"), { metaKey: true });
+  await act(async () => fireEvent.click(trust()));
+  expect(confirm).not.toHaveBeenCalled();
 });
 
 test("the ⋯ button opens a floating menu that Escape and an outside press close", () => {
