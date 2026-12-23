@@ -72,6 +72,8 @@ Without that, older encrypted messages stay unreadable.
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
   Archived chats stay archived when new messages arrive.
 - The chat list has **All** and **Unread** tabs. Archived chats and blocked people are behind the ⋯ beside them.
+  So is a filter for each bridged network your unarchived chats name, such as WhatsApp or Google Voice, so a new
+  bridge gets one by itself.
 - Custom names are kept only in this browser and are lost when you sign out.
 - Chats started by someone else's invite show a "New" chip before the message preview (and an icon in the chat header) until you send a new message or mark them as trusted.
   A local fallback keeps the warning visible while the homeserver write is pending or fails. This covers invites

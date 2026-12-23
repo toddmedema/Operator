@@ -249,6 +249,38 @@ test("Archived and Blocked wait behind More filters, and show as a tab only whil
   expect(tabs()).toEqual(["All", "Unread", ""]);
 });
 
+test("each network the chats name gets a filter, which leaves out archived chats and is remembered", () => {
+  const chats = [
+    chat("Ann", { network: "WhatsApp" }),
+    chat("Ben", { network: "Signal" }),
+    chat("Cat"),
+    chat("Dan", { network: "WhatsApp", archived: true }),
+    chat("Eve", { network: "Telegram", archived: true }),
+  ];
+  const props = { client: { getIgnoredUsers: () => [] }, selected: null, onSelect: () => {}, onRenamed: () => {} };
+  const names = () => [...document.querySelectorAll(".chats .name")].map((n) => n.textContent);
+  const items = () => screen.getAllByRole("menuitem").map((b) => b.textContent);
+  const pick = (name) => {
+    fireEvent.click(screen.getByLabelText("More filters"));
+    fireEvent.click(screen.getByRole("menuitem", { name }));
+  };
+  const view = render(<ChatList {...props} chats={chats} />);
+  pick("WhatsApp");
+  expect(names()).toEqual(["Ann"]);
+  expect([...document.querySelectorAll(".tabs button")].map((b) => b.textContent)).toEqual(["All", "Unread", "WhatsApp", ""]);
+
+  view.unmount();
+  const again = render(<ChatList {...props} chats={chats} />);
+  expect(names()).toEqual(["Ann"]);
+
+  // A bridge added later needs nothing but a chat that names it, even one calling itself after another filter.
+  again.rerender(<ChatList {...props} chats={[...chats, chat("Fay", { network: "Blocked" })]} />);
+  fireEvent.click(screen.getByLabelText("More filters"));
+  expect(items()).toEqual(["Blocked", "Signal", "WhatsApp", "Archived", "Blocked"]);
+  fireEvent.click(screen.getAllByRole("menuitem", { name: "Blocked" })[0]);
+  expect(names()).toEqual(["Fay"]);
+});
+
 test("icons only drops the search, tabs and ⋯, and keeps names and unread counts", () => {
   const chats = [chat("Ann", { unread: true, count: 120 })];
   list({ chats, compact: true });

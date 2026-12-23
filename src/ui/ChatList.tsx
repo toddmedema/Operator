@@ -20,12 +20,20 @@ import { MessageResults, typeToSearch, useHistorySearch, useScoped } from "./Sea
 const TABS = ["all", "unread"] as const;
 // Out of the way, behind the ⋯ beside the tabs. The one being looked at shows as a tab until you leave it.
 const TUCKED = ["archived", "blocked"] as const;
-const FILTERS = [...TABS, ...TUCKED];
-type Filter = (typeof FILTERS)[number];
+// A bridge's filter is its network's name behind this, so a room can't pass itself off as another filter.
+const NET = "net:";
+type Filter = (typeof TABS)[number] | (typeof TUCKED)[number] | `${typeof NET}${string}`;
+const isTab = (f: Filter) => (TABS as readonly string[]).includes(f);
 
 // The tab is a way of working, so it's remembered. A search is only for this tab of the browser.
 const FILTER = "tm-list-filter";
 const SEARCH = "tm-list-search";
+
+const savedFilter = (): Filter => {
+  const saved = localStorage.getItem(FILTER);
+  if (saved?.startsWith(NET)) return saved as Filter;
+  return [...TABS, ...TUCKED].find((f) => f === saved) ?? "all";
+};
 
 const BULK = ["read", "trust", "pin", "unpin", "mute", "unmute", "archive", "unarchive", "leave"] as const;
 
@@ -59,7 +67,7 @@ export function ChatList(props: Props) {
   const { client, chats, selected, beside, onSelect, onBeside, onClose, onDrag, onRenamed, onOpenMessage, compact = false } =
     props;
   const [query, setQuery] = useState(() => sessionStorage.getItem(SEARCH) ?? "");
-  const [filter, setFilter] = useState<Filter>(() => FILTERS.find((f) => f === localStorage.getItem(FILTER)) ?? "all");
+  const [filter, setFilter] = useState<Filter>(savedFilter);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   // Which chat's menu is open. A null id is the menu for the selection. A right-click also gives the pointer.
   const [menu, setMenu] = useState<{ id: string | null; anchor: HTMLElement; point?: { x: number; y: number } } | null>(null);
@@ -87,6 +95,7 @@ export function ChatList(props: Props) {
     if (tab === "blocked") return false;
     if (tab === "archived") return c.archived;
     if (c.archived) return false;
+    if (tab.startsWith(NET)) return c.network === tab.slice(NET.length);
     return tab !== "unread" || c.unread || c.id === selected || c.id === beside;
   });
   const open = [selected, beside].filter((id): id is string => chats.some((c) => c.id === id && !c.failed));
@@ -219,8 +228,19 @@ export function ChatList(props: Props) {
   };
 
   const archivedUnread = chats.filter((c) => c.archived && c.unread).length;
-  const filterLabel = (f: Filter) =>
-    f[0].toUpperCase() + f.slice(1) + (f === "archived" && archivedUnread > 0 ? ` (${archivedUnread})` : "");
+  const filterLabel = (f: Filter) => {
+    if (f.startsWith(NET)) return f.slice(NET.length);
+    return f[0].toUpperCase() + f.slice(1) + (f === "archived" && archivedUnread > 0 ? ` (${archivedUnread})` : "");
+  };
+  // Whatever networks the listed chats name, so a new bridge gets a filter by itself.
+  const bridges = [...new Set(chats.flatMap((c) => (c.network && !c.archived ? [c.network] : [])))]
+    .sort((a, b) => a.localeCompare(b))
+    .map((name): Filter => `${NET}${name}`);
+  const filterItem = (f: Filter) => (
+    <button key={f} role="menuitem" className="filter-item" onClick={() => setFilter(f)}>
+      {filterLabel(f)}
+    </button>
+  );
 
   const bulkButtons = (role?: "menuitem") =>
     BULK.map((a) => (
@@ -269,8 +289,12 @@ export function ChatList(props: Props) {
             {inChats.list}
           </div>
           <div className="tabs">
-            {[...TABS, ...TUCKED.filter((f) => f === filter)].map((f) => (
-              <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
+            {[...TABS, ...(isTab(filter) ? [] : [filter])].map((f) => (
+              <button
+                key={f}
+                className={(filter === f ? "on" : "") + (isTab(f) ? "" : " tucked")}
+                onClick={() => setFilter(f)}
+              >
                 {filterLabel(f)}
               </button>
             ))}
@@ -441,11 +465,9 @@ export function ChatList(props: Props) {
 
       {more && !compact && (
         <Dropdown anchor={more} label="More filters" onClose={() => setMore(null)}>
-          {TUCKED.map((f) => (
-            <button key={f} role="menuitem" onClick={() => setFilter(f)}>
-              {filterLabel(f)}
-            </button>
-          ))}
+          {bridges.map(filterItem)}
+          {bridges.length > 0 && <hr />}
+          {TUCKED.map(filterItem)}
         </Dropdown>
       )}
 
