@@ -399,7 +399,8 @@ export function Message(props: Props) {
                 className={r.own ? "on" : ""}
                 onClick={() => react(key)}
               >
-                {key.slice(0, 16)} {r.count}
+                {key.slice(0, 16)}
+                {r.count > 1 && ` ${r.count}`}
               </button>
             ))}
           </div>

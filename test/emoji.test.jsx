@@ -323,6 +323,12 @@ test("Escape or a press outside closes the reaction picker, and a press inside d
   expect(recentEmoji()).toEqual([]);
 });
 
+test("a reaction shows its count only when there is more than one", async () => {
+  await start();
+  const chips = [...document.querySelectorAll(".reactions button")];
+  expect(chips.map((chip) => chip.textContent)).toEqual(["🎉", "👍 2"]);
+});
+
 const picker = () => screen.queryByRole("dialog", { name: "Emoji" });
 const opener = () => screen.getByRole("button", { name: "Emoji" });
 const search = () => screen.getByRole("searchbox", { name: "Search emoji" });

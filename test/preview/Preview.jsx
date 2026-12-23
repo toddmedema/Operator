@@ -101,10 +101,10 @@ function chat(name, events, { members = 2, bridge, bridgebot, tags = {}, unread 
       getChildEventsForEvent: (id) =>
         reactions[id] && {
           getRelations: () =>
-            reactions[id].map((key) => ({
+            reactions[id].map((key, i) => ({
               getContent: () => ({ "m.relates_to": { key } }),
-              getSender: () => "@bob:test",
-              getId: () => `${id}${key}`,
+              getSender: () => `@bob${i}:test`,
+              getId: () => `${id}${key}${i}`,
               isRedacted: () => false,
             })),
         },
@@ -145,7 +145,7 @@ const rooms = [
       ...album(),
       (last = say("me", "See you Saturday")),
     ],
-    { tags: { "m.favourite": {} }, reactions: { [question.getId()]: ["🎉"] }, read: { alice: last.getId() }, typing: ["alice"] },
+    { tags: { "m.favourite": {} }, reactions: { [question.getId()]: ["🎉", "👍", "👍"] }, read: { alice: last.getId() }, typing: ["alice"] },
   ),
   chat(
     "Weekend plans",
