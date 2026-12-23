@@ -450,10 +450,11 @@ test("Facebook Messenger is called just Messenger, and other networks keep their
   expect(buildChats(fakeClient(rooms)).map((c) => c.network)).toEqual(["Messenger", "WhatsApp"]);
 });
 
-test("the Blocked tab lists people and unblocks them", async () => {
+test("the Blocked list, behind More filters, lists people and unblocks them", async () => {
   const client = fakeClient([], [EVIL]);
   render(<ChatList client={client} chats={[]} selected={null} onSelect={() => {}} onRenamed={() => {}} />);
-  fireEvent.click(screen.getByText("Blocked"));
+  fireEvent.click(screen.getByLabelText("More filters"));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Blocked" }));
   screen.getByText(EVIL);
   await act(async () => fireEvent.click(screen.getByText("Unblock")));
   expect(client.getIgnoredUsers()).toEqual([]);

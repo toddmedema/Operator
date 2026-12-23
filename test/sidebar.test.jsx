@@ -235,11 +235,25 @@ test("right-clicking works on the icons-only strip, which has no ⋯", () => {
   expect(screen.getByRole("menu").getAttribute("aria-label")).toBe("Options for Ann");
 });
 
+test("Archived and Blocked wait behind More filters, and show as a tab only while open", () => {
+  list({ chats: [chat("Ann"), chat("Old", { archived: true, unread: true })] });
+  const tabs = () => [...document.querySelectorAll(".tabs button")].map((b) => b.textContent);
+  expect(tabs()).toEqual(["All", "Unread", ""]);
+  fireEvent.click(screen.getByLabelText("More filters"));
+  expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["Archived (1)", "Blocked"]);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Archived (1)" }));
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(tabs()).toEqual(["All", "Unread", "Archived (1)", ""]);
+  expect(row("Old")).toBeTruthy();
+  fireEvent.click(screen.getByText("All"));
+  expect(tabs()).toEqual(["All", "Unread", ""]);
+});
+
 test("icons only drops the search, tabs and ⋯, and keeps names and unread counts", () => {
   const chats = [chat("Ann", { unread: true, count: 120 })];
   list({ chats, compact: true });
   expect(screen.queryByRole("searchbox")).toBeNull();
-  expect(screen.queryByText("Archived")).toBeNull();
+  expect(screen.queryByLabelText("More filters")).toBeNull();
   expect(screen.queryByLabelText("Options for Ann")).toBeNull();
   expect(row("Ann").title).toBe("Ann");
   screen.getByText("99+");

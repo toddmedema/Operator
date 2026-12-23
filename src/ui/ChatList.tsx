@@ -17,7 +17,10 @@ import { Dropdown } from "./Dropdown";
 import { useInDropdown } from "./InChats";
 import { MessageResults, typeToSearch, useHistorySearch, useScoped } from "./Search";
 
-const FILTERS = ["all", "unread", "archived", "blocked"] as const;
+const TABS = ["all", "unread"] as const;
+// Out of the way, behind the ⋯ beside the tabs. The one being looked at shows as a tab until you leave it.
+const TUCKED = ["archived", "blocked"] as const;
+const FILTERS = [...TABS, ...TUCKED];
 type Filter = (typeof FILTERS)[number];
 
 // The tab is a way of working, so it's remembered. A search is only for this tab of the browser.
@@ -60,6 +63,8 @@ export function ChatList(props: Props) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   // Which chat's menu is open. A null id is the menu for the selection. A right-click also gives the pointer.
   const [menu, setMenu] = useState<{ id: string | null; anchor: HTMLElement; point?: { x: number; y: number } } | null>(null);
+  // The button the menu of tucked-away filters hangs from, while it's open.
+  const [more, setMore] = useState<HTMLElement | null>(null);
   const [status, setStatus] = useState("");
   const rangeStart = useRef<string | null>(null);
   const lastPicked = useRef<HTMLElement | null>(null);
@@ -214,6 +219,8 @@ export function ChatList(props: Props) {
   };
 
   const archivedUnread = chats.filter((c) => c.archived && c.unread).length;
+  const filterLabel = (f: Filter) =>
+    f[0].toUpperCase() + f.slice(1) + (f === "archived" && archivedUnread > 0 ? ` (${archivedUnread})` : "");
 
   const bulkButtons = (role?: "menuitem") =>
     BULK.map((a) => (
@@ -262,12 +269,21 @@ export function ChatList(props: Props) {
             {inChats.list}
           </div>
           <div className="tabs">
-            {FILTERS.map((f) => (
+            {[...TABS, ...TUCKED.filter((f) => f === filter)].map((f) => (
               <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
-                {f[0].toUpperCase() + f.slice(1)}
-                {f === "archived" && archivedUnread > 0 && ` (${archivedUnread})`}
+                {filterLabel(f)}
               </button>
             ))}
+            <button
+              className="more-filters"
+              title="More filters"
+              aria-label="More filters"
+              aria-haspopup="menu"
+              aria-expanded={!!more}
+              onClick={(e) => setMore(more ? null : e.currentTarget)}
+            >
+              <DotsThreeIcon size={20} weight="bold" aria-hidden="true" />
+            </button>
           </div>
         </div>
       )}
@@ -421,6 +437,16 @@ export function ChatList(props: Props) {
               </>
             ))}
         </div>
+      )}
+
+      {more && !compact && (
+        <Dropdown anchor={more} label="More filters" onClose={() => setMore(null)}>
+          {TUCKED.map((f) => (
+            <button key={f} role="menuitem" onClick={() => setFilter(f)}>
+              {filterLabel(f)}
+            </button>
+          ))}
+        </Dropdown>
       )}
 
       {menu && menuChat && (

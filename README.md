@@ -71,6 +71,7 @@ Without that, older encrypted messages stay unreadable.
 - Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
   Archived chats stay archived when new messages arrive.
+- The chat list has **All** and **Unread** tabs. Archived chats and blocked people are behind the ⋯ beside them.
 - Custom names are kept only in this browser and are lost when you sign out.
 - Chats started by someone else's invite show a "New" chip before the message preview (and an icon in the chat header) until you send a new message or mark them as trusted.
   A local fallback keeps the warning visible while the homeserver write is pending or fails. This covers invites
@@ -81,7 +82,7 @@ Without that, older encrypted messages stay unreadable.
   **Mark trusted** only clears these two warnings. It isn't the approval of a bridge device for sending, described
   under Encrypted recipients and bridges.
 - Block someone from a chat's menu, the new-contact banner or the block button on a message. It uses Matrix's ignore list,
-  so it applies in Element too. One-to-one chats with blocked people are hidden. In groups, blocking hides their messages. They can still read yours. Unblock from the Blocked tab.
+  so it applies in Element too. One-to-one chats with blocked people are hidden. In groups, blocking hides their messages. They can still read yours. Unblock under ⋯, then **Blocked**, above the chat list.
 
 Not included: calls, separate thread view, room settings and creation, people directory,
 verifying *other* users, desktop notifications.

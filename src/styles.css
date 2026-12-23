@@ -74,6 +74,8 @@ aside footer button { flex: none; }
 .search-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tabs, .bulk { display: flex; flex-wrap: wrap; gap: 6px; }
 .tabs button.on { background: var(--on); border-color: var(--accent); }
+.tabs .more-filters { display: inline-flex; align-items: center; margin-left: auto; border-color: transparent; background: none; color: var(--dim); }
+.tabs .more-filters:hover, .tabs .more-filters[aria-expanded=true] { background: var(--on); color: var(--text); }
 .list-foot { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
 .bulk-head { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
 .bulk button { font-size: 12px; padding: 3px 8px; }
