@@ -13,7 +13,9 @@ import {
 import { contentOf, stripReplyFallback } from "./content";
 import { patiently } from "./history";
 import { dropHistory, readHistory, savedRooms, writeHistory, type Entry } from "./saved";
+import { myIds, wroteAs } from "./own";
 import { fold } from "./search";
+import { cutStart, isGoogleVoice, parseTapback, tidy } from "./tapbacks";
 
 export interface Line {
   eventId: string;
@@ -203,8 +205,37 @@ export class Transcript {
       lines.push({ eventId, sender, ts, text: now.text, plain: now.plain, notice: message.notice });
     }
     lines.sort((a, b) => b.ts - a.ts);
-    this.matches = { key, lines };
-    return lines;
+    this.matches = { key, lines: this.withoutTapbacks(lines) };
+    return this.matches.lines;
+  }
+
+  /**
+   * Leaves out the texts that are drawn as reactions, which would only repeat what they quote. One
+   * stays if you wrote it, if it was sent without encryption in an encrypted chat, or if what it quotes
+   * hasn't been read.
+   */
+  private withoutTapbacks(lines: Line[]): Line[] {
+    const room = this.client.getRoom?.(this.roomId);
+    if (!room || !isGoogleVoice(room)) return lines;
+    const mine = myIds(this.client);
+    const encrypted = room.hasEncryptionStateEvent();
+    // When each thing was first said, gathered only if something here quotes.
+    let said: Map<string, number> | undefined;
+    return lines.filter((line) => {
+      if ((encrypted && line.plain) || wroteAs(room, line.sender, !!line.notice, mine)) return true;
+      const quote = parseTapback(line.text)?.quote;
+      if (quote === undefined) return true;
+      if (!said) {
+        said = new Map();
+        for (const { text, ts } of this.messages.values()) {
+          const words = tidy(text);
+          if (!(said.get(words)! <= ts)) said.set(words, ts);
+        }
+      }
+      if (said.get(tidy(quote))! <= line.ts) return false;
+      const start = cutStart(quote);
+      return !(start && [...said].some(([words, ts]) => ts <= line.ts && words.startsWith(start)));
+    });
   }
 
   private inTurn(run: () => Promise<void>): Promise<void> {

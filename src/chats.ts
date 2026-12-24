@@ -3,6 +3,7 @@ import { failedInvites } from "./matrix";
 import { botsIn, isBlockedChat, isNewContact, markKnown, record } from "./contacts";
 import { markDevicesKnown, type NewDevice } from "./senders";
 import { isBridged, isMine, myIds } from "./own";
+import { isGoogleVoice, tapbackPreview } from "./tapbacks";
 import { plainBody } from "./content";
 import { dismissSnooze, snoozedIn } from "./reminders";
 
@@ -201,7 +202,9 @@ export function buildChats(
     let preview = failed ? `Could not join: ${failed}` : "";
     if (latest) {
       const sender = yours ? "You" : (latest.sender?.name ?? from!);
-      preview = `${sender}: ${latest.isRedacted() ? "Message deleted" : plainBody(latest)}`;
+      // A reaction sent as a text reads as one.
+      const reaction = !yours && isGoogleVoice(room) && tapbackPreview(latest);
+      preview = `${sender}: ${latest.isRedacted() ? "Message deleted" : reaction || plainBody(latest)}`;
     }
 
     chats.push({
