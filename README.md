@@ -43,7 +43,8 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
 - Chats are ordered by their latest message, not by changes to members or settings, which bridges make in many chats
   at once when they reconnect. Where what's loaded of a chat has no message, the app asks your server for the latest one,
   so after a reload such chats can take a few seconds to settle into place. A chat with no message at all goes by when
-  it was made.
+  it was made, unless a bridge made it, which can be long after the conversation: that one goes below every chat with a
+  message, dated like the oldest of them.
 - A message you're sending is faded until the homeserver has it. No "Sending…" line is added, so the chat doesn't move.
 - Every invite is accepted automatically, once the server has confirmed it is still open.
 - After signing in, the app opens the chat at the top of the list, once the server has answered, and marks it read.

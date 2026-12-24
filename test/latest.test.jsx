@@ -37,10 +37,15 @@ const said = (body, ts = SAID, over) => raw("m.room.message", ts, { msgtype: "m.
 const update = () => new MatrixEvent(raw("m.room.member", RECONNECTED, { membership: "join" }, { state_key: GHOST }));
 
 /** A chat whose loaded timeline holds what's given, with more on the server behind `token`. */
-function chat({ events = [update()], token = null } = {}) {
-  const created = new MatrixEvent(raw("m.room.create", CREATED, {}, { state_key: "" }));
+function chat({ events = [update()], token = null, id = "!gus", madeAt = CREATED, bridged = false } = {}) {
+  const created = new MatrixEvent(raw("m.room.create", madeAt, {}, { state_key: "" }));
+  const bridge = new MatrixEvent(raw("m.bridge", madeAt, { protocol: { id: "facebook" } }, { state_key: "x" }));
+  const state = (type, key) => {
+    if (key !== undefined) return type === "m.room.create" ? created : null;
+    return bridged && type === "m.bridge" ? [bridge] : [];
+  };
   const room = {
-    roomId: "!gus",
+    roomId: id,
     name: "Gus Example",
     tags: {},
     events,
@@ -51,7 +56,7 @@ function chat({ events = [update()], token = null } = {}) {
     getLiveTimeline: () => ({
       getEvents: () => room.events,
       getPaginationToken: () => room.token,
-      getState: () => ({ getStateEvents: (type, key) => (key === undefined ? [] : type === "m.room.create" ? created : null) }),
+      getState: () => ({ getStateEvents: state }),
     }),
     currentState: { setUnknownStateEvents: () => {}, getMember: () => null, getSentinelMember: () => null },
     relations: { aggregateChildEvent: () => {}, getChildEventsForEvent: () => undefined },
@@ -97,6 +102,18 @@ test("updates to members and settings don't move a chat with no messages", () =>
   const [built] = buildChats(server(room, []).client);
   expect(built.ts).toBe(CREATED);
   expect(built.preview).toBe("");
+});
+
+test("an empty bridged chat counts as old as the oldest here, below every chat with a message", () => {
+  const ago = SAID + 12 * 3600_000;
+  // The bridge made this room today, long after whatever conversation it stands for.
+  const portal = chat({ id: "!portal", madeAt: RECONNECTED, bridged: true });
+  const older = chat({ events: [new MatrixEvent(said("Long ago", ago))] });
+  // Made in Matrix itself, so its date is true.
+  const fresh = chat({ id: "!new", madeAt: RECONNECTED });
+  const built = buildChats({ ...server(older, []).client, getVisibleRooms: () => [portal, older, fresh] });
+  expect(built.map((c) => c.id)).toEqual(["!new", "!gus", "!portal"]);
+  expect(when(built[2].ts)).toBe(when(ago));
 });
 
 test("the server is asked for a latest message that isn't loaded, which orders the chat without marking it unread", async () => {

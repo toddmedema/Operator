@@ -2,7 +2,7 @@ import { EventTimeline, KnownMembership, type MatrixClient, type MatrixEvent, ty
 import { failedInvites } from "./matrix";
 import { botsIn, isBlockedChat, isNewContact, markKnown, record } from "./contacts";
 import { markDevicesKnown, type NewDevice } from "./senders";
-import { isMine, myIds } from "./own";
+import { isBridged, isMine, myIds } from "./own";
 import { plainBody } from "./content";
 
 export interface Chat {
@@ -116,6 +116,10 @@ export function buildChats(
   const names = nicknames(client);
   const muted = mutedRooms(client);
   const chats: Chat[] = [];
+  // A bridge may make a room long after the conversation it stands for, so an empty one's own dates
+  // say nothing of its age. It is taken to be as old as the oldest here, and goes under them all.
+  const empty: Chat[] = [];
+  let oldest = Infinity;
 
   for (const room of client.getVisibleRooms()) {
     if (room.isSpaceRoom() || isBlockedChat(client, room)) continue;
@@ -160,7 +164,10 @@ export function buildChats(
       newDevices: devices?.get(room.roomId) ?? [],
       inviter: record(room).inviter ?? null,
     });
+    if (latest) oldest = Math.min(oldest, latest.getTs());
+    else if (!failed && isBridged(room)) empty.push(chats.at(-1)!);
   }
+  if (oldest < Infinity) for (const chat of empty) chat.ts = oldest - 1;
 
   return chats.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.ts - a.ts);
 }
