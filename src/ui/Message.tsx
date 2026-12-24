@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { EventStatus, type MatrixClient, type MatrixEvent, type Room, type RoomMember } from "matrix-js-sdk";
 import { contentOf, plainBody, safeHtml } from "../content";
 import { keepRecent, plain } from "../emoji";
@@ -14,7 +14,7 @@ import { TrashIcon } from "@phosphor-icons/react/Trash";
 import { UserCheckIcon } from "@phosphor-icons/react/UserCheck";
 import { UserMinusIcon } from "@phosphor-icons/react/UserMinus";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
-import { canShow, drawnSize, objectUrl, useMedia } from "../media";
+import { canShow, drawnBox, fileSize, noteLoaded, objectUrl, pictureSize, useMedia } from "../media";
 import { outgoingFile } from "../outgoing";
 import { botsIn } from "../contacts";
 import { isBridged, isMine, myIds, setOwnAccount } from "../own";
@@ -96,10 +96,15 @@ function Media({ client, content, sticker, txnId }: MediaProps) {
     return url.release;
   }, [file]);
   const { src, failed } = useMedia(client, source, !file && uploaded && (auto || requested), auto);
+  // Redraws once a picture has shown its true size, in case its sender said otherwise.
+  const [, measured] = useReducer((n: number) => n + 1, 0);
   const name =
     typeof content.filename === "string" ? content.filename : typeof content.body === "string" ? content.body : "file";
 
-  if (file) return <img className="media" src={own} alt={name} {...drawnSize(file)} />;
+  const mxc = content.file ? content.file.url : content.url;
+  const size = file ? fileSize(file) : pictureSize(mxc, content.info);
+  const box = size && drawnBox(size);
+  if (file) return <img className="media" src={own} alt={name} {...box} />;
   if (failed)
     return (
       <span className="muted">
@@ -107,7 +112,28 @@ function Media({ client, content, sticker, txnId }: MediaProps) {
       </span>
     );
   if (kind === "m.image" && (requested || auto)) {
-    return src ? <img className="media" src={src} alt={name} /> : <span className="muted">Loading image…</span>;
+    if (src)
+      return (
+        <img
+          className="media"
+          src={src}
+          alt={name}
+          {...box}
+          onLoad={(e) => {
+            noteLoaded(mxc, e.currentTarget);
+            measured();
+          }}
+        />
+      );
+    if (!box) return <span className="muted">Loading image…</span>;
+    // Its room is held, so that nothing moves when it arrives.
+    return (
+      <svg className="media" {...box} viewBox={`0 0 ${box.width} ${box.height}`} role="img" aria-label={`Loading ${name}`}>
+        <text x="50%" y="50%">
+          Loading image…
+        </text>
+      </svg>
+    );
   }
   if (!src) {
     const [Icon, action] =

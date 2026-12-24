@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MatrixEvent } from "matrix-js-sdk";
-import { fileContent, noteSize } from "../src/media";
+import { fileContent, noteFile } from "../src/media";
 import { addOutgoing, removeOutgoing, withOutgoing } from "../src/outgoing";
 import { Main } from "../src/ui/Main";
 import { Message } from "../src/ui/Message";
@@ -96,10 +96,11 @@ const picture = () => new File(["pixels"], "cat.png", { type: "image/png" });
 
 test("a picture being sent is drawn once, from the file, at the size it will stay", () => {
   const file = picture();
-  noteSize(file, { naturalWidth: 640, naturalHeight: 420 });
+  noteFile(file, { naturalWidth: 640, naturalHeight: 420 });
   const txnId = addOutgoing(sender, "!r", fileContent(file), file);
   const [waiting] = withOutgoing("!r", []);
   const view = render(show(waiting));
+  expect(fileContent(file).info).toMatchObject({ w: 640, h: 420 });
   const img = screen.getByAltText("cat.png");
   expect([img.getAttribute("src"), img.getAttribute("width"), img.getAttribute("height")]).toEqual(["blob:test", "420", "276"]);
   expect(img.closest(".bubble").classList.contains("sending")).toBe(true);
@@ -167,4 +168,61 @@ test("an upload that fails takes them out of the chat and puts them back in the 
   expect(faded()).toHaveLength(0);
   expect(box.value).toBe("look at this");
   expect(document.querySelectorAll(".staged figure")).toHaveLength(1);
+});
+
+/** A picture someone has sent, drawn while its download waits to be told. */
+function received(url, info) {
+  let download;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => (download = resolve))));
+  const event = new MatrixEvent({
+    type: "m.room.message",
+    room_id: "!r",
+    sender: "@them:home.test",
+    event_id: "$" + url,
+    content: { msgtype: "m.image", body: "dog.png", url, info: { size: 10, mimetype: "image/png", ...info } },
+  });
+  const getter = { ...client, mxcUrlToHttp: () => "https://home.test/dog", getAccessToken: () => "fake" };
+  const view = render(
+    <Message client={getter} room={room} event={event} grouped onReply={() => {}} onEdit={() => {}} onError={() => {}} />,
+  );
+  const arrive = async () => {
+    await vi.waitFor(() => expect(download).toBeTruthy());
+    await act(async () => download(new Response("pixels", { headers: { "content-type": "image/png" } })));
+    await screen.findByAltText("dog.png");
+  };
+  return { view, arrive };
+}
+const boxOf = (el) => [el.getAttribute("width"), el.getAttribute("height")];
+const load = (img, naturalWidth, naturalHeight) => {
+  Object.defineProperties(img, { naturalWidth: { value: naturalWidth }, naturalHeight: { value: naturalHeight } });
+  fireEvent.load(img);
+};
+
+test("a picture's room is held from the start, at the size its sender says", async () => {
+  const { arrive } = received("mxc://test/sized", { w: 1200, h: 600 });
+  expect(boxOf(screen.getByRole("img", { name: "Loading dog.png" }))).toEqual(["420", "210"]);
+  await arrive();
+  const img = screen.getByAltText("dog.png");
+  expect(boxOf(img)).toEqual(["420", "210"]);
+  load(img, 1200, 600);
+  expect(boxOf(img)).toEqual(["420", "210"]);
+});
+
+test("a wrong size is put right once the picture is here, and remembered", async () => {
+  const first = received("mxc://test/wrong", { w: 400, h: 400 });
+  await first.arrive();
+  const img = screen.getByAltText("dog.png");
+  load(img, 100, 50);
+  expect(boxOf(img)).toEqual(["100", "50"]);
+  first.view.unmount();
+  received("mxc://test/wrong", { w: 400, h: 400 });
+  expect(boxOf(screen.getByRole("img", { name: "Loading dog.png" }))).toEqual(["100", "50"]);
+});
+
+test("sizes that make no sense hold no room", () => {
+  for (const info of [{}, { w: "640", h: "480" }, { w: -1, h: 5 }, { w: 1e999, h: 5 }]) {
+    received("mxc://test/odd", info);
+    expect(screen.getByText("Loading image…").tagName).toBe("SPAN");
+    cleanup();
+  }
 });

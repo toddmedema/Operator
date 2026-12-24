@@ -201,24 +201,56 @@ export async function encryptionState(client: MatrixClient, room: Room) {
   return enabled;
 }
 
-const drawn = new WeakMap<File, { width: number; height: number }>();
-
-/** Notes a picture's size once the message box has drawn it, so the chat can leave room for it. */
-export function noteSize(file: File, { naturalWidth, naturalHeight }: HTMLImageElement) {
-  if (!naturalWidth || !naturalHeight) return;
-  // The most the chat draws a picture at, as `.media` in styles.css has it.
-  const scale = Math.min(1, 420 / naturalWidth, 360 / naturalHeight);
-  drawn.set(file, { width: Math.round(naturalWidth * scale), height: Math.round(naturalHeight * scale) });
+/** A picture's size in pixels. */
+export interface Size {
+  width: number;
+  height: number;
 }
-export const drawnSize = (file: File) => drawn.get(file);
+
+// Known sizes, so that room can be left for a picture before it's drawn.
+const attached = new WeakMap<File, Size>(); // As the message box drew them.
+const loaded = new Map<string, Size>(); // As they turned out in a chat, by media address.
+
+/** A size from two numbers that may be anyone's. */
+const sizeOf = (width: unknown, height: unknown): Size | undefined =>
+  typeof width === "number" && typeof height === "number" && width > 0 && height > 0 && Number.isFinite(width + height)
+    ? { width, height }
+    : undefined;
+
+export function noteFile(file: File, { naturalWidth, naturalHeight }: HTMLImageElement) {
+  const size = sizeOf(naturalWidth, naturalHeight);
+  if (size) attached.set(file, size);
+}
+export const fileSize = (file: File) => attached.get(file);
+
+export function noteLoaded(mxc: string, { naturalWidth, naturalHeight }: HTMLImageElement) {
+  const size = sizeOf(naturalWidth, naturalHeight);
+  if (size) loaded.set(mxc, size);
+}
+
+/** What a picture turned out to be, if it's been loaded, or else what its sender says it is. */
+export const pictureSize = (mxc: unknown, info: any) =>
+  (typeof mxc === "string" ? loaded.get(mxc) : undefined) ?? sizeOf(info?.w, info?.h);
+
+/** The box a chat draws it in, which is no more than `.media` in styles.css allows. */
+export function drawnBox({ width, height }: Size): Size {
+  const scale = Math.min(1, 420 / width, 360 / height);
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
 
 /** The message a file is sent as, before it has been uploaded. `reply` is merged into it. */
 export function fileContent(file: File, reply?: object) {
   const kind = file.type.split("/")[0];
+  const size = attached.get(file);
   return {
     msgtype: ["image", "video", "audio"].includes(kind) ? `m.${kind}` : "m.file",
     body: file.name,
-    info: { mimetype: file.type || "application/octet-stream", size: file.size },
+    info: {
+      mimetype: file.type || "application/octet-stream",
+      size: file.size,
+      // Said as Element does, so that whoever gets it can leave room for it.
+      ...(size && { w: size.width, h: size.height }),
+    },
     ...reply,
   };
 }

@@ -47,6 +47,8 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   message, dated like the oldest of them.
 - A message you're sending is faded until the homeserver has it. No "Sending…" line is added, so the chat doesn't move.
   Files, and words sent with them, show as soon as you press Send, and a picture is drawn from the copy you attached.
+- A picture's room is held while it loads. Pictures you send carry their width and height for that, as Element's do.
+  One whose sender left them out grows into place the first time it loads.
 - Every invite is accepted automatically, once the server has confirmed it is still open.
 - After signing in, the app opens the chat at the top of the list, once the server has answered, and marks it read.
   From then on a reload brings back the chats you had open and how they were arranged, plus the list's tab and, in the

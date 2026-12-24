@@ -120,7 +120,7 @@ const shared = (who, msgtype, body, info = {}) =>
 const album = () => [
   shared("alice", "m.file", "itinerary.pdf"),
   ...["hills", "lake", "garden", "harbour", "market", "station"].map((name, i) =>
-    shared(i % 2 ? "me" : "alice", "m.image", `${name}.png`, { mimetype: "image/png" }),
+    shared(i % 2 ? "me" : "alice", "m.image", `${name}.png`, { mimetype: "image/png", w: 320, h: 200 }),
   ),
   shared("alice", "m.video", "waves.mp4", { thumbnail_url: "mxc://test/waves-still" }),
 ];

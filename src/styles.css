@@ -176,6 +176,9 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 .html p { margin: 0 0 4px; } .html p:last-child { margin-bottom: 0; } .html pre { background: var(--bg); padding: 8px; border-radius: 8px; overflow-x: auto; }
 .html blockquote, blockquote.reply { margin: 2px 0; padding-left: 8px; border-left: 3px solid color-mix(in srgb, var(--text) 20%, transparent); color: var(--dim); }
 .media { max-width: min(420px, 100%); max-height: 360px; height: auto; border-radius: 8px; display: block; }
+/* Holds a picture's place until it arrives. */
+svg.media { background: color-mix(in srgb, var(--text) 7%, transparent); }
+svg.media text { fill: var(--dim); font-size: 12px; text-anchor: middle; dominant-baseline: middle; }
 .flags { display: inline-flex; flex-wrap: wrap; gap: 0 6px; align-items: center; }
 /* A shield follows the last line of the message instead of dropping onto a line of its own. */
 .bubble > div:has(+ .flags > .shield), .bubble > div:has(+ .flags > .shield) > p:last-child { display: inline; }
