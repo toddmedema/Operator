@@ -29,6 +29,8 @@ interface Props {
   error?: string;
   /** The result being shown, if one is. */
   open: string | null;
+  /** The result the search box's arrows are on. */
+  cursor: string | null;
   onOpen: (line: Line) => void;
   onRetry: () => void;
 }
@@ -36,7 +38,7 @@ interface Props {
 const MORE = 50;
 
 /** The messages of one open chat that match, as rows of the chat list. */
-export function ChatMatches({ client, chat, term, first, error, open, onOpen, onRetry }: Props) {
+export function ChatMatches({ client, chat, term, first, error, open, cursor, onOpen, onRetry }: Props) {
   const [extra, setExtra] = useState(0);
   useEffect(() => setExtra(0), [term]);
   useMembers(chat.room);
@@ -56,8 +58,8 @@ export function ChatMatches({ client, chat, term, first, error, open, onOpen, on
         const yours = wroteAs(chat.room, line.sender, !!line.notice, mine);
         const who = yours ? "You" : (chat.room.getMember(line.sender)?.name ?? line.sender);
         return (
-          <li key={line.eventId} className={open === line.eventId ? "on" : ""}>
-            <button className="chat match" onClick={() => onOpen(line)}>
+          <li key={line.eventId} className={`${open === line.eventId ? "on" : ""} ${cursor === line.eventId ? "cursor" : ""}`}>
+            <button className="chat match" data-room={chat.id} data-hit={line.eventId} onClick={() => onOpen(line)}>
               <span className="chat-text">
                 <span className="row">
                   <span className="name">{who}</span>

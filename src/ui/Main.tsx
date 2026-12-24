@@ -8,7 +8,7 @@ import { faviconHref } from "../favicon";
 import { snoozeWhen } from "../snooze";
 import { beside, close, keepView, NOTHING, replace, savedView, show, type View } from "../split";
 import { useAlarm, useClientVersion, useLatestMessages, useNewDevices } from "./hooks";
-import { ChatList } from "./ChatList";
+import { ChatList, type Found } from "./ChatList";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useStrayDropGuard } from "./FileDrop";
 import { Logo } from "./Logo";
@@ -28,6 +28,8 @@ interface PaneProps {
   drafts: Drafts;
   /** Only counts when the chat first appears. */
   autoFocus: boolean;
+  /** Shown by the search box's arrows, and not picked yet. */
+  preview: boolean;
   /** Whether another chat is on screen with this one. */
   split: boolean;
   stacked: boolean;
@@ -47,7 +49,7 @@ interface PaneProps {
 const ChatPane = memo(
   function ChatPane(props: PaneProps) {
     const { client, chat, version, drafts, autoFocus, split, stacked, onBack, onClose, onFlip, jump, onLatest } = props;
-    const { media, onMedia, onSnooze } = props;
+    const { media, onMedia, onSnooze, preview } = props;
     const controls = split ? { stacked, onFlip, onClose: () => onClose(chat.id) } : undefined;
     const problem = (why: string) => (
       <div className="center muted">
@@ -64,6 +66,7 @@ const ChatPane = memo(
           version={version}
           drafts={drafts}
           autoFocus={autoFocus}
+          preview={preview}
           split={controls}
           onBack={onBack}
           jump={jump}
@@ -81,7 +84,8 @@ const ChatPane = memo(
     a.split === b.split &&
     a.stacked === b.stacked &&
     a.jump === b.jump &&
-    a.media === b.media,
+    a.media === b.media &&
+    a.preview === b.preview,
 );
 
 export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: Drafts }) {
@@ -110,12 +114,18 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   const visits = useRef(0);
   // Chats showing their attachments, instead of their messages.
   const [media, setMedia] = useState<string[]>([]);
+  // The search result the sidebar's arrows are on: on screen, but not picked, so not marked read or
+  // kept for a reload.
+  const [peek, setPeek] = useState<{ id: string; jump?: Jump }>();
+  // Once the arrows have moved the screen, a chat that appears leaves the cursor where it is.
+  const [keepCursor, setKeepCursor] = useState(false);
   const onePane = useOnePane();
   useStrayDropGuard();
   const live = client.getSyncState() === SyncState.Syncing;
 
-  const open = (view?.ids ?? []).flatMap((id) => chats.find((c) => c.id === id) ?? []);
-  const active = open.find((c) => c.id === view?.active)?.id ?? open[0]?.id ?? null;
+  const onScreen = peek ? show(view ?? NOTHING, peek.id) : view;
+  const open = (onScreen?.ids ?? []).flatMap((id) => chats.find((c) => c.id === id) ?? []);
+  const active = open.find((c) => c.id === onScreen?.active)?.id ?? open[0]?.id ?? null;
   const current: View = { ids: open.map((c) => c.id), active };
   const latest = useRef(current);
   latest.current = current;
@@ -145,8 +155,18 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
     if (view) keepView(view);
   }, [view]);
 
+  const peeked = useRef(peek);
+  peeked.current = peek;
+  /** Forgets what the arrows showed: something else has been picked. */
+  const unpeek = useCallback(() => {
+    peeked.current = undefined;
+    setPeek(undefined);
+    setKeepCursor(false);
+  }, []);
+
   /** Shows a new view and puts the cursor in `id`. A chat that is only now appearing takes it by itself. */
   const go = (next: View, id: string | null) => {
+    unpeek();
     setView(next);
     if (id) focusChat(id);
   };
@@ -168,20 +188,41 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   };
 
   const openMessage = (id: string, event: string) => {
-    const jump = { event, n: ++visits.current };
+    // Picking the message the arrows are on keeps it as it is, without loading it again.
+    const jump = peek?.id === id && peek.jump?.event === event ? peek.jump : { event, n: ++visits.current };
     setJumps((now) => ({ ...now, [id]: jump }));
     showMedia(id, false);
     go(show(latest.current, id), id);
   };
 
+  /** Shows what the search box's arrows are on. Null goes back to what was there. */
+  const peekAt = (found: Found | null) => {
+    if (!found && !peeked.current) return;
+    const jump = found?.eventId ? { event: found.eventId, n: ++visits.current } : undefined;
+    setPeek(found ? { id: found.chatId, jump } : undefined);
+    setKeepCursor(true);
+  };
+
+  /** Picks what the arrows showed, as clicking into it does. */
+  const settle = useCallback(() => {
+    const now = peeked.current;
+    unpeek();
+    if (!now) return;
+    setView(latest.current);
+    setJumps(({ [now.id]: _, ...rest }) => (now.jump ? { ...rest, [now.id]: now.jump } : rest));
+    showMedia(now.id, false);
+  }, []);
+
   // A chat that leaves the screen starts at its latest when it comes back.
   useEffect(() => {
+    // One the arrows only passed over hasn't left.
+    if (peek) return;
     setJumps((now) => {
       const kept = Object.entries(now).filter(([id]) => current.ids.includes(id));
       return kept.length === Object.keys(now).length ? now : Object.fromEntries(kept);
     });
     setMedia((ids) => (ids.every((id) => current.ids.includes(id)) ? ids : ids.filter((id) => current.ids.includes(id))));
-  }, [current.ids.join(" ")]);
+  }, [current.ids.join(" "), !peek]);
 
   const openBeside = (id: string) => go(beside(latest.current, id), id);
 
@@ -195,6 +236,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   // These reach the chats on screen, which don't redraw to pick up new ones, so they never change.
   const closeChats = useCallback((gone: string[]) => {
     if (!latest.current.ids.some((id) => gone.includes(id))) return;
+    settle();
     const next = close(latest.current, gone);
     setView(next);
     if (next.active) focusChat(next.active);
@@ -233,9 +275,17 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
     },
     [client, closeChats],
   );
-  const back = useCallback(() => setView(NOTHING), []);
+  const back = useCallback(() => {
+    unpeek();
+    setView(NOTHING);
+  }, []);
   const flip = useCallback(() => setStacked((value) => !value), []);
-  const activate = useCallback((id: string) => setView((v) => (v && v.active !== id ? { ...v, active: id } : v)), []);
+  const activate = useCallback((id: string) => {
+    // Clicking into what the arrows showed picks it. Clicking into the chat beside it doesn't.
+    if (peeked.current?.id === id) settle();
+    else unpeek();
+    setView((v) => (v && v.active !== id ? { ...v, active: id } : v));
+  }, []);
 
   const offline = client.getSyncState() === SyncState.Error || client.getSyncState() === SyncState.Reconnecting;
 
@@ -259,6 +309,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
               onRenamed={() => setNickVersion((v) => v + 1)}
               onSnooze={snooze}
               onOpenMessage={openMessage}
+              onPeek={onePane ? undefined : peekAt}
               compact={compact}
             />
             {!compact && (
@@ -297,15 +348,16 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
                 chat={chat}
                 version={version}
                 drafts={drafts}
-                autoFocus={chat.id === active}
+                autoFocus={chat.id === active && !keepCursor}
+                preview={chat.id === peek?.id}
                 split={shown.length > 1}
                 stacked={stacked}
                 onBack={back}
                 onClose={closeChat}
                 onFlip={flip}
-                jump={jumps[chat.id]}
+                jump={chat.id === peek?.id ? peek.jump : jumps[chat.id]}
                 onLatest={toLatest}
-                media={media.includes(chat.id)}
+                media={chat.id !== peek?.id && media.includes(chat.id)}
                 onMedia={showMedia}
                 onSnooze={snooze}
               />

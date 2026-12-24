@@ -63,6 +63,10 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   It matches parts of words, ignoring capitals and accents, and every word has to appear. Messages this browser has no
   key for can't be searched, and it says how many. A result that was sent unencrypted in an encrypted chat is marked
   with a warning.
+- In the box above the list, ↑ and ↓ move through the results, chats and messages alike, showing each beside the list
+  without marking it read. Enter picks the one you're on, or the first before you've moved: it puts the cursor in the
+  message box and clears the search. So does clicking into what's shown, though the search stays. Esc, or emptying the
+  box, goes back to what was open. In a window too narrow for both, the arrows only move through the list.
 - `in:` narrows either search box to a chat, as in `in:alice saturday` or `in:"Weekend plans" noon`. Typing it lists
   matching chat names to take with Enter, Tab or a click (↑ and ↓ choose, Esc puts the list away). A whole name means
   that chat, and part of one means every chat with it in its name. More than one `in:` searches all of those named.

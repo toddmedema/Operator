@@ -237,3 +237,148 @@ test("with nothing open, every chat shares one list, which shows a few and then 
   await press(screen.getByText("Show more"));
   expect(results()).toHaveLength(41);
 });
+
+const key = (name) => act(async () => fireEvent.keyDown(searchBox(), { key: name }));
+const onScreen = () => [...document.querySelectorAll("[data-chat]")].map((p) => p.dataset.chat);
+const at = () => document.querySelector("li.cursor")?.textContent;
+const composer = () => document.querySelector("textarea");
+
+/** The screen on Alice's chat, with the cursor in the search box. */
+async function searching(more) {
+  const sendReadReceipt = vi.fn(async () => {});
+  render(<Main client={{ ...preview, sendReadReceipt, sendMessage: vi.fn(async () => {}), ...more }} />);
+  await screen.findByRole("textbox", { name: "Message" });
+  await act(async () => searchBox().focus());
+  sendReadReceipt.mockClear();
+  return { sendReadReceipt };
+}
+
+test("arrows show each chat found, unread and with the cursor still in the search box", async () => {
+  const { sendReadReceipt } = await searching();
+  // Dana Demo, then Weekend plans, which is unread.
+  type("whatsapp");
+  await key("ArrowDown");
+  expect(onScreen()).toEqual(["!Dana Demo"]);
+  expect(at()).toContain("Dana Demo");
+  expect(document.activeElement).toBe(searchBox());
+  await key("ArrowDown");
+  expect(onScreen()).toEqual(["!Weekend plans"]);
+  await key("ArrowUp");
+  expect(onScreen()).toEqual(["!Dana Demo"]);
+  await key("ArrowDown");
+  expect(document.activeElement).toBe(searchBox());
+  expect(sendReadReceipt).not.toHaveBeenCalled();
+  // Passing over chats isn't what a reload should bring back.
+  expect(JSON.parse(localStorage.getItem("tm-split-view")).ids).toEqual(["!Alice Example"]);
+
+  await key("Enter");
+  expect(onScreen()).toEqual(["!Weekend plans"]);
+  expect(searchBox().value).toBe("");
+  expect(document.activeElement).toBe(composer());
+  expect(sendReadReceipt).toHaveBeenCalled();
+  expect(JSON.parse(localStorage.getItem("tm-split-view")).ids).toEqual(["!Weekend plans"]);
+});
+
+test("Escape, or emptying the box, goes back to what was open, and leaves the cursor there", async () => {
+  const { sendReadReceipt } = await searching();
+  type("whatsapp");
+  await key("ArrowDown");
+  await key("Escape");
+  expect(searchBox().value).toBe("");
+  expect(onScreen()).toEqual(["!Alice Example"]);
+  expect(document.activeElement).toBe(searchBox());
+
+  type("whatsapp");
+  await key("ArrowDown");
+  await act(async () => type(""));
+  expect(onScreen()).toEqual(["!Alice Example"]);
+  expect(document.activeElement).toBe(searchBox());
+  expect(sendReadReceipt).not.toHaveBeenCalled();
+});
+
+test("clicking into a chat the arrows are showing picks it", async () => {
+  const { sendReadReceipt } = await searching();
+  type("weekend");
+  await key("ArrowDown");
+  await act(async () => fireEvent.pointerDown(document.querySelector("[data-chat]")));
+  expect(sendReadReceipt).toHaveBeenCalled();
+  expect(searchBox().value).toBe("weekend");
+  // It is now what there is to go back to.
+  await key("ArrowDown");
+  await key("Escape");
+  expect(onScreen()).toEqual(["!Weekend plans"]);
+});
+
+test("arrows run on from the chats into their messages, showing each where it is", async () => {
+  const { sendReadReceipt } = await searching();
+  type("number 12");
+  await othersSearched();
+  await key("ArrowDown");
+  expect(at()).toContain("Plan number 12");
+  expect(onScreen()).toEqual(["!Weekend plans"]);
+  await screen.findByText("You’re viewing earlier messages");
+  expect(document.querySelector(".found").textContent).toContain("Plan number 12");
+  expect(document.activeElement).toBe(searchBox());
+
+  await key("Enter");
+  expect(searchBox().value).toBe("");
+  expect(document.querySelector(".found").textContent).toContain("Plan number 12");
+  expect(document.activeElement).toBe(composer());
+  expect(sendReadReceipt).not.toHaveBeenCalled();
+});
+
+test("the lists stay put as the arrows move between chats", async () => {
+  await searching();
+  type("see you");
+  await screen.findByText("Searched all your other chats." + UNREAD);
+  const listed = () => [...document.querySelectorAll(".chats .section")].map((s) => s.textContent);
+  const before = listed();
+  const rows = document.querySelectorAll(".chats [data-room]").length;
+  expect(rows).toBeGreaterThan(1);
+  for (let i = 0; i < rows; i++) {
+    await key("ArrowDown");
+    expect(listed()).toEqual(before);
+  }
+  // Round to the top again, and back to the bottom.
+  const last = at();
+  await key("ArrowDown");
+  await key("ArrowUp");
+  expect(at()).toBe(last);
+});
+
+test("Enter takes the first result before the arrows have been used", async () => {
+  await searching();
+  type("whatsapp");
+  await key("Enter");
+  expect(onScreen()).toEqual(["!Dana Demo"]);
+  expect(searchBox().value).toBe("");
+  expect(document.activeElement).toBe(composer());
+});
+
+test("where only one of the list and a chat fits, the arrows only move through the list", async () => {
+  vi.stubGlobal("matchMedia", (media) => ({ matches: true, media, addEventListener() {}, removeEventListener() {} }));
+  const sendReadReceipt = vi.fn(async () => {});
+  render(<Main client={{ ...preview, sendReadReceipt }} />);
+  await screen.findByRole("textbox", { name: "Message" });
+  type("whatsapp");
+  await key("ArrowDown");
+  await key("ArrowDown");
+  expect(at()).toContain("Weekend plans");
+  expect(onScreen()).toEqual(["!Alice Example"]);
+  await key("Enter");
+  expect(onScreen()).toEqual(["!Weekend plans"]);
+  vi.unstubAllGlobals();
+});
+
+test("with two chats open, clicking into the other one drops what the arrows showed", async () => {
+  const { sendReadReceipt } = await searching();
+  await act(async () => fireEvent.click(row("Carol Placeholder"), { altKey: true }));
+  sendReadReceipt.mockClear();
+  type("weekend");
+  await key("ArrowDown");
+  expect(onScreen()).toEqual(["!Alice Example", "!Weekend plans"]);
+  await act(async () => fireEvent.pointerDown(document.querySelector("[data-chat]")));
+  expect(onScreen()).toEqual(["!Alice Example", "!Carol Placeholder"]);
+  // The latest message in Weekend plans, which was only passed over.
+  expect(sendReadReceipt.mock.calls.map(([event]) => event.getContent().body)).not.toContain("Shall we say noon?");
+});

@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
+} from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import { CheckIcon } from "@phosphor-icons/react/Check";
 import { CircleNotchIcon } from "@phosphor-icons/react/CircleNotch";
@@ -55,6 +62,12 @@ const BESIDE_KEY = isMac() ? "⌥ click" : "Alt click";
 const LABELS: Partial<Record<Action, string>> = { read: "Mark read", trust: "Mark trusted" };
 const bulkLabel = (a: Action | "snooze") => (a !== "snooze" && LABELS[a]) || a[0].toUpperCase() + a.slice(1);
 
+/** A search result: a chat, or one message in it. */
+export interface Found {
+  chatId: string;
+  eventId?: string;
+}
+
 interface Props {
   client: MatrixClient;
   chats: Chat[];
@@ -74,6 +87,11 @@ interface Props {
   onSnooze?: (chats: Chat[], until: number) => void;
   /** Shows a message found by searching. Left out, only chats are searched. */
   onOpenMessage?: (chatId: string, eventId: string) => void;
+  /**
+   * Shows the search result the arrows are on without picking it, or with null goes back to what was there.
+   * Left out, when only one of the list and a chat fits, the arrows just move through the results.
+   */
+  onPeek?: (found: Found | null) => void;
   /** Only the avatars, for a sidebar dragged to its narrowest. */
   compact?: boolean;
 }
@@ -81,7 +99,7 @@ interface Props {
 export function ChatList(props: Props) {
   const { client, chats, selected, beside, onSelect, onBeside, onClose, onDrag, onRenamed, onOpenMessage, compact = false } =
     props;
-  const { onSnooze } = props;
+  const { onSnooze, onPeek } = props;
   const [query, setQuery] = useState(() => sessionStorage.getItem(SEARCH) ?? "");
   const [filter, setFilter] = useState<Filter>(savedFilter);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -100,7 +118,10 @@ export function ChatList(props: Props) {
   const lastPicked = useRef<HTMLElement | null>(null);
   const [openHit, setOpenHit] = useState<string | null>(null);
   const [held, setHeld] = useState<{ ids: string[]; opened: string } | null>(null);
+  // The search result the arrows are on: a message's ID, or a chat's.
+  const [cursor, setCursor] = useState<string | null>(null);
   const box = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
 
   // The icons-only strip has no search box or tabs, so it always shows the main list.
   const { text: term, scope, unknown } = useScoped(chats, compact ? "" : query);
@@ -135,6 +156,7 @@ export function ChatList(props: Props) {
   // The chats on screen get a list each, and are read first. The rest share one.
   const history = useHistorySearch(client, scope ?? chats, searching ? term : "", localIds, localIds, !!scope);
   const openResult = (chatId: string, eventId: string) => {
+    setCursor(null);
     setOpenHit(eventId);
     setHeld({ ids: localIds, opened: chatId });
     clearPicked();
@@ -152,9 +174,52 @@ export function ChatList(props: Props) {
   const changeQuery = (value: string) => {
     setQuery(value);
     setHeld(null);
+    setCursor(null);
+    // The search is over and nothing was picked from it.
+    if (!value) onPeek?.(null);
   };
 
   const inChats = useInDropdown(client, box, query, changeQuery, chats);
+
+  /** ↑ and ↓ move through what was found, showing each. Enter picks one, and Escape gives up. */
+  const searchKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    // Chat names offered after `in:` take the keys first.
+    inChats.boxProps.onKeyDown(e);
+    if (e.defaultPrevented || !query.trim() || e.nativeEvent.isComposing || e.keyCode === 229) return;
+    // With Shift or ⌘, the arrows are the text box's own.
+    if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step && e.key !== "Enter" && e.key !== "Escape") return;
+    e.preventDefault();
+    if (e.key === "Escape") {
+      clearPicked();
+      return changeQuery("");
+    }
+    // As they're listed, across every section.
+    const rows = [...list.current!.querySelectorAll<HTMLElement>("[data-room]")];
+    const at = rows.findIndex((row) => (row.dataset.hit ?? row.dataset.room) === cursor);
+    if (step) {
+      if (!rows.length) return;
+      const from = at < 0 && step < 0 ? 0 : at;
+      const row = rows[(from + step + rows.length) % rows.length]!;
+      const { room, hit } = row.dataset;
+      setCursor(hit ?? room!);
+      setOpenHit(hit ?? null);
+      setHeld({ ids: localIds, opened: room! });
+      clearPicked();
+      row.scrollIntoView?.({ block: "nearest" });
+      onPeek?.({ chatId: room!, eventId: hit });
+    } else if (!e.repeat) {
+      // Before the arrows have been used, Enter takes the first.
+      const row = rows[Math.max(at, 0)];
+      if (!row) return;
+      const { room, hit } = row.dataset;
+      changeQuery("");
+      clearPicked();
+      if (hit) onOpenMessage!(room!, hit);
+      else onSelect(room!);
+    }
+  };
 
   useEffect(() => sessionStorage.setItem(SEARCH, query), [query]);
   useEffect(() => localStorage.setItem(FILTER, filter), [filter]);
@@ -177,6 +242,7 @@ export function ChatList(props: Props) {
   const click = (id: string, e: MouseEvent) => {
     const toggle = e.ctrlKey || e.metaKey;
     if (!toggle && !e.shiftKey) {
+      setCursor(null);
       rangeStart.current = id;
       clearPicked();
       return e.altKey && onBeside ? onBeside(id) : onSelect(id);
@@ -308,6 +374,7 @@ export function ChatList(props: Props) {
                 inChats.follow(e.target);
               }}
               {...inChats.boxProps}
+              onKeyDown={searchKey}
             />
             {/* The browser's own X is tiny, and hides when the box isn't in use. */}
             {query && (
@@ -361,12 +428,12 @@ export function ChatList(props: Props) {
         </ul>
       )}
 
-      <ul className="chats" hidden={!!blocked}>
+      <ul ref={list} className="chats" hidden={!!blocked}>
         {searching && visible.length > 0 && <li className="section">Chats</li>}
         {visible.map((c) => (
           <li
             key={c.id}
-            className={`${c.id === selected ? "on" : ""} ${c.id === beside ? "beside" : ""} ${c.unread ? "unread" : ""} ${picked.has(c.id) ? "picked" : ""} ${menu?.id === c.id ? "menu-open" : ""}`}
+            className={`${c.id === selected ? "on" : ""} ${c.id === beside ? "beside" : ""} ${c.unread ? "unread" : ""} ${picked.has(c.id) ? "picked" : ""} ${menu?.id === c.id ? "menu-open" : ""} ${cursor === c.id ? "cursor" : ""}`}
             onContextMenu={(e) => {
               e.preventDefault();
               // A Mac turns Control-click into a context menu instead of a click.
@@ -377,6 +444,7 @@ export function ChatList(props: Props) {
           >
             <button
               className="chat"
+              data-room={c.id}
               title={compact ? c.name : undefined}
               aria-current={c.id === selected || undefined}
               aria-pressed={picking ? picked.has(c.id) : undefined}
@@ -437,6 +505,7 @@ export function ChatList(props: Props) {
             first={local.length > 1 ? 4 : 8}
             error={history.errors.get(c.id)}
             open={openHit}
+            cursor={cursor}
             onOpen={(line) => openResult(c.id, line.eventId)}
             onRetry={history.retry}
           />
@@ -447,6 +516,7 @@ export function ChatList(props: Props) {
             search={history}
             title={local.length ? "Messages in other chats" : "Messages"}
             open={openHit}
+            cursor={cursor}
             onOpen={openResult}
           />
         )}

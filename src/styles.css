@@ -96,6 +96,8 @@ aside footer button { flex: none; }
 /* While selecting, the open chat keeps an edge marker, and looks selected only if it is. */
 .chats:has(.picked) li.on { box-shadow: inset 3px 0 0 var(--accent); }
 .chats:has(.picked) li:is(.on, .beside):not(.picked) { background-color: transparent; }
+/* Where the search box's arrows are. */
+.chats li.cursor { background: var(--on); box-shadow: inset 0 0 0 2px var(--accent); }
 /* A shade over whatever the row has. The row with its menu open keeps it, and is then the only one. */
 .chats li.menu-open, .chats:not(:has(.menu-open)) li:has(> .chat):hover {
   --shade: color-mix(in srgb, var(--text) 7%, transparent); background-image: linear-gradient(var(--shade), var(--shade));

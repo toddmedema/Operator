@@ -187,11 +187,13 @@ interface Props {
   title: string;
   /** The result being shown, if one is. */
   open: string | null;
+  /** The result the search box's arrows are on. */
+  cursor: string | null;
   onOpen: (chatId: string, eventId: string) => void;
 }
 
 /** Matching messages from the chats without a list of their own, as rows of the chat list. */
-export function MessageResults({ client, search, title, open, onOpen }: Props) {
+export function MessageResults({ client, search, title, open, cursor, onOpen }: Props) {
   const [extra, setExtra] = useState(0);
   useEffect(() => setExtra(0), [search.words]);
   const shown = search.matches.slice(0, FIRST + extra);
@@ -200,8 +202,8 @@ export function MessageResults({ client, search, title, open, onOpen }: Props) {
     <>
       <li className="section">{title}</li>
       {shown.map(({ chat, line }) => (
-        <li key={line.eventId} className={open === line.eventId ? "on" : ""}>
-          <button className="chat" onClick={() => onOpen(chat.id, line.eventId)}>
+        <li key={line.eventId} className={`${open === line.eventId ? "on" : ""} ${cursor === line.eventId ? "cursor" : ""}`}>
+          <button className="chat" data-room={chat.id} data-hit={line.eventId} onClick={() => onOpen(chat.id, line.eventId)}>
             <span className="face">
               <Avatar client={client} mxc={roomAvatar(chat.room)} name={chat.name} />
             </span>
