@@ -249,6 +249,30 @@ test("Snoozed, Archived and Blocked wait behind More filters, and show as a tab 
   expect(tabs()).toEqual(["All", "Unread", ""]);
 });
 
+test("Snoozed is a tab beside Unread while a message waits there, and goes back behind the ⋯ after", () => {
+  const snoozes = { away: [{ id: "$a", until: 1, sender: "Ann", text: "later" }], back: [], returned: 0 };
+  const props = { client: { getIgnoredUsers: () => [] }, selected: null, onSelect: () => {}, onRenamed: () => {} };
+  const tabs = () => [...document.querySelectorAll(".tabs button")].map((b) => b.textContent);
+  const menu = () => {
+    const more = screen.getByRole("button", { name: "More filters" });
+    fireEvent.click(more);
+    const items = screen.getAllByRole("menuitem").map((b) => b.textContent);
+    fireEvent.click(more);
+    return items;
+  };
+  const view = render(<ChatList {...props} chats={[chat("Ann", { snoozes })]} />);
+  expect(tabs()).toEqual(["All", "Unread", "Snoozed (1)", ""]);
+  expect(menu()).toEqual(["Archived", "Blocked"]);
+
+  // The last one goes while you're looking: the tab stays until you leave it.
+  fireEvent.click(screen.getByText("Snoozed (1)"));
+  view.rerender(<ChatList {...props} chats={[chat("Ann")]} />);
+  expect(tabs()).toEqual(["All", "Unread", "Snoozed", ""]);
+  fireEvent.click(screen.getByText("All"));
+  expect(tabs()).toEqual(["All", "Unread", ""]);
+  expect(menu()).toEqual(["Snoozed", "Archived", "Blocked"]);
+});
+
 test("each network the chats name gets a filter, which leaves out archived chats and is remembered", () => {
   const chats = [
     chat("Ann", { network: "WhatsApp" }),
