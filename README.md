@@ -40,6 +40,7 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   show who has seen them, and don't make the chat unread. A bot's notices, such as one saying a message didn't go through, stay
   the bot's. **Not me** undoes it. It's kept only in this browser, is lost when you sign out, and is never guessed from
   a name, which anyone can copy.
+- A message you're sending is faded until the homeserver has it. No "Sending…" line is added, so the chat doesn't move.
 - Every invite is accepted automatically, once the server has confirmed it is still open.
 - After signing in, the app opens the chat at the top of the list, once the server has answered, and marks it read.
   From then on a reload brings back the chats you had open and how they were arranged, plus the list's tab and, in the

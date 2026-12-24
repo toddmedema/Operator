@@ -183,6 +183,7 @@ const rooms = [
       say("carol", { msgtype: "m.file", body: "notes.pdf", url: "mxc://test/notes" }),
       say("carol", { msgtype: "m.image", body: "huge.png", url: "mxc://test/huge" }),
       say("me", "This one did not send", { status: "not_sent" }),
+      say("me", "ok", { status: "sending" }),
     ],
     // A blocked member who can still read, for the header warning.
     { encrypted: true, people: ["@carol:test", "@dave:test"] },
