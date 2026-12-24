@@ -166,6 +166,9 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 .mine .line { flex-direction: row-reverse; }
 .mine .meta, .mine .reactions { justify-content: flex-end; }
 .mine .bubble { background: var(--mine); }
+/* Faded until the server has it, then solid. */
+.bubble { transition: opacity .2s; }
+.bubble.sending { opacity: .5; }
 .mine .bubble a, .mine .bubble button.link { color: color-mix(in srgb, var(--accent) 80%, var(--text)); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .text { white-space: pre-wrap; }

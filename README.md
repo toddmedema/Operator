@@ -44,6 +44,7 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   at once when they reconnect. Where what's loaded of a chat has no message, the app asks your server for the latest one,
   so after a reload such chats can take a few seconds to settle into place. A chat with no message at all goes by when
   it was made.
+- A message you're sending is faded until the homeserver has it. No "Sending…" line is added, so the chat doesn't move.
 - Every invite is accepted automatically, once the server has confirmed it is still open.
 - After signing in, the app opens the chat at the top of the list, once the server has answered, and marks it read.
   From then on a reload brings back the chats you had open and how they were arranged, plus the list's tab and, in the

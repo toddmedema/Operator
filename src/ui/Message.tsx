@@ -269,6 +269,8 @@ export function Message(props: Props) {
   const mine = isMine(room, event, myIds(client));
   const bot = isBridged(room) && botsIn(room).has(event.getSender()!);
   const sent = !event.status && !!event.getId()?.startsWith("$");
+  // Not at the server yet. The bubble only fades, since a line added and then removed would move the chat.
+  const sending = !!event.status && event.status !== EventStatus.SENT && event.status !== EventStatus.NOT_SENT;
 
   const replyId =
     event.getWireContent()["m.relates_to"]?.["m.in_reply_to"]?.event_id ??
@@ -354,7 +356,7 @@ export function Message(props: Props) {
           </div>
         )}
         <div className="line">
-          <div className="bubble">
+          <div className={`bubble ${sending ? "sending" : ""}`} title={sending ? "Sending…" : undefined}>
             {replyId && (
               <blockquote className="reply">
                 {replied && client.isUserIgnored(replied.getSender()!)
@@ -368,7 +370,7 @@ export function Message(props: Props) {
             <span className="flags">
               <Shield client={client} event={event} covered={props.covered} />
               {event.replacingEventId() && !event.isRedacted() && <span className="muted small">(edited)</span>}
-              {event.status === EventStatus.NOT_SENT ? (
+              {event.status === EventStatus.NOT_SENT && (
                 <>
                   <span className="error">Not sent</span>
                   {event.isEncrypted() ? (
@@ -382,10 +384,9 @@ export function Message(props: Props) {
                     Discard
                   </button>
                 </>
-              ) : (
-                event.status && <span className="muted small">Sending…</span>
               )}
             </span>
+            {sending && <span className="sr-only">Sending…</span>}
           </div>
           {sent && !event.isRedacted() && (
             <div className="tools">
