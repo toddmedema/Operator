@@ -14,7 +14,7 @@ import { SmileyIcon } from "@phosphor-icons/react/Smiley";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { XIcon } from "@phosphor-icons/react/X";
 import { XCircleIcon } from "@phosphor-icons/react/XCircle";
-import { acceptChat, isDisplayable, markRead, seenNotes, typingText, type Chat } from "../chats";
+import { acceptChat, isDisplayable, lastMessage, markRead, seenNotes, typingText, type Chat } from "../chats";
 import { markDevicesKnown } from "../senders";
 import { isMine, myIds } from "../own";
 import { audience, revokeBridgeTrust, type Recipient } from "../recipients";
@@ -130,6 +130,14 @@ export function RoomView(props: Props) {
     anchor.current = el.scrollHeight - el.scrollTop;
     try {
       await client.scrollback(room, count);
+      // A bridge can bury the messages under updates to members and settings. With none showing there
+      // is nothing to scroll, so read back until one turns up.
+      while (
+        room.getLiveTimeline().getPaginationToken("b" as any) &&
+        !lastMessage(room, (userId) => client.isUserIgnored(userId))
+      ) {
+        await client.scrollback(room, 200);
+      }
       setAtStart(!room.getLiveTimeline().getPaginationToken("b" as any));
     } catch (e) {
       console.warn(e);

@@ -41,7 +41,7 @@ export const PIN_TAG = "m.favourite";
 export const ARCHIVE_TAG = "m.lowpriority";
 const MARKED_UNREAD = "m.marked_unread";
 
-const SHOWN = new Set(["m.room.message", "m.room.encrypted", "m.sticker"]);
+export const SHOWN = new Set(["m.room.message", "m.room.encrypted", "m.sticker"]);
 
 export function isDisplayable(event: MatrixEvent): boolean {
   return SHOWN.has(event.getType()) && !event.isRelation("m.replace");
@@ -96,8 +96,21 @@ export function lastMessage(room: Room, hidden: (userId: string) => boolean = ()
   return undefined;
 }
 
-/** Every person and group, from every network, in one list. Spaces are only containers, so they are left out. */
-export function buildChats(client: MatrixClient, devices?: Map<string, NewDevice[]>): Chat[] {
+/** When a chat with no message anywhere began for you. Unlike its latest event, this never moves. */
+function began(room: Room): number {
+  const created = room.getLiveTimeline().getState(EventTimeline.FORWARDS)?.getStateEvents("m.room.create", "");
+  return Math.max(created?.getTs?.() ?? 0, record(room).since ?? 0);
+}
+
+/**
+ * Every person and group, from every network, in one list. Spaces are only containers, so they are left out.
+ * `fetched` holds the latest messages of chats that have none loaded.
+ */
+export function buildChats(
+  client: MatrixClient,
+  devices?: Map<string, NewDevice[]>,
+  fetched?: Map<string, MatrixEvent[]>,
+): Chat[] {
   const me = client.getSafeUserId();
   const mine = myIds(client);
   const names = nicknames(client);
@@ -110,18 +123,21 @@ export function buildChats(client: MatrixClient, devices?: Map<string, NewDevice
     const failed = membership === KnownMembership.Invite ? (failedInvites.get(room.roomId) ?? null) : null;
     if (membership !== KnownMembership.Join && !failed) continue;
 
-    const last = lastMessage(room, (userId) => client.isUserIgnored(userId));
-    const from = last?.getSender();
+    const hidden = (userId: string) => client.isUserIgnored(userId);
+    const last = lastMessage(room, hidden);
+    // With none loaded, one fetched says what and when, though not that anything is unread.
+    const latest = last ?? fetched?.get(room.roomId)?.find((e) => !hidden(e.getSender()!));
+    const from = latest?.getSender();
     // Having written from another app, you've seen the chat, though the server counts that message as new.
-    const yours = !!last && isMine(room, last, mine);
+    const yours = !!latest && isMine(room, latest, mine);
     const elsewhere = yours && from !== me;
     const count = elsewhere ? 0 : (room.getUnreadNotificationCount() ?? 0);
     const marked = !!(room.getAccountData(MARKED_UNREAD) as any)?.getContent().unread;
     const unseen = !!last && !yours && !room.hasUserReadEvent(me, last.getId()!);
     let preview = failed ? `Could not join: ${failed}` : "";
-    if (last) {
-      const sender = yours ? "You" : (last.sender?.name ?? from!);
-      preview = `${sender}: ${last.isRedacted() ? "Message deleted" : plainBody(last)}`;
+    if (latest) {
+      const sender = yours ? "You" : (latest.sender?.name ?? from!);
+      preview = `${sender}: ${latest.isRedacted() ? "Message deleted" : plainBody(latest)}`;
     }
 
     chats.push({
@@ -131,7 +147,8 @@ export function buildChats(client: MatrixClient, devices?: Map<string, NewDevice
       originalName: room.name,
       network: network(room),
       preview: preview.slice(0, 140),
-      ts: last?.getTs() ?? Math.max(room.getLastActiveTimestamp(), 0),
+      // A failed invite has no history to go by, only the invite.
+      ts: latest?.getTs() ?? (failed ? Math.max(room.getLastActiveTimestamp(), 0) : began(room)),
       unread: marked || count > 0 || unseen,
       count,
       highlight: !elsewhere && (room.getUnreadNotificationCount("highlight" as any) ?? 0) > 0,

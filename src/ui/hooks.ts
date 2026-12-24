@@ -10,6 +10,7 @@ import {
 import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api";
 import { isDisplayable } from "../chats";
 import { isSearchKey } from "../keys";
+import { latestFinder } from "../latest";
 import { forgetChecks, knownDevices, knownRevision, newDevices, onKnownChange, type NewDevice } from "../senders";
 
 const EVENTS = [
@@ -50,6 +51,15 @@ export function useClientVersion(client: MatrixClient): number {
     };
   }, [client]);
   return version;
+}
+
+/** The latest messages of chats that have none loaded. `revision` rises as more are fetched. */
+export function useLatestMessages(client: MatrixClient, version: number) {
+  const [revision, setRevision] = useState(0);
+  const [finder] = useState(() => latestFinder(client, () => setRevision((n) => n + 1)));
+  useEffect(() => finder.listen(), [finder]);
+  useEffect(() => finder.look(), [finder, version]);
+  return { messages: finder.messages, revision };
 }
 
 /** By room ID, the devices not yet known that send as someone else among each chat's loaded messages. */

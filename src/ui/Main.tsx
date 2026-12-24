@@ -6,7 +6,7 @@ import { onOwnChange, ownRevision } from "../own";
 import { Drafts } from "../drafts";
 import { faviconHref } from "../favicon";
 import { beside, close, keepView, NOTHING, replace, savedView, show, type View } from "../split";
-import { useClientVersion, useNewDevices } from "./hooks";
+import { useClientVersion, useLatestMessages, useNewDevices } from "./hooks";
 import { ChatList } from "./ChatList";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useStrayDropGuard } from "./FileDrop";
@@ -86,7 +86,11 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   const devices = useNewDevices(client, version);
   // Saying which accounts are you changes what's unread, and which side of a chat their messages are on.
   const own = useSyncExternalStore(onOwnChange, ownRevision);
-  const chats = useMemo(() => buildChats(client, devices), [client, version, nickVersion, devices, own]);
+  const latestMessages = useLatestMessages(client, version);
+  const chats = useMemo(
+    () => buildChats(client, devices, latestMessages.messages),
+    [client, version, nickVersion, devices, own, latestMessages.revision],
+  );
   // What was open before a reload. Undefined the first time, until a chat is opened or closed.
   const [view, setView] = useState(savedView);
   const landed = useRef(false);
