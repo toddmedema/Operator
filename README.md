@@ -98,13 +98,14 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
 - Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive,
   rename, mark trusted, leave. Shift-click or Ctrl/⌘-click chats to select several and do any of these but rename to all
   of them. Leaving always asks first, for one chat or many.
-- Right-click a message, or point at it for buttons, to react, reply, edit and so on. Links, pictures, selected
-  words and Shift-right-click get your browser's own menu.
+- Right-click a message, or point at it for buttons, to react, reply, edit and so on. A picture's menu can also copy
+  or save it. Links, video and audio, selected words and Shift-right-click get your browser's own menu.
 - Snooze a message, from the clock button or that menu, until later today, tomorrow, the weekend, next week or a time you
   pick. It stays in the chat, marked **Snoozed until**, and **Undo** appears for a few seconds. When the time comes, its
   chat moves to the top of the list with the message in a row of its own underneath. Click that row to see the message
-  among those around it. The row goes once you've looked and moved on (to another chat, or to **Jump to latest**);
-  opening the chat alone leaves it. Its menu can snooze it again or remove it, and archiving the chat removes it too.
+  among those around it. The row goes once you've looked and moved on (to another row or chat, or to
+  **Jump to latest**); opening the chat alone leaves it. Its menu can snooze it again or remove it, as can
+  **Back from snooze** under the message, and archiving the chat removes it too.
   A message from an archived or muted chat is listed like any other. **Snoozed**, under ⋯, lists the messages still
   away, the next one back first, and there you can change the time or **Unsnooze**. Other apps such as Element don't
   show snoozes or act on them. Nothing runs at that time: the app shows the message whenever it's next open.

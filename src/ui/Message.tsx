@@ -29,6 +29,7 @@ import { canShow, drawnBox, fileSize, noteLoaded, objectUrl, pictureSize, useMed
 import { outgoingFile } from "../outgoing";
 import { botsIn } from "../contacts";
 import { isBridged, isMine, myIds, setOwnAccount } from "../own";
+import { dismissSnooze } from "../reminders";
 import { snoozeWhen } from "../snooze";
 import { Avatar } from "./Avatar";
 import { Dropdown } from "./Dropdown";
@@ -58,17 +59,39 @@ interface Props {
   covered?: NewDevice[];
   /** While this message is snoozed, when it comes back. */
   snoozed?: number;
+  /** It has come back from that, and its row is still in the list. */
+  back?: boolean;
   /** Snoozes it until a time, or with null calls that off. Left out, snoozing isn't offered. */
   onSnooze?: (until: number | null) => void;
 }
 
-type Point = { x: number; y: number };
+type Point = { x: number; y: number; above?: number };
 
-/** Where the browser's own menu has something of its own to offer: links, pictures and selected words. */
+/**
+ * Where the browser's own menu has something of its own to offer: links, players and selected words. A
+ * message's picture isn't one, as its menu here can copy and save it.
+ */
 function browserMenu(e: MouseEvent<HTMLElement>): boolean {
-  if (e.shiftKey || (e.target as Element).closest("a[href], img, video, audio, input, textarea")) return true;
+  if (e.shiftKey || (e.target as Element).closest("a[href], img:not(.media), video, audio, input, textarea"))
+    return true;
   const selection = window.getSelection();
   return !!selection && !selection.isCollapsed && e.currentTarget.contains(selection.anchorNode);
+}
+
+/** Puts a picture on the clipboard, which takes only PNG. */
+function copyPicture(img: HTMLImageElement) {
+  // Handed over as a promise, as Safari only allows the write straight from the click.
+  const png = new Promise<Blob>((done, fail) => {
+    const canvas = document.createElement("canvas");
+    Object.assign(canvas, { width: img.naturalWidth, height: img.naturalHeight });
+    canvas.getContext("2d")!.drawImage(img, 0, 0);
+    canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error("Couldn’t copy that picture"))), "image/png");
+  });
+  return navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+}
+
+function savePicture(img: HTMLImageElement) {
+  Object.assign(document.createElement("a"), { href: img.src, download: img.alt }).click();
 }
 
 const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
@@ -332,10 +355,16 @@ function Readers({ client, readers }: { client: MatrixClient; readers: RoomMembe
 
 export function Message(props: Props) {
   const { client, room, event, grouped, seen: seenBy, onReply, onEdit, onError, onBlock, past, find } = props;
-  const { snoozed, onSnooze } = props;
+  const { snoozed, back, onSnooze } = props;
   const [picking, setPicking] = useState(false);
   // The menu open on this message: everything that can be done with it, or the times to snooze it until.
-  const [menu, setMenu] = useState<{ anchor: HTMLElement; point: Point; view: "all" | "snooze" } | null>(null);
+  // `picture` is the one that was right-clicked.
+  const [menu, setMenu] = useState<{
+    anchor: HTMLElement;
+    point: Point;
+    view: "all" | "snooze";
+    picture?: HTMLImageElement;
+  } | null>(null);
   const actions = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!picking) return;
@@ -433,11 +462,12 @@ export function Message(props: Props) {
 
   const usable = sent && !event.isRedacted();
   const snoozable = usable && !!onSnooze;
-  /** Opens the snooze times under the button that asked for them. */
+  /** Opens the snooze times beside the button that asked for them, or closes them if it opened them. */
   const openSnooze = (button: HTMLElement) => {
     const box = button.getBoundingClientRect();
+    const point = { x: box.left, y: box.bottom + 4, above: box.top - 4 };
     setPicking(false);
-    setMenu({ anchor: button, point: { x: box.left, y: box.bottom + 4 }, view: "snooze" });
+    setMenu(menu?.anchor === button ? null : { anchor: button, point, view: "snooze" });
   };
 
   // What can be done with the message, offered by the buttons beside it and by right-clicking it.
@@ -465,6 +495,28 @@ export function Message(props: Props) {
   ].filter((a) => !!a);
   const text = ["m.text", "m.notice", "m.emote"].includes(contentOf(event).msgtype ?? "") && !event.isDecryptionFailure();
   const snoozeLabel = snoozed ? "Change snooze time" : "Snooze";
+  /** Takes back the snooze, or the reminder it has turned into. */
+  const unsnooze = snoozed
+    ? () => onSnooze?.(null)
+    : back
+      ? () => attempt(dismissSnooze(client, room, event.getId()!))
+      : undefined;
+  const picture = menu?.picture;
+  // Reply comes first, and what can't be taken back comes last, below a line.
+  const [reply, ...others] = offered;
+  const item = ({ label, title = label, Icon, run, destructive }: (typeof offered)[number]) => (
+    <button
+      key={label}
+      role="menuitem"
+      // Gets the cursor, rather than a reaction that Enter would send.
+      data-first={label === "Reply" || undefined}
+      className={destructive ? "danger" : undefined}
+      title={title}
+      onClick={run}
+    >
+      <Icon size={16} aria-hidden="true" /> {label.startsWith("Block ") ? `Block ${sender}…` : label}
+    </button>
+  );
 
   // Your messages sit on the right with no avatar or name; everyone else's sit on the left.
   return (
@@ -475,7 +527,8 @@ export function Message(props: Props) {
         if (!usable || !e.currentTarget.contains(e.target as Node) || browserMenu(e)) return;
         e.preventDefault();
         setPicking(false);
-        setMenu({ anchor: e.currentTarget, point: { x: e.clientX, y: e.clientY }, view: "all" });
+        const picture = (e.target as Element).closest<HTMLImageElement>("img.media") ?? undefined;
+        setMenu({ anchor: e.currentTarget, point: { x: e.clientX, y: e.clientY }, view: "all", picture });
       }}
     >
       {!mine && (
@@ -569,10 +622,15 @@ export function Message(props: Props) {
             </div>
           )}
         </div>
-        {snoozed && snoozable && (
+        {(snoozed || back) && snoozable && (
           <div className="snoozed-note">
-            <button onClick={(e) => openSnooze(e.currentTarget)} aria-haspopup="menu" title="Change or remove the snooze">
-              <ClockIcon className="inline" size={12} aria-hidden="true" /> Snoozed until {snoozeWhen(snoozed)}
+            <button
+              onClick={(e) => openSnooze(e.currentTarget)}
+              aria-haspopup="menu"
+              title={snoozed ? "Change or remove the snooze" : "Snooze again, or remove the reminder"}
+            >
+              <ClockIcon className="inline" size={12} aria-hidden="true" />{" "}
+              {snoozed ? `Snoozed until ${snoozeWhen(snoozed)}` : "Back from snooze"}
             </button>
           </div>
         )}
@@ -599,7 +657,8 @@ export function Message(props: Props) {
           anchor={menu.anchor}
           point={menu.point}
           onPick={onSnooze}
-          onUnsnooze={snoozed ? () => onSnooze(null) : undefined}
+          onUnsnooze={unsnooze}
+          unsnoozeLabel={snoozed ? "Unsnooze" : "Remove reminder"}
           onClose={() => setMenu(null)}
         />
       )}
@@ -613,23 +672,32 @@ export function Message(props: Props) {
             ))}
           </div>
           <hr />
+          {reply && item(reply)}
           {snoozable && (
             <button role="menuitem" data-stay onClick={() => setMenu({ ...menu, view: "snooze" })}>
               <ClockIcon size={16} aria-hidden="true" /> {snoozeLabel}…
             </button>
           )}
-          {offered.map(({ label, title = label, Icon, run, destructive }) => (
-            <Fragment key={label}>
-              <button role="menuitem" className={destructive ? "danger" : undefined} title={title} onClick={run}>
-                <Icon size={16} aria-hidden="true" /> {label.startsWith("Block ") ? `Block ${sender}…` : label}
-              </button>
-              {label === "Reply" && text && navigator.clipboard && (
-                <button role="menuitem" onClick={() => attempt(navigator.clipboard.writeText(plainBody(event)))}>
-                  <CopyIcon size={16} aria-hidden="true" /> Copy text
+          {text && navigator.clipboard && (
+            <button role="menuitem" onClick={() => attempt(navigator.clipboard.writeText(plainBody(event)))}>
+              <CopyIcon size={16} aria-hidden="true" /> Copy text
+            </button>
+          )}
+          {picture && (
+            <>
+              {!!navigator.clipboard?.write && typeof ClipboardItem !== "undefined" && (
+                <button role="menuitem" onClick={() => attempt(copyPicture(picture))}>
+                  <CopyIcon size={16} aria-hidden="true" /> Copy image
                 </button>
               )}
-            </Fragment>
-          ))}
+              <button role="menuitem" onClick={() => savePicture(picture)}>
+                <DownloadSimpleIcon size={16} aria-hidden="true" /> Save image
+              </button>
+            </>
+          )}
+          {others.filter((a) => !a.destructive).map(item)}
+          {others.some((a) => a.destructive) && <hr />}
+          {others.filter((a) => a.destructive).map(item)}
         </Dropdown>
       )}
     </div>

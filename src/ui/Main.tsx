@@ -228,7 +228,13 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   // A message come back stays listed until you have opened it and moved on: to another chat, to the latest
   // messages of this one, or away altogether.
   const [viewing, setViewing] = useState<{ chat: string; event: string; n: number } | null>(null);
+  const dismiss = (chat: string, event: string) => {
+    const room = client.getRoom(chat);
+    if (room) void dismissSnooze(client, room, event).catch(console.warn);
+  };
   const openReminder = (id: string, event: string) => {
+    // Going straight from one to another is moving on from the first. Opening the same one again isn't.
+    if (viewing && viewing.event !== event) dismiss(viewing.chat, viewing.event);
     openMessage(id, event);
     setViewing({ chat: id, event, n: visits.current });
   };
@@ -236,9 +242,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   useEffect(() => {
     if (!viewing || stillViewing) return;
     setViewing(null);
-    // Opening the same one again is not moving on.
-    const room = client.getRoom(viewing.chat);
-    if (room) void dismissSnooze(client, room, viewing.event).catch(console.warn);
+    dismiss(viewing.chat, viewing.event);
   }, [viewing, stillViewing]);
 
   const back = useCallback(() => setView(NOTHING), []);
@@ -323,7 +327,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
           }))}
         />
       </Panes>
-      {notice && <Toast notice={notice} onDone={() => setNotice(null)} />}
+      <Toast notice={notice} onDone={() => setNotice(null)} />
     </div>
   );
 }

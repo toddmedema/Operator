@@ -20,6 +20,8 @@ interface Props {
   covered?: NewDevice[];
   /** By message ID, when each snoozed one comes back. */
   snoozed?: Map<string, number>;
+  /** The messages that have come back from that. */
+  returned?: Set<string>;
   /** How to snooze a message, if that's offered. */
   onSnooze?: (event: MatrixEvent) => (until: number | null) => void;
 }
@@ -28,7 +30,7 @@ const reason = (e: any): string => e?.data?.error ?? e?.message ?? "Try again in
 
 /** An earlier part of a chat, in place of its latest messages. Nothing in it is marked as read. */
 export function History(props: Props) {
-  const { client, room, eventId, onReply, onError, onBlock, onLatest, covered, snoozed, onSnooze } = props;
+  const { client, room, eventId, onReply, onError, onBlock, onLatest, covered, snoozed, returned, onSnooze } = props;
   const [past, setPast] = useState<Past>();
   const [failed, setFailed] = useState("");
   const [loading, setLoading] = useState<"b" | "f" | null>(null);
@@ -144,6 +146,7 @@ export function History(props: Props) {
               onError={onError}
               onBlock={() => onBlock(event.getSender())}
               snoozed={snoozed?.get(event.getId()!)}
+              back={returned?.has(event.getId()!)}
               onSnooze={onSnooze?.(event)}
             />
           )}

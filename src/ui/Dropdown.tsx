@@ -9,11 +9,15 @@ const GAP = 4;
  * drawn on the page body, so the scrolling chat list can't clip it, and picking any item closes it, unless the
  * item is marked `data-stay` because it only leads further in. One beside a button goes if that scrolls away.
  * One at a point stays put, as messages arriving scroll the chat under it, until you scroll or click elsewhere.
+ * The item marked `data-first` gets the cursor, and otherwise the first one.
  */
 export function Dropdown({ anchor, point, label, role = "menu", onClose, children }: {
   anchor: HTMLElement;
-  /** Where to open instead of beside the anchor. */
-  point?: { x: number; y: number };
+  /**
+   * Where to open instead of beside the anchor. `above` marks a point under the anchoring button, and is where
+   * to end if there's no room below, so that the menu never covers the button.
+   */
+  point?: { x: number; y: number; above?: number };
   label: string;
   role?: "menu" | "dialog";
   onClose: () => void;
@@ -27,7 +31,7 @@ export function Dropdown({ anchor, point, label, role = "menu", onClose, childre
   useLayoutEffect(() => {
     const el = menu.current!;
     if (!anchor.isConnected) return close.current();
-    const at = point ? { top: point.y, bottom: point.y, right: point.x } : anchor.getBoundingClientRect();
+    const at = point ? { top: point.above ?? point.y, bottom: point.y, right: point.x } : anchor.getBoundingClientRect();
     const gap = point ? 0 : GAP;
     const below = at.bottom + gap;
     const fits = below + el.offsetHeight <= window.innerHeight - GAP;
@@ -38,11 +42,13 @@ export function Dropdown({ anchor, point, label, role = "menu", onClose, childre
   });
 
   useEffect(() => {
-    menu.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+    const first = menu.current?.querySelector<HTMLElement>("[data-first]");
+    (first ?? menu.current?.querySelector<HTMLElement>("button:not(:disabled)"))?.focus({ preventScroll: true });
+    // The button that opened the menu toggles it by itself. A right-clicked row doesn't.
+    const toggles = !point || point.above !== undefined;
     const outside = (e: Event) => {
       const target = e.target as Node;
-      // The button that opened the menu toggles it by itself. A right-clicked row doesn't.
-      if (!menu.current?.contains(target) && (point || !anchor.contains(target))) close.current();
+      if (!menu.current?.contains(target) && !(toggles && anchor.contains(target))) close.current();
     };
     const dismiss = () => close.current();
     // Only a scroll that carries the button away. The open chat scrolls itself when a message arrives.
@@ -74,6 +80,8 @@ export function Dropdown({ anchor, point, label, role = "menu", onClose, childre
   const key = (e: KeyboardEvent) => {
     // A box to type in has its own use for Tab and the arrows.
     if (e.target instanceof HTMLInputElement && e.key !== "Escape") return;
+    // Shift+Tab goes back to such a box instead of leaving.
+    if (e.key === "Tab" && e.shiftKey && menu.current!.querySelector("input")) return;
     if (e.key === "Escape" || e.key === "Tab") {
       e.preventDefault();
       e.stopPropagation();
@@ -83,7 +91,15 @@ export function Dropdown({ anchor, point, label, role = "menu", onClose, childre
     }
     const items = [...menu.current!.querySelectorAll<HTMLElement>("button:not(:disabled)")];
     const at = items.indexOf(document.activeElement as HTMLElement);
-    const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key];
+    // Items side by side, as the reactions are, also answer to left and right.
+    const row = !!document.activeElement?.closest("[role=group]");
+    const next = {
+      ArrowDown: at + 1,
+      ArrowUp: at - 1,
+      Home: 0,
+      End: items.length - 1,
+      ...(row && { ArrowRight: at + 1, ArrowLeft: at - 1 }),
+    }[e.key];
     if (next === undefined) return;
     e.preventDefault();
     items[(next + items.length) % items.length]?.focus();
@@ -101,7 +117,10 @@ export function Dropdown({ anchor, point, label, role = "menu", onClose, childre
       // The browser's own menu has nothing to offer over this one.
       onContextMenu={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest("button:not([data-stay])")) onClose();
+        if (!(e.target as HTMLElement).closest("button:not([data-stay])")) return;
+        onClose();
+        // Picked by keyboard, the cursor goes back where it was, unless the item sent it somewhere else.
+        if (e.detail === 0 && menu.current?.contains(document.activeElement)) anchor.focus();
       }}
     >
       {children}

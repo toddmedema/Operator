@@ -473,7 +473,7 @@ export function ChatList(props: Props) {
           away.map(({ chat: c, message: m }) => (
             <li
               key={m.id}
-              className={menu?.message === m.id ? "menu-open" : ""}
+              className={`away ${menu?.message === m.id ? "menu-open" : ""}`}
               onContextMenu={(e) => rowMenu(e, c.id, m.id)}
             >
               <button className="chat" onClick={() => onOpenMessage?.(c.id, m.id)}>

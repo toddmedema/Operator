@@ -116,8 +116,9 @@ export function RoomView(props: Props) {
     .getEvents()
     .filter((e) => isDisplayable(e) && !client.isUserIgnored(e.getSender()!));
   const seen = seenNotes(client, room);
-  // By message ID, when each snoozed one comes back.
+  // By message ID, when each snoozed one comes back, and which ones have.
   const snoozed = new Map(chat.snoozes?.away.map((m) => [m.id, m.until]));
+  const returned = new Set(chat.snoozes?.back.map((m) => m.id));
   const snoozing = onSnooze && ((event: MatrixEvent) => (until: number | null) => onSnooze(event.getId()!, until));
   useSyncExternalStore(onOutgoingChange, outgoingRevision);
   // Read on each redraw, which every sync causes. The SDK's typing event is not reliable: after a
@@ -558,6 +559,7 @@ export function RoomView(props: Props) {
                   onError={setError}
                   onBlock={() => void blockSender(event.getSender())}
                   snoozed={snoozed.get(event.getId()!)}
+                  back={returned.has(event.getId()!)}
                   onSnooze={snoozing?.(event)}
                 />
               )}
@@ -584,6 +586,7 @@ export function RoomView(props: Props) {
               onLatest={() => onLatest?.()}
               covered={chat.newDevices}
               snoozed={snoozed}
+              returned={returned}
               onSnooze={snoozing}
             />
           )}

@@ -24,6 +24,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  for (const r of preview.getVisibleRooms()) delete r.data[SNOOZED];
   disk.clear();
   localStorage.clear();
   sessionStorage.clear();
@@ -293,6 +294,8 @@ test("the button beside a message snoozes it too, with Undo and Unsnooze", async
     await settle();
   };
   await snooze();
+  // Picked by keyboard, as these clicks count, the cursor is back where it was.
+  expect(document.activeElement).toBe(within(message()).getByRole("button", { name: "Change snooze time" }));
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
   await settle();
   expect(within(message()).queryByRole("button", { name: /Snoozed until/ })).toBeNull();
@@ -316,5 +319,75 @@ test("right-click leaves the browser's own menu on links, selected words and wit
   expect(screen.queryByRole("menu")).toBeNull();
   window.getSelection().removeAllRanges();
   expect(fireEvent.contextMenu(bubble("See you Saturday"))).toBe(false);
-  screen.getByRole("menuitem", { name: "Reply" });
+  // Not on a reaction, which Enter would send.
+  expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Reply" }));
+});
+
+test("a picture's own menu can snooze, copy and save it", async () => {
+  const settle = await screenAt9();
+  fireEvent.click(chatRow("Alice Example"));
+  await settle();
+  const picture = document.querySelector("[data-chat] img.media");
+  let saved;
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function () {
+    saved = this.download;
+  });
+  expect(fireEvent.contextMenu(picture)).toBe(false);
+  screen.getByRole("menuitem", { name: /^Snooze…/ });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Save image" }));
+  expect(saved).toBe(picture.alt);
+  expect(screen.queryByRole("menu")).toBeNull();
+});
+
+/** Makes messages of a preview chat ones that have come back from a snooze. */
+function comeBack(name, ...indexes) {
+  const room = preview.getVisibleRooms().find((r) => r.name === name);
+  const events = room.getLiveTimeline().getEvents();
+  room.data[SNOOZED] = Object.fromEntries(indexes.map((i) => [events.at(i).getId(), { until: 1 }]));
+}
+
+test("going straight from one returned message to another is done with the first", async () => {
+  comeBack("Weekend plans", 10, 33);
+  const settle = await screenAt9();
+  const open = async (i) => {
+    fireEvent.click(document.querySelectorAll("aside .reminder-open")[i]);
+    await settle();
+  };
+  await open(0);
+  // The same one again is not moving on.
+  await open(0);
+  expect(reminders()).toHaveLength(2);
+  await open(1);
+  expect(reminders()).toEqual([expect.stringContaining("Plan number 34")]);
+});
+
+test("a returned message is marked in its chat, where its reminder can be removed", async () => {
+  comeBack("Weekend plans", -1);
+  const settle = await screenAt9();
+  fireEvent.click(chatRow("Weekend plans"));
+  await settle();
+  const message = () => within(bubble("Shall we say noon?").closest(".message"));
+  fireEvent.click(message().getByRole("button", { name: "Back from snooze" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Remove reminder" }));
+  await settle();
+  expect(message().queryByRole("button", { name: "Back from snooze" })).toBeNull();
+  expect(reminders()).toEqual([]);
+});
+
+test("Undo stays while the keyboard is on it", async () => {
+  const settle = await screenAt9();
+  fireEvent.click(chatRow("Weekend plans"));
+  await settle();
+  const later = (ms) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  fireEvent.contextMenu(bubble("Plan number 40"));
+  fireEvent.click(screen.getByRole("menuitem", { name: /^Snooze…/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: /^Tomorrow/ }));
+  await settle();
+  const undo = screen.getByRole("button", { name: "Undo" });
+  act(() => undo.focus());
+  await later(20_000);
+  expect(undo.isConnected).toBe(true);
+  act(() => undo.blur());
+  await later(3_000);
+  expect(undo.isConnected).toBe(false);
 });

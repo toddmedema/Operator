@@ -10,12 +10,13 @@ function boxTime(ts: number): string {
 }
 
 /** When to bring a message back: the usual times, or one of your own. */
-export function SnoozeMenu({ anchor, point, onPick, onUnsnooze, onClose }: {
+export function SnoozeMenu({ anchor, point, onPick, onUnsnooze, unsnoozeLabel = "Unsnooze", onClose }: {
   anchor: HTMLElement;
-  point?: { x: number; y: number };
+  point?: { x: number; y: number; above?: number };
   onPick: (until: number) => void;
-  /** Set for a message that's already snoozed, to call that off. */
+  /** Set for a message that's already snoozed, or back from it, to call that off. */
   onUnsnooze?: () => void;
+  unsnoozeLabel?: string;
   onClose: () => void;
 }) {
   // Fixed while the menu is up, so a time can't change under the pointer.
@@ -49,7 +50,7 @@ export function SnoozeMenu({ anchor, point, onPick, onUnsnooze, onClose }: {
           </button>
           {onUnsnooze && (
             <button role="menuitem" onClick={onUnsnooze}>
-              Unsnooze
+              {unsnoozeLabel}
             </button>
           )}
         </>
@@ -72,8 +73,9 @@ export function SnoozeMenu({ anchor, point, onPick, onUnsnooze, onClose }: {
               }}
             />
           </label>
+          {/* The button says why it's off, so nothing moves while you type. */}
           <button disabled={!later} onClick={() => onPick(time)}>
-            Snooze
+            {time <= Date.now() ? "That time has passed" : "Snooze"}
           </button>
         </div>
       )}
