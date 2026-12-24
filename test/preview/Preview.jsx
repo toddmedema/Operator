@@ -65,7 +65,8 @@ const bridged = (who, body) =>
   });
 
 function chat(name, events, { members = 2, bridge, bridgebot, tags = {}, unread = 0, data = {}, reactions = {}, encrypted = false, people = [], read = {}, typing = [] } = {}) {
-  const state = bridge ? [{ getContent: () => ({ protocol: { displayname: bridge }, bridgebot }) }] : [];
+  const id = bridge === "Google Voice" ? "gvoice" : undefined;
+  const state = bridge ? [{ getContent: () => ({ protocol: { id, displayname: bridge }, bridgebot }) }] : [];
   return {
     roomId: `!${name}`,
     name,

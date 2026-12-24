@@ -27,6 +27,7 @@ import { UserMinusIcon } from "@phosphor-icons/react/UserMinus";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { canShow, drawnBox, fileSize, noteLoaded, objectUrl, pictureSize, useMedia } from "../media";
 import { outgoingFile } from "../outgoing";
+import { bridgeSupport } from "../bridges";
 import { botsIn } from "../contacts";
 import { isBridged, isMine, myIds, setOwnAccount } from "../own";
 import { dismissSnooze } from "../reminders";
@@ -390,6 +391,7 @@ export function Message(props: Props) {
   const here = event.getSender() === me;
   const mine = isMine(room, event, myIds(client));
   const bot = isBridged(room) && botsIn(room).has(event.getSender()!);
+  const canReact = bridgeSupport(room).reactions;
   const sent = !event.status && !!event.getId()?.startsWith("$");
   // Not at the server yet. The bubble only fades, since a line added and then removed would move the chat.
   const sending = !!event.status && event.status !== EventStatus.SENT && event.status !== EventStatus.NOT_SENT;
@@ -589,9 +591,11 @@ export function Message(props: Props) {
                   ))
                 ) : (
                   <>
-                    <button onClick={() => setPicking(true)} title="React" aria-label="React">
-                      <SmileyIcon size={16} aria-hidden="true" />
-                    </button>
+                    {canReact && (
+                      <button onClick={() => setPicking(true)} title="React" aria-label="React">
+                        <SmileyIcon size={16} aria-hidden="true" />
+                      </button>
+                    )}
                     {offered.map(({ label, title = label, Icon, run, destructive }, i) => (
                       <Fragment key={label}>
                         <button
@@ -639,7 +643,7 @@ export function Message(props: Props) {
             {[...reactions].map(([id, r]) => (
               <button
                 key={id}
-                disabled={r.own.length ? past : !builtIn(id)}
+                disabled={r.own.length ? past : !canReact || !builtIn(id)}
                 title="Reactions are public to the homeserver"
                 className={r.own.length ? "on" : ""}
                 onClick={() => react(r.key)}
@@ -664,14 +668,18 @@ export function Message(props: Props) {
       )}
       {menu?.view === "all" && (
         <Dropdown anchor={menu.anchor} point={menu.point} label="Message actions" onClose={() => setMenu(null)}>
-          <div className="dropdown-reactions" role="group" aria-label="React">
-            {QUICK.map((k) => (
-              <button key={k} role="menuitem" onClick={() => react(k)}>
-                {k}
-              </button>
-            ))}
-          </div>
-          <hr />
+          {canReact && (
+            <>
+              <div className="dropdown-reactions" role="group" aria-label="React">
+                {QUICK.map((k) => (
+                  <button key={k} role="menuitem" onClick={() => react(k)}>
+                    {k}
+                  </button>
+                ))}
+              </div>
+              <hr />
+            </>
+          )}
           {reply && item(reply)}
           {snoozable && (
             <button role="menuitem" data-stay onClick={() => setMenu({ ...menu, view: "snooze" })}>
