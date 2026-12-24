@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent } from "react";
 import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api";
 import { RoomStateEvent, type MatrixClient, type MatrixEvent } from "matrix-js-sdk";
 import { ArrowLeftIcon } from "@phosphor-icons/react/ArrowLeft";
@@ -20,7 +20,8 @@ import { isMine, myIds } from "../own";
 import { audience, revokeBridgeTrust, type Recipient } from "../recipients";
 import { confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, repliedIn } from "../contacts";
 import { plainBody } from "../content";
-import { canShow, encryptionState, pastedImages, sendFile } from "../media";
+import { canShow, encryptionState, fileContent, pastedImages, sendFile } from "../media";
+import { addOutgoing, onOutgoingChange, outgoingRevision, removeOutgoing, withOutgoing } from "../outgoing";
 import { Drafts, type Draft } from "../drafts";
 import { replaceRange } from "../emoji";
 import { Attachments } from "./Attachments";
@@ -112,6 +113,7 @@ export function RoomView(props: Props) {
     .getEvents()
     .filter((e) => isDisplayable(e) && !client.isUserIgnored(e.getSender()!));
   const seen = seenNotes(client, room);
+  useSyncExternalStore(onOutgoingChange, outgoingRevision);
   // Read on each redraw, which every sync causes. The SDK's typing event is not reliable: after a
   // gap in the timeline it stops firing for that room.
   const typing = typingText(client, room);
@@ -318,18 +320,25 @@ export function RoomView(props: Props) {
     stuck.current = true;
     let left = attached;
     if (attached.length) setUploads((n) => n + 1);
+    // Any words are the reply. Without them the first file is.
+    const replying = (i: number) => (!body && i === 0 ? reply : undefined);
+    // With files to upload, everything shows in the chat at once, so it doesn't jump as each one lands.
+    const shown = attached.map((file, i) => addOutgoing(client, room.roomId, fileContent(file, replying(i)), file));
+    const words = attached.length && body ? addOutgoing(client, room.roomId, content) : undefined;
     try {
       for (const [i, file] of attached.entries()) {
-        // Any words are the reply. Without them the first file is.
-        await sendFile(client, room.roomId, file, !body && i === 0 ? reply : undefined);
+        await sendFile(client, room.roomId, file, replying(i), shown[i]);
         left = attached.slice(i + 1);
       }
-      if (body) await client.sendMessage(room.roomId, content);
+      if (body) await client.sendMessage(room.roomId, content, words);
       markDevicesKnown(client, accepted);
     } catch (e: any) {
       store.giveBack(room.roomId, { text: body, files: left, error: e?.data?.error ?? e?.message ?? "Could not send" });
     } finally {
-      if (attached.length) setUploads((n) => n - 1);
+      if (attached.length) {
+        setUploads((n) => n - 1);
+        removeOutgoing(words ? [...shown, words] : shown);
+      }
     }
   };
 
@@ -524,7 +533,7 @@ export function RoomView(props: Props) {
                 {loadingOlder ? "Loading…" : "Load older messages"}
               </button>
             )}
-            <Rows events={events} mine={(event) => isMine(room, event, myIds(client))}>
+            <Rows events={withOutgoing(room.roomId, events)} mine={(event) => isMine(room, event, myIds(client))}>
               {(event, grouped) => (
                 <Message
                   client={client}

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { FileIcon } from "@phosphor-icons/react/File";
 import { XCircleIcon } from "@phosphor-icons/react/XCircle";
 import { MAX_SAVED } from "../drafts";
-import { canShow, objectUrl, sizeLabel } from "../media";
+import { canShow, noteSize, objectUrl, sizeLabel } from "../media";
 
 function Item({ file, onRemove }: { file: File; onRemove: () => void }) {
   const [src, setSrc] = useState<string>();
@@ -22,7 +22,7 @@ function Item({ file, onRemove }: { file: File; onRemove: () => void }) {
   return (
     <figure>
       {src ? (
-        <img src={src} alt={file.name} />
+        <img src={src} alt={file.name} onLoad={(e) => noteSize(file, e.currentTarget)} />
       ) : (
         <div className="file">
           <FileIcon size={24} aria-hidden="true" />

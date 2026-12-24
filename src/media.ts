@@ -201,18 +201,34 @@ export async function encryptionState(client: MatrixClient, room: Room) {
   return enabled;
 }
 
-/** `reply` is merged into the message, to make the file an answer to another. */
-export async function sendFile(client: MatrixClient, roomId: string, file: File, reply?: object) {
-  const room = client.getRoom(roomId);
-  if (!room) throw new Error("Room unavailable");
-  const encrypted = await encryptionState(client, room);
+const drawn = new WeakMap<File, { width: number; height: number }>();
+
+/** Notes a picture's size once the message box has drawn it, so the chat can leave room for it. */
+export function noteSize(file: File, { naturalWidth, naturalHeight }: HTMLImageElement) {
+  if (!naturalWidth || !naturalHeight) return;
+  // The most the chat draws a picture at, as `.media` in styles.css has it.
+  const scale = Math.min(1, 420 / naturalWidth, 360 / naturalHeight);
+  drawn.set(file, { width: Math.round(naturalWidth * scale), height: Math.round(naturalHeight * scale) });
+}
+export const drawnSize = (file: File) => drawn.get(file);
+
+/** The message a file is sent as, before it has been uploaded. `reply` is merged into it. */
+export function fileContent(file: File, reply?: object) {
   const kind = file.type.split("/")[0];
-  const content: any = {
+  return {
     msgtype: ["image", "video", "audio"].includes(kind) ? `m.${kind}` : "m.file",
     body: file.name,
     info: { mimetype: file.type || "application/octet-stream", size: file.size },
     ...reply,
   };
+}
+
+/** `reply` is merged into the message, to make the file an answer to another. */
+export async function sendFile(client: MatrixClient, roomId: string, file: File, reply?: object, txnId?: string) {
+  const room = client.getRoom(roomId);
+  if (!room) throw new Error("Room unavailable");
+  const encrypted = await encryptionState(client, room);
+  const content: any = fileContent(file, reply);
   if (encrypted) {
     const { data, info } = await encryptAttachment(await file.arrayBuffer());
     const upload = await client.uploadContent(new Blob([data]), {
@@ -223,7 +239,7 @@ export async function sendFile(client: MatrixClient, roomId: string, file: File,
   } else {
     content.url = (await client.uploadContent(file)).content_uri;
   }
-  await client.sendMessage(roomId, content);
+  await client.sendMessage(roomId, content, txnId);
 }
 
 // shared history arrives through the SDK's authenticated media endpoint, not loadMedia.

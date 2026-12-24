@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EventStatus, type MatrixClient, type MatrixEvent, type Room, type RoomMember } from "matrix-js-sdk";
 import { contentOf, plainBody, safeHtml } from "../content";
 import { keepRecent, plain } from "../emoji";
@@ -14,7 +14,8 @@ import { TrashIcon } from "@phosphor-icons/react/Trash";
 import { UserCheckIcon } from "@phosphor-icons/react/UserCheck";
 import { UserMinusIcon } from "@phosphor-icons/react/UserMinus";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
-import { useMedia } from "../media";
+import { canShow, drawnSize, objectUrl, useMedia } from "../media";
+import { outgoingFile } from "../outgoing";
 import { botsIn } from "../contacts";
 import { isBridged, isMine, myIds, setOwnAccount } from "../own";
 import { Avatar } from "./Avatar";
@@ -60,16 +61,45 @@ function linkify(text: string) {
   );
 }
 
-function Media({ client, content, sticker }: { client: MatrixClient; content: any; sticker: boolean }) {
+interface MediaProps {
+  client: MatrixClient;
+  content: any;
+  sticker: boolean;
+  /** Set on a message sent from this page. */
+  txnId?: string;
+}
+
+function Media({ client, content, sticker, txnId }: MediaProps) {
   const kind = sticker ? "m.image" : content.msgtype;
   const source = { url: content.url, file: content.file, mimetype: content.info?.mimetype };
   const [requested, setRequested] = useState(false);
   const bytes = content.info?.size;
   const auto = kind === "m.image" && Number.isSafeInteger(bytes) && bytes > 0 && bytes <= 5 * 1024 ** 2;
-  const { src, failed } = useMedia(client, source, auto || requested, auto);
+  // Until the upload is done there's no address to load from.
+  const uploaded = !!(content.url || content.file);
+  // A picture being sent is drawn from the file you attached, and goes on being: fetching it back
+  // would blank it for a moment and move the chat.
+  const [file, setFile] = useState(() => {
+    const sending = outgoingFile(txnId);
+    return sending && canShow(sending.type) ? sending : undefined;
+  });
+  const [own, setOwn] = useState<string>();
+  useLayoutEffect(() => {
+    if (!file) return;
+    let url: ReturnType<typeof objectUrl>;
+    try {
+      url = objectUrl(file);
+    } catch {
+      return setFile(undefined); // Too big to keep a copy of. It's loaded like any other.
+    }
+    setOwn(url.src);
+    return url.release;
+  }, [file]);
+  const { src, failed } = useMedia(client, source, !file && uploaded && (auto || requested), auto);
   const name =
     typeof content.filename === "string" ? content.filename : typeof content.body === "string" ? content.body : "file";
 
+  if (file) return <img className="media" src={own} alt={name} {...drawnSize(file)} />;
   if (failed)
     return (
       <span className="muted">
@@ -89,7 +119,7 @@ function Media({ client, content, sticker }: { client: MatrixClient; content: an
             ? [PlayIcon, "Load audio"]
             : [DownloadSimpleIcon, "Get"];
     return (
-      <button disabled={requested} onClick={() => setRequested(true)}>
+      <button disabled={requested || !uploaded} onClick={() => setRequested(true)}>
         <Icon className="inline" size={16} aria-hidden="true" /> {action}:{" "}
         {name}
       </button>
@@ -135,7 +165,14 @@ function Body({ client, event }: { client: MatrixClient; event: MatrixEvent }) {
   if (sticker || ["m.image", "m.file", "m.video", "m.audio"].includes(content.msgtype!)) {
     return (
       <>
-        <Media key={event.replacingEventId() ?? event.getId()} client={client} content={content} sticker={sticker} />
+        {/* Keyed by what stays put: a message's ID changes once the server has it. */}
+        <Media
+          key={event.replacingEventId() ?? event.getTxnId() ?? event.getId()}
+          client={client}
+          content={content}
+          sticker={sticker}
+          txnId={event.getTxnId()}
+        />
         {typeof content.filename === "string" &&
           typeof content.body === "string" &&
           content.filename !== content.body && <div>{content.body}</div>}

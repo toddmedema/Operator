@@ -86,6 +86,7 @@ test("malformed reactions and media fields do not break rendering", async () => 
     getSender: () => "@a:test",
     getWireContent: () => ({}),
     getId: () => "$a",
+    getTxnId: () => undefined,
     getRoomId: () => "!id",
     replacingEvent: () => null,
     replacingEventId: () => null,

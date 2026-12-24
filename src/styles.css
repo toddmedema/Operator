@@ -169,12 +169,13 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 /* Faded until the server has it, then solid. */
 .bubble { transition: opacity .2s; }
 .bubble.sending { opacity: .5; }
+.bubble.sending button:disabled { opacity: 1; } /* Faded once already. */
 .mine .bubble a, .mine .bubble button.link { color: color-mix(in srgb, var(--accent) 80%, var(--text)); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .text { white-space: pre-wrap; }
 .html p { margin: 0 0 4px; } .html p:last-child { margin-bottom: 0; } .html pre { background: var(--bg); padding: 8px; border-radius: 8px; overflow-x: auto; }
 .html blockquote, blockquote.reply { margin: 2px 0; padding-left: 8px; border-left: 3px solid color-mix(in srgb, var(--text) 20%, transparent); color: var(--dim); }
-.media { max-width: min(420px, 100%); max-height: 360px; border-radius: 8px; display: block; }
+.media { max-width: min(420px, 100%); max-height: 360px; height: auto; border-radius: 8px; display: block; }
 .flags { display: inline-flex; flex-wrap: wrap; gap: 0 6px; align-items: center; }
 /* A shield follows the last line of the message instead of dropping onto a line of its own. */
 .bubble > div:has(+ .flags > .shield), .bubble > div:has(+ .flags > .shield) > p:last-child { display: inline; }

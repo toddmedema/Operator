@@ -263,6 +263,7 @@ export const client = {
   on() {},
   off() {},
   getSafeUserId: () => ME,
+  makeTxnId: () => `preview-${++count}`,
   getUserId: () => ME,
   getDeviceId: () => "PREVIEW",
   getSyncState: () => "SYNCING",
