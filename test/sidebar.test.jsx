@@ -235,12 +235,12 @@ test("right-clicking works on the icons-only strip, which has no ⋯", () => {
   expect(screen.getByRole("menu").getAttribute("aria-label")).toBe("Options for Ann");
 });
 
-test("Archived and Blocked wait behind More filters, and show as a tab only while open", () => {
+test("Snoozed, Archived and Blocked wait behind More filters, and show as a tab only while open", () => {
   list({ chats: [chat("Ann"), chat("Old", { archived: true, unread: true })] });
   const tabs = () => [...document.querySelectorAll(".tabs button")].map((b) => b.textContent);
   expect(tabs()).toEqual(["All", "Unread", ""]);
   fireEvent.click(screen.getByLabelText("More filters"));
-  expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["Archived (1)", "Blocked"]);
+  expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["Snoozed", "Archived (1)", "Blocked"]);
   fireEvent.click(screen.getByRole("menuitem", { name: "Archived (1)" }));
   expect(screen.queryByRole("menu")).toBeNull();
   expect(tabs()).toEqual(["All", "Unread", "Archived (1)", ""]);
@@ -276,7 +276,7 @@ test("each network the chats name gets a filter, which leaves out archived chats
   // A bridge added later needs nothing but a chat that names it, even one calling itself after another filter.
   again.rerender(<ChatList {...props} chats={[...chats, chat("Fay", { network: "Blocked" })]} />);
   fireEvent.click(screen.getByLabelText("More filters"));
-  expect(items()).toEqual(["Blocked", "Signal", "WhatsApp", "Archived", "Blocked"]);
+  expect(items()).toEqual(["Blocked", "Signal", "WhatsApp", "Snoozed", "Archived", "Blocked"]);
   fireEvent.click(screen.getAllByRole("menuitem", { name: "Blocked" })[0]);
   expect(names()).toEqual(["Fay"]);
 });

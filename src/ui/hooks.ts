@@ -110,6 +110,28 @@ export function useNewDevices(client: MatrixClient, version: number): Map<string
   }, [client, found, revision]);
 }
 
+/**
+ * Calls `ring` with `at` once that time comes. Nothing from the server marks the end of a snooze, so the
+ * list has to look again by itself.
+ */
+export function useAlarm(at: number, ring: (at: number) => void) {
+  useEffect(() => {
+    if (!Number.isFinite(at)) return;
+    const check = () => {
+      if (Date.now() >= at) ring(at);
+    };
+    const timer = window.setTimeout(check, Math.min(at - Date.now() + 50, 2 ** 31 - 1));
+    // Looked at again now and then too: a timer set for days ahead stands still while the computer sleeps.
+    const again = window.setInterval(check, 15_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(again);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [at, ring]);
+}
+
 const TYPING_IDLE = 10_000; // how long after the last keystroke you stop counting as typing
 const TYPING_LEASE = 30_000; // how long the server keeps saying so unless renewed
 

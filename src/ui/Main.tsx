@@ -1,12 +1,13 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { SyncState, type MatrixClient } from "matrix-js-sdk";
-import { buildChats, type Chat } from "../chats";
+import { buildChats, snoozeChat, type Chat } from "../chats";
 import { logout } from "../matrix";
 import { onOwnChange, ownRevision } from "../own";
 import { Drafts } from "../drafts";
 import { faviconHref } from "../favicon";
+import { snoozeWhen } from "../snooze";
 import { beside, close, keepView, NOTHING, replace, savedView, show, type View } from "../split";
-import { useClientVersion, useLatestMessages, useNewDevices } from "./hooks";
+import { useAlarm, useClientVersion, useLatestMessages, useNewDevices } from "./hooks";
 import { ChatList } from "./ChatList";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useStrayDropGuard } from "./FileDrop";
@@ -15,6 +16,7 @@ import { RoomView, type Jump } from "./RoomView";
 import { Panes, useOnePane } from "./sidebar";
 import { Spotlight } from "./Spotlight";
 import { focusChat, Split, type Target } from "./Split";
+import { Toast, type Notice } from "./Toast";
 import { Verification } from "./Verification";
 
 const STACKED = "tm-split-stacked";
@@ -37,6 +39,7 @@ interface PaneProps {
   /** Whether the chat's attachments show in place of its messages. */
   media: boolean;
   onMedia: (id: string, open: boolean) => void;
+  onSnooze: (chats: Chat[], until: number) => void;
 }
 
 // Moving between two chats must not redraw either: a redraw can scroll it while you select text to copy.
@@ -44,7 +47,7 @@ interface PaneProps {
 const ChatPane = memo(
   function ChatPane(props: PaneProps) {
     const { client, chat, version, drafts, autoFocus, split, stacked, onBack, onClose, onFlip, jump, onLatest } = props;
-    const { media, onMedia } = props;
+    const { media, onMedia, onSnooze } = props;
     const controls = split ? { stacked, onFlip, onClose: () => onClose(chat.id) } : undefined;
     const problem = (why: string) => (
       <div className="center muted">
@@ -67,6 +70,7 @@ const ChatPane = memo(
           onLatest={() => onLatest(chat.id)}
           media={media}
           onMedia={(open) => onMedia(chat.id, open)}
+          onSnooze={(until) => onSnooze([chat], until)}
         />
       </ErrorBoundary>
     );
@@ -87,10 +91,14 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   // Saying which accounts are you changes what's unread, and which side of a chat their messages are on.
   const own = useSyncExternalStore(onOwnChange, ownRevision);
   const latestMessages = useLatestMessages(client, version);
+  // The last snooze to run out while the app was open.
+  const [rung, setRung] = useState(0);
   const chats = useMemo(
     () => buildChats(client, devices, latestMessages.messages),
-    [client, version, nickVersion, devices, own, latestMessages.revision],
+    [client, version, nickVersion, devices, own, latestMessages.revision, rung],
   );
+  useAlarm(Math.min(...chats.flatMap((c) => c.snoozed ?? [])), setRung);
+  const [notice, setNotice] = useState<Notice | null>(null);
   // What was open before a reload. Undefined the first time, until a chat is opened or closed.
   const [view, setView] = useState(savedView);
   const landed = useRef(false);
@@ -121,10 +129,10 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
     landed.current = true;
     // The top chat opens by itself only if there's nothing to go back to, or none of it is still here.
     if (view && (open.length || !view.ids.length)) return;
-    const top = chats.find((c) => !c.archived && !c.failed);
+    const top = chats.find((c) => !c.archived && !c.snoozed && !c.failed);
     setView(top ? show(NOTHING, top.id) : NOTHING);
   }, [live, chats]);
-  const unread = chats.filter((c) => c.unread && !c.muted && !c.archived).length;
+  const unread = chats.filter((c) => c.unread && !c.muted && !c.archived && !c.snoozed).length;
 
   useEffect(() => {
     document.title = unread ? `(${unread}) The Matrix` : "The Matrix";
@@ -192,6 +200,39 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
     if (next.active) focusChat(next.active);
   }, []);
   const closeChat = useCallback((id: string) => closeChats([id]), [closeChats]);
+  const snooze = useCallback(
+    async (targets: Chat[], until: number) => {
+      const done: string[] = [];
+      const undos: (() => Promise<void>)[] = [];
+      for (const chat of targets) {
+        try {
+          undos.push(await snoozeChat(client, chat, until));
+          done.push(chat.id);
+        } catch (e) {
+          console.error(e);
+        }
+      }
+      // As in Gmail, what you put away leaves the screen too.
+      closeChats(done);
+      const failed = targets.length - done.length;
+      const undo = async () => {
+        try {
+          for (const back of undos) await back();
+          setNotice(null);
+        } catch (e) {
+          console.error(e);
+          setNotice({ text: "Couldn’t undo. Try again from Snoozed, under More filters." });
+        }
+      };
+      setNotice({
+        text: failed
+          ? `${failed === 1 ? "A chat" : `${failed} chats`} couldn’t be snoozed. Try again in a moment.`
+          : `Snoozed until ${snoozeWhen(until)}`,
+        undo: undos.length ? undo : undefined,
+      });
+    },
+    [client, closeChats],
+  );
   const back = useCallback(() => setView(NOTHING), []);
   const flip = useCallback(() => setStacked((value) => !value), []);
   const activate = useCallback((id: string) => setView((v) => (v && v.active !== id ? { ...v, active: id } : v)), []);
@@ -216,6 +257,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
               onClose={closeChats}
               onDrag={onePane ? undefined : (id) => (dragged.current = id)}
               onRenamed={() => setNickVersion((v) => v + 1)}
+              onSnooze={snooze}
               onOpenMessage={openMessage}
               compact={compact}
             />
@@ -265,11 +307,13 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
                 onLatest={toLatest}
                 media={media.includes(chat.id)}
                 onMedia={showMedia}
+                onSnooze={snooze}
               />
             ),
           }))}
         />
       </Panes>
+      {notice && <Toast notice={notice} onDone={() => setNotice(null)} />}
     </div>
   );
 }

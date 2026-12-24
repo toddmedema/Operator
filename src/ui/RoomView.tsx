@@ -4,6 +4,7 @@ import { RoomStateEvent, type MatrixClient, type MatrixEvent } from "matrix-js-s
 import { ArrowLeftIcon } from "@phosphor-icons/react/ArrowLeft";
 import { ArrowUpIcon } from "@phosphor-icons/react/ArrowUp";
 import { CircleNotchIcon } from "@phosphor-icons/react/CircleNotch";
+import { ClockIcon } from "@phosphor-icons/react/Clock";
 import { ColumnsIcon } from "@phosphor-icons/react/Columns";
 import { ImageIcon } from "@phosphor-icons/react/Image";
 import { InfoIcon } from "@phosphor-icons/react/Info";
@@ -14,7 +15,8 @@ import { SmileyIcon } from "@phosphor-icons/react/Smiley";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { XIcon } from "@phosphor-icons/react/X";
 import { XCircleIcon } from "@phosphor-icons/react/XCircle";
-import { acceptChat, isDisplayable, lastMessage, markRead, seenNotes, typingText, type Chat } from "../chats";
+import { acceptChat, applyAction, isDisplayable, lastMessage, markRead, seenNotes, typingText, type Chat } from "../chats";
+import { snoozeWhen } from "../snooze";
 import { markDevicesKnown } from "../senders";
 import { isMine, myIds } from "../own";
 import { audience, revokeBridgeTrust, type Recipient } from "../recipients";
@@ -35,6 +37,7 @@ import { FileDrop, type Dropped } from "./FileDrop";
 import { Message } from "./Message";
 import { DeviceNote } from "./DeviceNote";
 import { Rows } from "./Rows";
+import { SnoozeMenu } from "./SnoozeMenu";
 import { Staged } from "./Staged";
 import { useTypingNotice } from "./hooks";
 
@@ -63,10 +66,13 @@ interface Props {
   /** Whether the chat's attachments show in place of its messages. */
   media?: boolean;
   onMedia?: (open: boolean) => void;
+  /** Puts this chat away until a time. Left out, snoozing isn't offered. */
+  onSnooze?: (until: number) => void;
 }
 
 export function RoomView(props: Props) {
   const { client, chat, version, onBack, drafts, autoFocus = true, split, jump, onLatest, media, onMedia } = props;
+  const { onSnooze } = props;
   const { room } = chat;
   const [store] = useState(() => drafts ?? new Drafts());
   const [saved] = useState(() => store.get(room.roomId));
@@ -84,6 +90,8 @@ export function RoomView(props: Props) {
   const [info, setInfo] = useState<HTMLElement | null>(null);
   // The message being answered, when it was picked from the chat's history.
   const [answering, setAnswering] = useState<MatrixEvent>();
+  // The clock button, while the times to snooze until are showing.
+  const [snoozing, setSnoozing] = useState<HTMLElement | null>(null);
   // Likewise the emoji button, while the picker is showing.
   const [emoji, setEmoji] = useState<HTMLElement | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -204,7 +212,7 @@ export function RoomView(props: Props) {
     read();
     document.addEventListener("visibilitychange", read);
     return () => document.removeEventListener("visibilitychange", read);
-  }, [client, room, events.at(-1)?.getId(), jump, media]);
+  }, [client, room, events.at(-1)?.getId(), jump, media, chat.returned]);
 
   // Back from the attachments, the cursor returns to the message box.
   const covered = useRef(media);
@@ -426,6 +434,18 @@ export function RoomView(props: Props) {
             <InfoIcon size={18} aria-hidden="true" />
           </button>
         )}
+        {onSnooze && (
+          <button
+            className="room-snooze"
+            title="Snooze"
+            aria-label="Snooze"
+            aria-haspopup="menu"
+            aria-expanded={!!snoozing}
+            onClick={(e) => setSnoozing(snoozing ? null : e.currentTarget)}
+          >
+            <ClockIcon size={18} aria-hidden="true" />
+          </button>
+        )}
         <button
           className="room-media"
           title="Attachments"
@@ -470,6 +490,19 @@ export function RoomView(props: Props) {
             Review trusted bridge devices
           </button>
         </Dropdown>
+      )}
+
+      {snoozing && onSnooze && (
+        <SnoozeMenu anchor={snoozing} onPick={onSnooze} onClose={() => setSnoozing(null)} />
+      )}
+
+      {chat.snoozed && (
+        <div className="banner">
+          <span>Snoozed until {snoozeWhen(chat.snoozed)}</span>
+          <button onClick={() => void applyAction(client, chat, "unsnooze").catch((e) => setError(e.message))}>
+            Unsnooze
+          </button>
+        </div>
       )}
 
       {(chat.isNew || chat.newDevices.length > 0) && (

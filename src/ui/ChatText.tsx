@@ -1,6 +1,8 @@
 import { BellSlashIcon } from "@phosphor-icons/react/BellSlash";
+import { ClockIcon } from "@phosphor-icons/react/Clock";
 import { PushPinIcon } from "@phosphor-icons/react/PushPin";
 import { when, type Chat } from "../chats";
+import { snoozeWhen } from "../snooze";
 import { Mark } from "./Mark";
 
 /** A chat's name, time, latest message and marks, as the list and the search both show them. */
@@ -16,7 +18,14 @@ export function ChatText({ chat: c, className = "chat-text" }: { chat: Chat; cla
           )}
           {c.name}
         </span>
-        <span className="time">{when(c.ts)}</span>
+        {c.snoozed ? (
+          <span className="time snoozed-until" title={`Snoozed until ${snoozeWhen(c.snoozed)}`}>
+            <ClockIcon className="inline" size={12} aria-hidden="true" />
+            <span className="sr-only">Snoozed until </span> {snoozeWhen(c.snoozed)}
+          </span>
+        ) : (
+          <span className="time">{when(c.ts)}</span>
+        )}
       </span>
       <span className="row">
         {c.isNew && (
@@ -27,6 +36,11 @@ export function ChatText({ chat: c, className = "chat-text" }: { chat: Chat; cla
         {!c.isNew && c.newDevices.length > 0 && (
           <Mark className="new-chip" label="New device: another account's device encrypts messages here">
             New device
+          </Mark>
+        )}
+        {c.reminder && (
+          <Mark className="snooze-chip" label="Back from snooze">
+            Snoozed
           </Mark>
         )}
         <span className="preview">{c.preview}</span>

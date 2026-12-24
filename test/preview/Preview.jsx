@@ -1,8 +1,9 @@
 // The real signed-in screen over invented data, for checking layout without a server.
-// Actions such as send, pin or leave do nothing.
+// Actions such as send, pin or leave do nothing. Snoozing works, until the page is reloaded.
 import { Main } from "../../src/ui/Main";
 import { EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
 import { NEW_CONTACT } from "../../src/contacts";
+import { SNOOZE } from "../../src/chats";
 
 const ME = "@me:test";
 const NAMES = { [ME]: "Me", "@alice:test": "Alice Example", "@bob:test": "Bob Sample", "@carol:test": "Carol Placeholder", "@dana:test": "Dana Demo", "@myphone:test": "Me (WA)", "@whatsappbot:test": "WhatsApp bridge bot" };
@@ -68,6 +69,7 @@ function chat(name, events, { members = 2, bridge, bridgebot, tags = {}, unread 
     roomId: `!${name}`,
     name,
     tags,
+    data,
     isSpaceRoom: () => false,
     getMyMembership: () => "join",
     getAccountData: (type) => (data[type] ? { getContent: () => data[type] } : undefined),
@@ -259,9 +261,10 @@ const authedRequest = async (method, path, params) => {
 };
 
 const nothing = async () => {};
+const accountDataListeners = new Set();
 export const client = {
-  on() {},
-  off() {},
+  on: (event, listener) => event === "accountData" && accountDataListeners.add(listener),
+  off: (event, listener) => accountDataListeners.delete(listener),
   getSafeUserId: () => ME,
   makeTxnId: () => `preview-${++count}`,
   getUserId: () => ME,
@@ -301,7 +304,6 @@ export const client = {
       "scrollback",
       "sendReadReceipt",
       "setRoomReadMarkers",
-      "setRoomAccountData",
       "setIgnoredUsers",
       "setRoomTag",
       "deleteRoomTag",
@@ -315,6 +317,11 @@ export const client = {
       "forget",
     ].map((name) => [name, nothing]),
   ),
+  async setRoomAccountData(roomId, type, content) {
+    if (type !== SNOOZE) return;
+    rooms.find((r) => r.roomId === roomId).data[type] = content;
+    accountDataListeners.forEach((listener) => listener());
+  },
 };
 
 export const Preview = () => <Main client={client} />;

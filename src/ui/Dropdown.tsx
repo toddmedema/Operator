@@ -6,7 +6,8 @@ const GAP = 4;
 
 /**
  * A menu or small dialog floating beside the button that opened it, or at the pointer after a right-click. It is
- * drawn on the page body, so the scrolling chat list can't clip it, and picking any item closes it.
+ * drawn on the page body, so the scrolling chat list can't clip it, and picking any item closes it, unless the
+ * item is marked `data-stay` because it only leads further in.
  */
 export function Dropdown({ anchor, point, label, role = "menu", onClose, children }: {
   anchor: HTMLElement;
@@ -63,6 +64,8 @@ export function Dropdown({ anchor, point, label, role = "menu", onClose, childre
   });
 
   const key = (e: KeyboardEvent) => {
+    // A box to type in has its own use for Tab and the arrows.
+    if (e.target instanceof HTMLInputElement && e.key !== "Escape") return;
     if (e.key === "Escape" || e.key === "Tab") {
       e.preventDefault();
       e.stopPropagation();
@@ -88,7 +91,7 @@ export function Dropdown({ anchor, point, label, role = "menu", onClose, childre
       aria-label={label}
       onKeyDown={key}
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest("button")) onClose();
+        if ((e.target as HTMLElement).closest("button:not([data-stay])")) onClose();
       }}
     >
       {children}
