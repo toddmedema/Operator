@@ -16,7 +16,7 @@ import { XIcon } from "@phosphor-icons/react/X";
 import { XCircleIcon } from "@phosphor-icons/react/XCircle";
 import { acceptChat, isDisplayable, lastMessage, markRead, seenNotes, typingText, type Chat } from "../chats";
 import { markDevicesKnown } from "../senders";
-import { isMine, myIds } from "../own";
+import { isMine, myIds, stopAsking, unclaimedNetwork } from "../own";
 import { audience, revokeBridgeTrust, type Recipient } from "../recipients";
 import { confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, repliedIn } from "../contacts";
 import { plainBody } from "../content";
@@ -32,6 +32,7 @@ import { useEmojiSuggest } from "./EmojiSuggest";
 import { NewMark } from "./NewMark";
 import { History } from "./History";
 import { FileDrop, type Dropped } from "./FileDrop";
+import { Members } from "./Members";
 import { Message } from "./Message";
 import { DeviceNote } from "./DeviceNote";
 import { Rows } from "./Rows";
@@ -92,6 +93,8 @@ export function RoomView(props: Props) {
   // Likewise the emoji button, while the picker is showing.
   const [emoji, setEmoji] = useState<HTMLElement | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  // The member count in the top bar, which opens the list of them.
+  const members = useRef<HTMLButtonElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   const size = useRef("");
@@ -389,6 +392,8 @@ export function RoomView(props: Props) {
     setEditing(null);
     setReplyTo({ id: event.getId()!, sender: event.getSender()! });
   };
+  // Not in a stranger's chat, which could say it's bridged to get you to call their account yours.
+  const askOn = chat.isNew ? null : unclaimedNetwork(client, room);
   const ready = !!text.trim() || (!editing && files.length > 0);
   const uploading = uploads > 0 && !ready;
   return (
@@ -413,7 +418,8 @@ export function RoomView(props: Props) {
             ) : (
               "Not end-to-end encrypted"
             )}
-            {chat.network && ` · ${chat.isNew ? "Unverified label: " : ""}${chat.network}`} · {room.getJoinedMemberCount()} members
+            {chat.network && ` · ${chat.isNew ? "Unverified label: " : ""}${chat.network}`} ·{" "}
+            <Members client={client} room={room} button={members} onError={setError} />
             {encrypted && blocked.length > 0 && (
               <>
                 {" · "}
@@ -516,6 +522,28 @@ export function RoomView(props: Props) {
           <button onClick={() => void accept(userId)}>Accept</button>
         </div>
       ))}
+
+      {askOn && (
+        <div className="banner ask-me">
+          <span>
+            Which member is you on <strong>{askOn}</strong>? Until you pick, what you send from there may show as someone
+            else’s.
+          </span>
+          <button onClick={() => members.current?.click()}>Choose…</button>
+          <button
+            title={`Don’t ask about ${askOn} again. You can still choose from the member count above.`}
+            onClick={() => {
+              try {
+                stopAsking(client, askOn);
+              } catch {
+                setError("That couldn’t be saved in this browser.");
+              }
+            }}
+          >
+            Don’t ask again
+          </button>
+        </div>
+      )}
 
       <div className="room-main">
         {/* Still laid out under the attachments, so that it's as you left it afterwards. */}

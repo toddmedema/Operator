@@ -11,7 +11,7 @@ const GAP = 4;
  * One at a point stays put, as messages arriving scroll the chat under it, until you scroll or click elsewhere.
  * The item marked `data-first` gets the cursor, and otherwise the first one.
  */
-export function Dropdown({ anchor, point, label, role = "menu", onClose, children }: {
+export function Dropdown({ anchor, point, label, role = "menu", autoFocus = true, onClose, children }: {
   anchor: HTMLElement;
   /**
    * Where to open instead of beside the anchor. `above` marks a point under the anchoring button, and is where
@@ -20,6 +20,8 @@ export function Dropdown({ anchor, point, label, role = "menu", onClose, childre
   point?: { x: number; y: number; above?: number };
   label: string;
   role?: "menu" | "dialog";
+  /** Off for one opened by resting the pointer, which mustn't take the cursor from where you're typing. */
+  autoFocus?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -42,8 +44,13 @@ export function Dropdown({ anchor, point, label, role = "menu", onClose, childre
   });
 
   useEffect(() => {
+    if (!autoFocus) return;
     const first = menu.current?.querySelector<HTMLElement>("[data-first]");
-    (first ?? menu.current?.querySelector<HTMLElement>("button:not(:disabled)"))?.focus({ preventScroll: true });
+    const item = first ?? menu.current?.querySelector<HTMLElement>("button:not(:disabled)");
+    (item ?? menu.current)?.focus({ preventScroll: true });
+  }, [anchor, point, autoFocus]);
+
+  useEffect(() => {
     // The button that opened the menu toggles it by itself. A right-clicked row doesn't.
     const toggles = !point || point.above !== undefined;
     const outside = (e: Event) => {
@@ -73,7 +80,7 @@ export function Dropdown({ anchor, point, label, role = "menu", onClose, childre
   }, [anchor, point]);
 
   useCloseForSearch(() => {
-    anchor.focus();
+    if (menu.current?.contains(document.activeElement)) anchor.focus();
     onClose();
   });
 

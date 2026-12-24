@@ -36,10 +36,12 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
 - What you send from another app, such as WhatsApp on your phone, reaches a bridged chat under an account the bridge
   keeps for you, or, on Google Voice, under the bridge's bot, unless the bridge has
   [double puppeting](https://docs.mau.fi/bridges/general/double-puppeting.html) on.
-  Point at one of those messages and pick **This is me**, once for each network. From then on they sit on your side,
-  show who has seen them, and don't make the chat unread. A bot's notices, such as one saying a message didn't go through, stay
-  the bot's. **Not me** undoes it. It's kept only in this browser, is lost when you sign out, and is never guessed from
-  a name, which anyone can copy.
+  A bar in a bridged chat asks which member is you until you've picked one on that network, or pressed **Don't ask
+  again** for it. It isn't shown in a chat marked "New". Rest the pointer on the member count in the chat's top bar, or
+  click it, to list the members with their IDs, and press **This is me**, once for each network. From then on those
+  messages sit on your side, show who has seen them, and don't make the chat unread. A bot's notices, such as one saying
+  a message didn't go through, stay the bot's. **Not me**, in the same list, undoes it. It's kept only in this browser,
+  is lost when you sign out, and is never guessed from a name, which anyone can copy.
 - Chats are ordered by their latest message, not by changes to members or settings, which bridges make in many chats
   at once when they reconnect. Where what's loaded of a chat has no message, the app asks your server for the latest one,
   so after a reload such chats can take a few seconds to settle into place. A chat with no message at all goes by when

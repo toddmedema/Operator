@@ -22,14 +22,11 @@ import { PlayIcon } from "@phosphor-icons/react/Play";
 import { ProhibitIcon } from "@phosphor-icons/react/Prohibit";
 import { SmileyIcon } from "@phosphor-icons/react/Smiley";
 import { TrashIcon } from "@phosphor-icons/react/Trash";
-import { UserCheckIcon } from "@phosphor-icons/react/UserCheck";
-import { UserMinusIcon } from "@phosphor-icons/react/UserMinus";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { canShow, drawnBox, fileSize, noteLoaded, objectUrl, pictureSize, useMedia } from "../media";
 import { outgoingFile } from "../outgoing";
 import { bridgeSupport } from "../bridges";
-import { botsIn } from "../contacts";
-import { isBridged, isMine, myIds, setOwnAccount } from "../own";
+import { isMine, myIds } from "../own";
 import { dismissSnooze } from "../reminders";
 import { snoozeWhen } from "../snooze";
 import { Avatar } from "./Avatar";
@@ -390,7 +387,6 @@ export function Message(props: Props) {
   // Sent as you, so you can change it. `mine` also covers your accounts on other networks.
   const here = event.getSender() === me;
   const mine = isMine(room, event, myIds(client));
-  const bot = isBridged(room) && botsIn(room).has(event.getSender()!);
   const canReact = bridgeSupport(room).reactions;
   const sent = !event.status && !!event.getId()?.startsWith("$");
   // Not at the server yet. The bubble only fades, since a line added and then removed would move the chat.
@@ -444,24 +440,6 @@ export function Message(props: Props) {
     );
   };
 
-  /** Says whether the account that sent this is you on another network. */
-  const claim = (yes: boolean) => {
-    const id = event.getSender()!;
-    if (
-      yes &&
-      !confirm(
-        `Is ${sender} (${id}) you? Its messages${bot ? ", other than notices," : ""} will show as yours, ` +
-          "in every chat, in this browser.",
-      )
-    )
-      return;
-    try {
-      setOwnAccount(client, id, yes);
-    } catch {
-      onError("That couldn’t be saved in this browser.");
-    }
-  };
-
   const usable = sent && !event.isRedacted();
   const snoozable = usable && !!onSnooze;
   /** Opens the snooze times beside the button that asked for them, or closes them if it opened them. */
@@ -476,15 +454,6 @@ export function Message(props: Props) {
   const offered = [
     { label: "Reply", Icon: ArrowBendUpLeftIcon, run: onReply },
     here && !past && contentOf(event).msgtype === "m.text" && { label: "Edit", Icon: PencilSimpleIcon, run: onEdit },
-    !mine &&
-      isBridged(room) &&
-      !(bot && contentOf(event).msgtype === "m.notice") && {
-        label: "This is me",
-        Icon: UserCheckIcon,
-        run: () => claim(true),
-      },
-    mine &&
-      !here && { label: "Not me", title: `Not me: ${event.getSender()}`, Icon: UserMinusIcon, run: () => claim(false) },
     !mine &&
       onBlock && { label: `Block ${event.getSender()}`, Icon: ProhibitIcon, run: onBlock, destructive: true },
     here &&
@@ -506,14 +475,14 @@ export function Message(props: Props) {
   const picture = menu?.picture;
   // Reply comes first, and what can't be taken back comes last, below a line.
   const [reply, ...others] = offered;
-  const item = ({ label, title = label, Icon, run, destructive }: (typeof offered)[number]) => (
+  const item = ({ label, Icon, run, destructive }: (typeof offered)[number]) => (
     <button
       key={label}
       role="menuitem"
       // Gets the cursor, rather than a reaction that Enter would send.
       data-first={label === "Reply" || undefined}
       className={destructive ? "danger" : undefined}
-      title={title}
+      title={label}
       onClick={run}
     >
       <Icon size={16} aria-hidden="true" /> {label.startsWith("Block ") ? `Block ${sender}…` : label}
@@ -596,12 +565,12 @@ export function Message(props: Props) {
                         <SmileyIcon size={16} aria-hidden="true" />
                       </button>
                     )}
-                    {offered.map(({ label, title = label, Icon, run, destructive }, i) => (
+                    {offered.map(({ label, Icon, run, destructive }, i) => (
                       <Fragment key={label}>
                         <button
                           className={destructive ? "destructive" : undefined}
                           onClick={run}
-                          title={title}
+                          title={label}
                           aria-label={label}
                         >
                           <Icon size={16} aria-hidden="true" />

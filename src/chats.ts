@@ -2,7 +2,7 @@ import { EventTimeline, KnownMembership, type MatrixClient, type MatrixEvent, ty
 import { failedInvites } from "./matrix";
 import { botsIn, isBlockedChat, isNewContact, markKnown, record } from "./contacts";
 import { markDevicesKnown, type NewDevice } from "./senders";
-import { isBridged, isMine, myIds } from "./own";
+import { isBridged, isMine, myIds, network } from "./own";
 import { plainBody } from "./content";
 import { dismissSnooze, snoozedIn } from "./reminders";
 
@@ -84,18 +84,6 @@ export function setNickname(client: MatrixClient, roomId: string, name: string) 
   if (name.trim()) all[roomId] = name.trim();
   else delete all[roomId];
   localStorage.setItem(nickKey(client), JSON.stringify(all));
-}
-
-/** Network name of a bridged chat (Google Voice, WhatsApp, ...), if the bridge declares one. */
-function network(room: Room): string | null {
-  const state = room.getLiveTimeline().getState(EventTimeline.FORWARDS);
-  for (const type of ["m.bridge", "uk.half-shot.bridge"]) {
-    const protocol = state?.getStateEvents(type)[0]?.getContent().protocol;
-    const name = protocol?.displayname ?? protocol?.id;
-    // Messenger's bridge gives its parent company's name too, which only takes up room.
-    if (typeof name === "string") return name === "Facebook Messenger" ? "Messenger" : name;
-  }
-  return null;
 }
 
 function mutedRooms(client: MatrixClient): Set<string> {
