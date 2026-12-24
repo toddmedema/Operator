@@ -3,7 +3,8 @@ import { failedInvites } from "./matrix";
 import { botsIn, isBlockedChat, isNewContact, markKnown, record } from "./contacts";
 import { markDevicesKnown, type NewDevice } from "./senders";
 import { isBridged, isMine, myIds } from "./own";
-import { contentOf, plainBody } from "./content";
+import { plainBody } from "./content";
+import { dismissSnooze, snoozedIn } from "./reminders";
 
 export interface Chat {
   room: Room;
@@ -16,12 +17,8 @@ export interface Chat {
   unread: boolean;
   count: number;
   highlight: boolean;
-  /** While it's snoozed, when it comes back. */
-  snoozed: number | null;
-  /** When its snooze ran out, which counts for its place in the list as a message then would. */
-  returned: number | null;
-  /** It came back that way and hasn't been opened since. */
-  reminder: boolean;
+  /** Its snoozed messages, if it has any. */
+  snoozes?: Snoozes;
   pinned: boolean;
   archived: boolean;
   muted: boolean;
@@ -30,6 +27,24 @@ export interface Chat {
   /** Devices not yet known that send here as someone else. */
   newDevices: NewDevice[];
   inviter: string | null;
+}
+
+export interface Reminder {
+  /** The message's event ID. */
+  id: string;
+  /** When it comes back, or came back. */
+  until: number;
+  sender: string;
+  text: string;
+}
+
+export interface Snoozes {
+  /** Still away, the next one back first. */
+  away: Reminder[];
+  /** Come back and not yet dealt with, the longest back first. */
+  back: Reminder[];
+  /** When one last came back, which counts for the chat's place in the list as a message then would. */
+  returned: number;
 }
 
 /** A time today, or a date before that. */
@@ -51,47 +66,6 @@ export const SHOWN = new Set(["m.room.message", "m.room.encrypted", "m.sticker"]
 
 export function isDisplayable(event: MatrixEvent): boolean {
   return SHOWN.has(event.getType()) && !event.isRelation("m.replace");
-}
-
-/** Room account data for a snoozed chat. It is emptied, not removed, when the snooze is over with. */
-export const SNOOZE = "com.thematrix.snooze";
-
-interface Snooze {
-  /** When it comes back by itself. */
-  until: number;
-  /** The time of its latest message when snoozed. Someone writing after that brings it back early. */
-  after: number;
-  /** It ran out, and the chat has been opened since. */
-  seen?: boolean;
-}
-
-function snoozeRecord(room: Room): Snooze | null {
-  const content = (room.getAccountData(SNOOZE as any) as any)?.getContent();
-  return typeof content?.until === "number" && typeof content.after === "number" ? content : null;
-}
-
-async function writeSnooze(client: MatrixClient, roomId: string, snooze: Snooze | null) {
-  await client.setRoomAccountData(roomId, SNOOZE as any, (snooze ?? {}) as any);
-}
-
-/**
- * Where a chat's snooze stands. Nothing runs or is sent when one ends: it follows from what was saved, the
- * clock and the messages since.
- */
-function snoozeState(client: MatrixClient, room: Room, snooze: Snooze, events: MatrixEvent[], mine: Set<string>) {
-  const written = events.some(
-    (event) =>
-      event.getTs() > snooze.after &&
-      isDisplayable(event) &&
-      !isMine(room, event, mine) &&
-      !client.isUserIgnored(event.getSender()!) &&
-      // A bridge's own notices are no reason to come back.
-      !(contentOf(event).msgtype === "m.notice" && botsIn(room).has(event.getSender()!)),
-  );
-  // A message brings it back, and then its place is that message's.
-  if (written) return { away: false, returned: null };
-  const away = !snooze.seen && Date.now() < snooze.until;
-  return { away, returned: away ? null : snooze.until };
 }
 
 // Nicknames stay in this browser; they are never sent to the server.
@@ -150,13 +124,52 @@ function began(room: Room): number {
 }
 
 /**
+ * A chat's snoozed messages. Nothing runs or is sent when one comes due: it follows from what was saved
+ * and the clock.
+ */
+function snoozesOf(
+  client: MatrixClient,
+  room: Room,
+  mine: Set<string>,
+  fetched?: Map<string, MatrixEvent | null>,
+): Snoozes | undefined {
+  const saved = Object.entries(snoozedIn(room));
+  if (!saved.length) return undefined;
+  const snoozes: Snoozes = { away: [], back: [], returned: 0 };
+  for (const [id, { until, seen }] of saved.sort((a, b) => a[1].until - b[1].until)) {
+    const due = until <= Date.now();
+    if (due) snoozes.returned = Math.max(snoozes.returned, until);
+    if (seen) continue;
+    // Null is one that couldn't be fetched, and undefined one still on its way.
+    const event = room.findEventById(id) ?? fetched?.get(id);
+    if (event && client.isUserIgnored(event.getSender()!)) continue;
+    const sender = !event
+      ? ""
+      : isMine(room, event, mine)
+        ? "You"
+        : (event.sender?.name ?? event.getSender()!);
+    const text = !event
+      ? event === null
+        ? "Message unavailable"
+        : "Loading…"
+      : event.isRedacted()
+        ? "Message deleted"
+        : plainBody(event).slice(0, 140);
+    (due ? snoozes.back : snoozes.away).push({ id, until, sender, text });
+  }
+  return snoozes;
+}
+
+/**
  * Every person and group, from every network, in one list. Spaces are only containers, so they are left out.
- * `fetched` holds the latest messages of chats that have none loaded.
+ * `fetched` holds the latest messages of chats that have none loaded, and `snoozed` the snoozed messages
+ * that aren't loaded.
  */
 export function buildChats(
   client: MatrixClient,
   devices?: Map<string, NewDevice[]>,
   fetched?: Map<string, MatrixEvent[]>,
+  snoozed?: Map<string, MatrixEvent | null>,
 ): Chat[] {
   const me = client.getSafeUserId();
   const mine = myIds(client);
@@ -185,11 +198,6 @@ export function buildChats(
     const count = elsewhere ? 0 : (room.getUnreadNotificationCount() ?? 0);
     const marked = !!(room.getAccountData(MARKED_UNREAD) as any)?.getContent().unread;
     const unseen = !!last && !yours && !room.hasUserReadEvent(me, last.getId()!);
-    const snooze = snoozeRecord(room);
-    const state =
-      snooze &&
-      snoozeState(client, room, snooze, [...room.getLiveTimeline().getEvents(), ...(fetched?.get(room.roomId) ?? [])], mine);
-    const reminder = !!state?.returned && !snooze!.seen;
     let preview = failed ? `Could not join: ${failed}` : "";
     if (latest) {
       const sender = yours ? "You" : (latest.sender?.name ?? from!);
@@ -205,12 +213,10 @@ export function buildChats(
       preview: preview.slice(0, 140),
       // A failed invite has no history to go by, only the invite.
       ts: latest?.getTs() ?? (failed ? Math.max(room.getLastActiveTimestamp(), 0) : began(room)),
-      unread: marked || count > 0 || unseen || reminder,
+      unread: marked || count > 0 || unseen,
       count,
       highlight: !elsewhere && (room.getUnreadNotificationCount("highlight" as any) ?? 0) > 0,
-      snoozed: state?.away ? snooze!.until : null,
-      returned: state?.returned ?? null,
-      reminder,
+      snoozes: snoozesOf(client, room, mine, snoozed),
       pinned: PIN_TAG in room.tags,
       archived: ARCHIVE_TAG in room.tags,
       muted: muted.has(room.roomId),
@@ -224,7 +230,7 @@ export function buildChats(
   }
   if (oldest < Infinity) for (const chat of empty) chat.ts = oldest - 1;
 
-  const place = (chat: Chat) => Math.max(chat.ts, chat.returned ?? 0);
+  const place = (chat: Chat) => Math.max(chat.ts, chat.snoozes?.returned ?? 0);
   return chats.sort((a, b) => Number(b.pinned) - Number(a.pinned) || place(b) - place(a));
 }
 
@@ -274,25 +280,6 @@ export async function markRead(client: MatrixClient, room: Room) {
     await client.sendReadReceipt(latest);
     await client.setRoomReadMarkers(room.roomId, latest.getId()!);
   }
-  // Opening a chat that has come back settles its snooze. One still away stays that way.
-  const snooze = snoozeRecord(room);
-  if (snooze && !snooze.seen) {
-    const { away, returned } = snoozeState(client, room, snooze, events, myIds(client));
-    // One that ran out keeps the record, which is what holds its place in the list.
-    if (!away) await writeSnooze(client, room.roomId, returned ? { ...snooze, seen: true } : null);
-  }
-}
-
-/** Puts a chat away until `until`. Returns how to take that back. */
-export async function snoozeChat(client: MatrixClient, chat: Chat, until: number): Promise<() => Promise<void>> {
-  const before = snoozeRecord(chat.room);
-  await writeSnooze(client, chat.id, { until, after: chat.ts });
-  // As in Gmail, it comes back to the list, even from the archive.
-  if (chat.archived) await setTag(client, chat, ARCHIVE_TAG, false);
-  return async () => {
-    await writeSnooze(client, chat.id, before);
-    if (chat.archived) await setTag(client, chat, ARCHIVE_TAG, true);
-  };
 }
 
 export const list = (names: string[]) => {
@@ -354,7 +341,6 @@ export type Action =
   | "unpin"
   | "archive"
   | "unarchive"
-  | "unsnooze"
   | "mute"
   | "unmute"
   | "read"
@@ -370,13 +356,11 @@ export async function applyAction(client: MatrixClient, chat: Chat, action: Acti
     case "archive":
       await setTag(client, chat, PIN_TAG, false);
       await setTag(client, chat, ARCHIVE_TAG, true);
-      if (snoozeRecord(chat.room)) await writeSnooze(client, chat.id, null);
+      // Archiving is being done with what's here. Messages still snoozed come back as planned.
+      for (const { id } of chat.snoozes?.back ?? []) await dismissSnooze(client, chat.room, id);
       return;
     case "unarchive":
       return setTag(client, chat, ARCHIVE_TAG, false);
-    case "unsnooze":
-      if (chat.snoozed) await writeSnooze(client, chat.id, null);
-      return;
     case "mute":
     case "unmute":
       await client.setRoomMutePushRule("global", chat.id, action === "mute");

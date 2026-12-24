@@ -11,6 +11,7 @@ import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api";
 import { isDisplayable } from "../chats";
 import { isSearchKey } from "../keys";
 import { latestFinder } from "../latest";
+import { snoozedFinder } from "../reminders";
 import { forgetChecks, knownDevices, knownRevision, newDevices, onKnownChange, type NewDevice } from "../senders";
 
 const EVENTS = [
@@ -60,6 +61,15 @@ export function useLatestMessages(client: MatrixClient, version: number) {
   useEffect(() => finder.listen(), [finder]);
   useEffect(() => finder.look(), [finder, version]);
   return { messages: finder.messages, revision };
+}
+
+/** The snoozed messages that aren't loaded, by event ID. `revision` rises as more are fetched. */
+export function useSnoozedMessages(client: MatrixClient, version: number) {
+  const [revision, setRevision] = useState(0);
+  const [finder] = useState(() => snoozedFinder(client, () => setRevision((n) => n + 1)));
+  useEffect(() => finder.listen(), [finder]);
+  useEffect(() => finder.look(), [finder, version]);
+  return { found: finder.found, revision };
 }
 
 /** By room ID, the devices not yet known that send as someone else among each chat's loaded messages. */

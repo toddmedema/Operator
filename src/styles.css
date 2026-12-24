@@ -43,7 +43,7 @@ h1 { font-size: 22px; } h2 { font-size: 16px; margin: 0; } h3 { margin-top: 0; }
 /* Icon-only controls share one keyboard focus ring. */
 .back:focus-visible, .more:focus-visible, .actions button:focus-visible, .attach:has(input:focus-visible),
 .composer button:focus-visible, .compact .list-foot button:focus-visible, .pane-tools button:focus-visible,
-.room-media:focus-visible, .room-snooze:focus-visible {
+.room-media:focus-visible, .reminder-open:focus-visible, .snoozed-note button:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px;
 }
 
@@ -344,10 +344,23 @@ svg.media text { fill: var(--dim); font-size: 12px; text-anchor: middle; dominan
 .flags:empty { display: none; }
 .new-mark { color: var(--accent); margin-left: 4px; }
 .new-chip { font-size: 10px; font-weight: 600; line-height: 16px; border-radius: 6px; padding: 0 6px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: color-mix(in srgb, var(--accent) 75%, var(--text)); }
-.snooze-chip { font-size: 10px; font-weight: 600; line-height: 16px; border-radius: 6px; padding: 0 6px; background: color-mix(in srgb, var(--caution) 18%, transparent); color: color-mix(in srgb, var(--caution) 75%, var(--text)); }
-.snoozed-until { flex: none; white-space: nowrap; }
-.chats li:not(.picked) .snoozed-until, .spotlight .snoozed-until { color: var(--caution); }
+.snoozed-until { flex: none; white-space: nowrap; color: var(--caution); }
 .dropdown-head { padding: 4px 10px 2px; font-size: 12px; font-weight: 600; color: var(--dim); }
+/* A message come back from being snoozed, under its chat, lined up with the chat's name. */
+.chats li.reminder { contain-intrinsic-size: auto 30px; }
+button.reminder-open { flex: 1; min-width: 0; display: flex; gap: 8px; align-items: center; text-align: left; background: none; border: 0; border-radius: 0; padding: 5px 12px 6px 36px; }
+.reminder-open svg { flex: none; color: var(--caution); }
+.reminder-open .preview { color: var(--text); font-weight: 600; }
+.reminder.on .preview { font-weight: 400; }
+.compact button.reminder-open { justify-content: center; padding: 4px 0; }
+.snoozed-note { display: flex; margin-top: 3px; }
+.mine .snoozed-note { justify-content: flex-end; }
+.snoozed-note button { font-size: 12px; padding: 1px 8px; border-radius: 10px; border-color: transparent; background: color-mix(in srgb, var(--caution) 14%, transparent); color: color-mix(in srgb, var(--caution) 75%, var(--text)); }
+.message.menu-open .bubble { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+.dropdown button svg { vertical-align: -0.2em; margin-right: 6px; color: var(--dim); }
+.dropdown button.danger svg { color: inherit; }
+.dropdown-reactions { display: flex; justify-content: space-between; gap: 2px; }
+.dropdown .dropdown-reactions button { font-size: 18px; padding: 3px 6px; text-align: center; }
 /* The time sits at the far side, level with the others. */
 .dropdown .snooze-choice { display: flex; justify-content: space-between; gap: 24px; white-space: nowrap; }
 .snooze-choice span { color: var(--dim); }
@@ -368,8 +381,8 @@ svg.media text { fill: var(--dim); font-size: 12px; text-anchor: middle; dominan
 .tabs button { padding: 5px 8px; }
 
 /* Who can read an encrypted chat, opened from the info button in its top bar. */
-.room-media, .room-info, .room-snooze { display: inline-flex; flex: none; padding: 6px; color: var(--dim); }
-.room-media[aria-pressed=true], .room-info[aria-expanded=true], .room-snooze[aria-expanded=true] { background: var(--line); color: var(--text); }
+.room-media, .room-info { display: inline-flex; flex: none; padding: 6px; color: var(--dim); }
+.room-media[aria-pressed=true], .room-info[aria-expanded=true] { background: var(--line); color: var(--text); }
 .recipients { flex: none; max-width: min(340px, calc(100vw - 16px)); max-height: min(50vh, 360px); overflow: auto; padding: 6px 10px; font-size: 13px; overflow-wrap: anywhere; }
 .recipients strong { display: block; margin-bottom: 4px; }
 /* Attachments, in a grid over the messages. The preview of one covers the window. */

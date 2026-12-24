@@ -95,21 +95,25 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   come first, matched by name, network and latest message, then **Messages** from every chat, from the first character.
   Arrows and Enter, or a click, open a chat or a message. Escape clears the search, then closes it.
   A Mac's Ctrl+K still deletes to the end of the line in the message box.
-- Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, snooze, archive,
+- Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive,
   rename, mark trusted, leave. Shift-click or Ctrl/⌘-click chats to select several and do any of these but rename to all
   of them. Leaving always asks first, for one chat or many.
-- Snooze, as in Gmail, from that menu or the clock at the top of a chat: the chat leaves the list until later today,
-  tomorrow, the weekend, next week or a time you pick. It comes back at the top, unread and marked **Snoozed** until you
-  open it, or earlier if someone writes there; your own messages and a bridge's notices don't count. **Undo** appears for
-  a few seconds. **Snoozed**, under ⋯, lists what's away, the next one back first, and there you can **Unsnooze** or
-  change the time. Snoozing an archived chat takes it out of the archive, and archiving one calls the snooze off.
-  The time is saved with your account, so it survives signing out, but other apps such as Element don't act on it.
-  Nothing runs at that time: the app shows the chat again whenever it's next open.
+- Right-click a message, or point at it for buttons, to react, reply, edit and so on. Links, pictures, selected
+  words and Shift-right-click get your browser's own menu.
+- Snooze a message, from the clock button or that menu, until later today, tomorrow, the weekend, next week or a time you
+  pick. It stays in the chat, marked **Snoozed until**, and **Undo** appears for a few seconds. When the time comes, its
+  chat moves to the top of the list with the message in a row of its own underneath. Click that row to see the message
+  among those around it. The row goes once you've looked and moved on (to another chat, or to **Jump to latest**);
+  opening the chat alone leaves it. Its menu can snooze it again or remove it, and archiving the chat removes it too.
+  A message from an archived or muted chat is listed like any other. **Snoozed**, under ⋯, lists the messages still
+  away, the next one back first, and there you can change the time or **Unsnooze**. Other apps such as Element don't
+  show snoozes or act on them. Nothing runs at that time: the app shows the message whenever it's next open.
 - Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
   Archived chats stay archived when new messages arrive.
-- The browser tab's title and icon show how many chats are unread, leaving out muted, snoozed and archived ones.
-- The chat list has **All** and **Unread** tabs. Snoozed chats, archived chats and blocked people are behind the ⋯
+- The browser tab's title and icon show how many chats are unread, leaving out muted and archived ones. A chat with a
+  message back from snooze counts, muted or archived too.
+- The chat list has **All** and **Unread** tabs. Snoozed messages, archived chats and blocked people are behind the ⋯
   beside them. So is a filter for each bridged network your unarchived chats name, such as WhatsApp or Google Voice, so a new
   bridge gets one by itself.
 - Custom names are kept only in this browser and are lost when you sign out.
@@ -160,8 +164,9 @@ verifying *other* users, desktop notifications.
   Block a user to stop their invites. If their chat is at the top when you first open the app after
   signing in, it opens by itself and sends them a read receipt.
 - With two chats open, both are marked read as messages arrive, even while you're looking at only one of them.
-- A snooze is saved in the chat's account data on your homeserver, which isn't end-to-end encrypted, so the server
-  sees which chats you snoozed and until when, as it does pins and archives.
+- Snoozes are saved in each chat's account data on your homeserver, which isn't end-to-end encrypted, so the server
+  sees which messages you snoozed and until when. Only their IDs and those times are saved, never what they say. A
+  snoozed message that isn't loaded is fetched from the server by its ID and decrypted here.
 - As in Element, others see how far you have read (an open chat counts) and that you are typing a new
   message. You see theirs: their picture under your latest message they have read, and "… is typing". Neither is
   end-to-end encrypted, even in encrypted chats. The homeserver, and any bridge, sees them.

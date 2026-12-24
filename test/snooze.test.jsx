@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-// Snoozing: a chat leaves the list until a time, or until someone writes there.
+// Snoozing a message: it comes back under its chat at the time picked, until you've looked at it.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { applyAction, buildChats, markRead, SNOOZE, snoozeChat } from "../src/chats";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { applyAction, buildChats } from "../src/chats";
 import { Drafts } from "../src/drafts";
+import { dismissSnooze, SNOOZED, snoozedFinder, snoozeMessage } from "../src/reminders";
 import { snoozeChoices, snoozeWhen } from "../src/snooze";
-import { ChatList } from "../src/ui/ChatList";
 import { Main } from "../src/ui/Main";
 import { client as preview } from "./preview/Preview";
 import { disk } from "./fake-session";
@@ -36,13 +36,14 @@ const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 const ME = "@me:test";
 
-function message(from, ts, content = {}) {
+function message(from, ts, body = `from ${from}`) {
   return {
     getId: () => `$${from}${ts}`,
     getTs: () => ts,
     getType: () => "m.room.message",
     getSender: () => (from === "me" ? ME : `@${from}:test`),
-    getContent: () => ({ msgtype: "m.text", body: `from ${from}`, ...content }),
+    sender: { name: from[0].toUpperCase() + from.slice(1) },
+    getContent: () => ({ msgtype: "m.text", body }),
     status: null,
     isRedacted: () => false,
     isRelation: () => false,
@@ -50,9 +51,8 @@ function message(from, ts, content = {}) {
   };
 }
 
-/** A room with account data and tags that can be written to, as the server's echo would change them. */
-function room(name, events, { bot, tags = {} } = {}) {
-  const state = bot ? [{ getContent: () => ({ bridgebot: `@${bot}:test` }) }] : [];
+/** A room whose account data can be written to, as the server's echo would change it. */
+function room(name, events, { tags = {} } = {}) {
   return {
     roomId: `!${name}`,
     name,
@@ -66,8 +66,9 @@ function room(name, events, { bot, tags = {} } = {}) {
     },
     getLiveTimeline: () => ({
       getEvents: () => events,
-      getState: () => ({ getStateEvents: (type) => (type === "m.bridge" ? state : []) }),
+      getState: () => ({ getStateEvents: () => [] }),
     }),
+    findEventById: (id) => events.find((e) => e.getId() === id),
     getUnreadNotificationCount: () => 0,
     getLastActiveTimestamp: () => 0,
     hasUserReadEvent: () => true,
@@ -89,77 +90,115 @@ function fakeClient(rooms) {
   };
 }
 
+const NOW = 100 * DAY;
 const chatNamed = (client, name) => buildChats(client).find((c) => c.name === name);
 const order = (client) => buildChats(client).map((c) => c.name);
+const ids = (list) => list?.map((m) => m.id);
 
-/** Two chats an hour apart, with the clock an hour after the newer one. The older is snoozed for a day. */
-async function snoozed(options) {
-  vi.useFakeTimers({ now: 10 * DAY });
-  const old = room("Old", [message("alice", 10 * DAY - 2 * HOUR)], options);
-  const client = fakeClient([old, room("New", [message("bob", 10 * DAY - HOUR)])]);
-  const undo = await snoozeChat(client, chatNamed(client, "Old"), 11 * DAY);
-  return { client, old, undo };
+/** Two chats, the older with two messages, and the clock an hour after the newest. */
+function two(options) {
+  vi.useFakeTimers({ now: NOW });
+  const plan = message("alice", NOW - 3 * HOUR, "Lunch on Friday?");
+  const more = message("me", NOW - 2 * HOUR, "Let me check");
+  const old = room("Old", [plan, more], options);
+  const client = fakeClient([old, room("New", [message("bob", NOW - HOUR)])]);
+  return { client, old, plan, more };
 }
 
-test("a snoozed chat is away until its time, then back at the top and unread until opened", async () => {
-  const { client, old } = await snoozed();
-  expect(chatNamed(client, "Old")).toMatchObject({ snoozed: 11 * DAY, returned: null, reminder: false, unread: false });
-
-  vi.setSystemTime(11 * DAY);
-  expect(order(client)).toEqual(["Old", "New"]);
-  expect(chatNamed(client, "Old")).toMatchObject({ snoozed: null, returned: 11 * DAY, reminder: true, unread: true });
-
-  // Opening it keeps its place, as though it had just arrived, and nothing else is marked.
-  await markRead(client, old);
-  expect(order(client)).toEqual(["Old", "New"]);
-  expect(chatNamed(client, "Old")).toMatchObject({ reminder: false, unread: false, returned: 11 * DAY });
-  client.setRoomAccountData.mockClear();
-  old.hasUserReadEvent = () => true;
-  await markRead(client, old);
-  expect(client.setRoomAccountData).not.toHaveBeenCalled();
-});
-
-test("someone writing brings a chat back early, and you writing, a blocked person or a bot's notice doesn't", async () => {
-  const { client, old } = await snoozed({ bot: "bridgebot" });
-  old.events.push(
-    message("me", 10 * DAY + 1),
-    message("blocked", 10 * DAY + 2),
-    message("bridgebot", 10 * DAY + 3, { msgtype: "m.notice" }),
-  );
-  expect(chatNamed(client, "Old").snoozed).toBe(11 * DAY);
-  // Looking at it while it's away changes nothing.
-  await markRead(client, old);
-  expect(chatNamed(client, "Old").snoozed).toBe(11 * DAY);
-
-  old.events.push(message("alice", 10 * DAY + 4));
-  expect(order(client)).toEqual(["Old", "New"]);
-  expect(chatNamed(client, "Old")).toMatchObject({ snoozed: null, returned: null, reminder: false });
-  await markRead(client, old);
-  expect(old.data[SNOOZE]).toEqual({});
-  // Once the time passes, there is nothing left to come back from.
-  vi.setSystemTime(12 * DAY);
-  expect(chatNamed(client, "Old").reminder).toBe(false);
-});
-
-test("snoozing takes a chat out of the archive, and undo puts it back there", async () => {
-  const { client, old, undo } = await snoozed({ tags: { "m.lowpriority": {} } });
-  expect(old.tags).toEqual({});
-  expect(chatNamed(client, "Old").snoozed).toBe(11 * DAY);
-  await undo();
-  expect(Object.keys(old.tags)).toEqual(["m.lowpriority"]);
-  expect(chatNamed(client, "Old").snoozed).toBeNull();
-});
-
-test("Unsnooze and Archive both call a snooze off", async () => {
-  const { client, old } = await snoozed();
-  await applyAction(client, chatNamed(client, "Old"), "unsnooze");
+test("a snoozed message comes back under its chat at its time, which tops the list, until dealt with", async () => {
+  const { client, old, plan } = two();
+  await snoozeMessage(client, old, plan.getId(), NOW + DAY);
   expect(order(client)).toEqual(["New", "Old"]);
-  expect(chatNamed(client, "Old").snoozed).toBeNull();
+  expect(chatNamed(client, "Old").snoozes).toEqual({
+    away: [{ id: plan.getId(), until: NOW + DAY, sender: "Alice", text: "Lunch on Friday?" }],
+    back: [],
+    returned: 0,
+  });
 
-  await snoozeChat(client, chatNamed(client, "Old"), 11 * DAY);
+  vi.setSystemTime(NOW + DAY);
+  expect(order(client)).toEqual(["Old", "New"]);
+  expect(ids(chatNamed(client, "Old").snoozes.back)).toEqual([plan.getId()]);
+  // The chat itself has been read.
+  expect(chatNamed(client, "Old").unread).toBe(false);
+
+  await dismissSnooze(client, old, plan.getId());
+  expect(chatNamed(client, "Old").snoozes).toEqual({ away: [], back: [], returned: NOW + DAY });
+  expect(order(client)).toEqual(["Old", "New"]);
+});
+
+test("only the message's ID and the time are saved, never what it says", async () => {
+  const { client, old, plan } = two();
+  await snoozeMessage(client, old, plan.getId(), NOW + DAY);
+  expect(client.setRoomAccountData).toHaveBeenLastCalledWith("!Old", SNOOZED, { [plan.getId()]: { until: NOW + DAY } });
+});
+
+test("snoozes made before the server answers don't undo each other, and one it refuses is undone", async () => {
+  const { client, old, plan, more } = two();
+  // The server keeps what it's sent, but the echo that would update the room never comes.
+  client.setRoomAccountData = vi.fn(async () => {});
+  await Promise.all([
+    snoozeMessage(client, old, plan.getId(), NOW + DAY),
+    snoozeMessage(client, old, more.getId(), NOW + 2 * DAY),
+  ]);
+  expect(Object.keys(client.setRoomAccountData.mock.lastCall[2])).toEqual([plan.getId(), more.getId()]);
+  expect(ids(chatNamed(client, "Old").snoozes.away)).toEqual([plan.getId(), more.getId()]);
+
+  client.setRoomAccountData = vi.fn(async () => {
+    throw new Error("no");
+  });
+  await expect(snoozeMessage(client, old, plan.getId(), null)).rejects.toThrow("no");
+  expect(ids(chatNamed(client, "Old").snoozes.away)).toEqual([plan.getId(), more.getId()]);
+});
+
+test("taking a snooze back restores what was there before", async () => {
+  const { client, old, plan } = two();
+  await snoozeMessage(client, old, plan.getId(), NOW + DAY);
+  const undo = await snoozeMessage(client, old, plan.getId(), NOW + 2 * DAY);
+  await undo();
+  expect(chatNamed(client, "Old").snoozes.away[0].until).toBe(NOW + DAY);
+  await (await snoozeMessage(client, old, plan.getId(), null))();
+  expect(chatNamed(client, "Old").snoozes.away[0].until).toBe(NOW + DAY);
+});
+
+test("archiving a chat is done with what came back, and keeps what's still to come", async () => {
+  const { client, old, plan, more } = two();
+  await snoozeMessage(client, old, plan.getId(), NOW + DAY);
+  await snoozeMessage(client, old, more.getId(), NOW + 3 * DAY);
+  vi.setSystemTime(NOW + 2 * DAY);
   await applyAction(client, chatNamed(client, "Old"), "archive");
-  expect(old.data[SNOOZE]).toEqual({});
-  expect(chatNamed(client, "Old")).toMatchObject({ snoozed: null, archived: true });
+  expect(chatNamed(client, "Old").snoozes.back).toEqual([]);
+  expect(ids(chatNamed(client, "Old").snoozes.away)).toEqual([more.getId()]);
+});
+
+test("a message from someone you've blocked isn't brought back up", async () => {
+  const { client, old } = two();
+  old.events.push(message("blocked", NOW - HOUR));
+  await snoozeMessage(client, old, old.events.at(-1).getId(), NOW + 1);
+  vi.setSystemTime(NOW + 2);
+  expect(chatNamed(client, "Old").snoozes.back).toEqual([]);
+});
+
+test("a snoozed message that isn't loaded is fetched once, and says so if it can't be", async () => {
+  const { client, old } = two();
+  const away = message("carol", NOW - DAY, "From last week");
+  old.data[SNOOZED] = { [away.getId()]: { until: NOW + DAY }, $gone: { until: NOW + 2 * DAY } };
+  client.fetchRoomEvent = vi.fn(async (_, id) => {
+    if (id === "$gone") throw new Error("gone");
+    return { id };
+  });
+  client.getEventMapper = () => () => Object.assign(away, { sender: { name: "Carol" }, getRelation: () => null, replacingEvent: () => null });
+  client.decryptEventIfNeeded = async () => {};
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const changed = vi.fn();
+  const finder = snoozedFinder(client, changed);
+  const texts = () => buildChats(client, undefined, undefined, finder.found).find((c) => c.name === "Old").snoozes.away.map((m) => m.text);
+  expect(texts()).toEqual(["Loading…", "Loading…"]);
+  finder.look();
+  finder.look();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(client.fetchRoomEvent).toHaveBeenCalledTimes(2);
+  expect(changed).toHaveBeenCalledTimes(2);
+  expect(texts()).toEqual(["From last week", "Message unavailable"]);
 });
 
 test("the times offered follow the day of the week, and never repeat one", () => {
@@ -186,99 +225,96 @@ test("a time is written with as much of its date as it needs", () => {
   expect(written(2031, 0, 14)).toContain("31");
 });
 
-test("the list's menu offers times, and Snoozed lists what's away, soonest first", () => {
-  const chat = (name, over) => ({
-    id: `!${name}`,
-    name,
-    originalName: name,
-    preview: "",
-    network: null,
-    ts: 0,
-    newDevices: [],
-    snoozed: null,
-    room: { tags: {}, getMxcAvatarUrl: () => null, getAvatarFallbackMember: () => null },
-    ...over,
-  });
-  const later = Date.now() + 2 * DAY;
-  const chats = [chat("Ann"), chat("Ben", { snoozed: later }), chat("Cat", { snoozed: later - HOUR })];
-  const onSnooze = vi.fn();
-  render(
-    <ChatList
-      client={{ getIgnoredUsers: () => [] }}
-      chats={chats}
-      selected={null}
-      onSelect={() => {}}
-      onClose={() => {}}
-      onRenamed={() => {}}
-      onSnooze={onSnooze}
-    />,
-  );
-  const names = () => [...document.querySelectorAll(".chats .name")].map((n) => n.textContent);
-  expect(names()).toEqual(["Ann"]);
-
-  fireEvent.click(screen.getByLabelText("Options for Ann"));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Snooze…" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: /^Tomorrow/ }));
-  expect(screen.queryByRole("menu")).toBeNull();
-  expect(onSnooze).toHaveBeenLastCalledWith([chats[0]], snoozeChoices().find((c) => c.label === "Tomorrow").until);
-
-  // A time of your own, from a box that starts at tomorrow morning and won't take the past.
-  fireEvent.click(screen.getByLabelText("Options for Ann"));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Snooze…" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: /Pick date/ }));
-  const box = screen.getByLabelText("Snooze until", { selector: "input" });
-  expect(box.value).toMatch(/T08:00$/);
-  fireEvent.change(box, { target: { value: "2000-01-01T08:00" } });
-  expect(screen.getByRole("button", { name: "Snooze" }).disabled).toBe(true);
-  // The arrows are the box's own.
-  expect(fireEvent.keyDown(box, { key: "ArrowDown" })).toBe(true);
-  fireEvent.change(box, { target: { value: "2099-03-04T15:30" } });
-  fireEvent.click(screen.getByRole("button", { name: "Snooze" }));
-  expect(onSnooze).toHaveBeenLastCalledWith([chats[0]], new Date(2099, 2, 4, 15, 30).getTime());
-  expect(screen.queryByRole("dialog")).toBeNull();
-
-  fireEvent.click(screen.getByLabelText("More filters"));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Snoozed (2)" }));
-  expect(names()).toEqual(["Cat", "Ben"]);
-  fireEvent.click(screen.getByLabelText("Options for Cat"));
-  screen.getByRole("menuitem", { name: "Change snooze time…" });
-  screen.getByRole("menuitem", { name: "Unsnooze" });
-});
-
-test("snoozing the open chat closes it, Undo brings it back, and it returns by itself on time", async () => {
-  // Morning, so that every time is offered.
+/** The signed-in screen over invented data, on a Monday morning, so that every time is offered. */
+async function screenAt9() {
   vi.useFakeTimers({ now: new Date(2030, 0, 7, 9) });
   const drafts = await Drafts.load();
   render(<Main client={preview} drafts={drafts} />);
   const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(500)));
   await settle();
-  const open = () => [...document.querySelectorAll("[data-chat] h2")].map((h) => h.textContent);
-  const listed = () => [...document.querySelectorAll("aside .chats .name")].map((n) => n.textContent);
-  const [top] = open();
-  expect(listed()[0]).toBe(top);
+  return settle;
+}
 
+const reminders = () => [...document.querySelectorAll("aside .chats li.reminder .preview")].map((n) => n.textContent);
+const bubble = (words) => [...document.querySelectorAll("[data-chat] .bubble")].find((b) => b.textContent.startsWith(words));
+const chatRow = (name) => [...document.querySelectorAll("aside .chats button.chat")].find((b) => b.textContent.includes(name));
+
+test("right-click a message to snooze it; it returns under its chat, and goes once looked at and left", async () => {
+  const settle = await screenAt9();
+  fireEvent.click(chatRow("Alice Example"));
+  await settle();
+  const words = "I can drive if you like.";
+  fireEvent.contextMenu(bubble(words));
+  fireEvent.click(screen.getByRole("menuitem", { name: /^Snooze…/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: /^Later today/ }));
+  await settle();
+  const note = () => within(bubble(words).closest(".message")).queryByRole("button", { name: /Snoozed until/ });
+  expect(note()).not.toBeNull();
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(reminders()).toEqual([]);
+
+  // Away, it's listed under Snoozed.
+  fireEvent.click(screen.getByLabelText("More filters"));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Snoozed (1)" }));
+  expect(chatRow("Alice Example").textContent).toContain(words);
+  fireEvent.click(screen.getByRole("button", { name: "All" }));
+
+  // Six o'clock comes, and nothing arrives to say so.
+  fireEvent.click(chatRow("Weekend plans"));
+  await act(async () => void (await vi.advanceTimersByTimeAsync(9 * HOUR)));
+  await settle();
+  expect(reminders()).toEqual([expect.stringContaining(words)]);
+  expect(document.title).toContain("(");
+
+  // Opening its chat isn't looking at it.
+  fireEvent.click(chatRow("Alice Example"));
+  await settle();
+  fireEvent.click(chatRow("Weekend plans"));
+  await settle();
+  expect(reminders()).toHaveLength(1);
+
+  fireEvent.click(document.querySelector("aside .reminder-open"));
+  await settle();
+  expect(document.querySelector("[data-chat] .found").textContent).toContain(words);
+  expect(reminders()).toHaveLength(1);
+  fireEvent.click(chatRow("Weekend plans"));
+  await settle();
+  expect(reminders()).toEqual([]);
+});
+
+test("the button beside a message snoozes it too, with Undo and Unsnooze", async () => {
+  const settle = await screenAt9();
+  fireEvent.click(chatRow("Alice Example"));
+  await settle();
+  const message = () => bubble("See you Saturday").closest(".message");
   const snooze = async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Snooze" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /^Later today/ }));
+    fireEvent.click(within(message()).getByRole("button", { name: "Snooze" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Tomorrow/ }));
     await settle();
   };
   await snooze();
-  expect(open()).toEqual([]);
-  expect(listed()).not.toContain(top);
-  expect(screen.getByRole("status", { name: "" }).textContent).toContain("Snoozed until");
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
   await settle();
-  expect(listed()[0]).toBe(top);
-  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  expect(within(message()).queryByRole("button", { name: /Snoozed until/ })).toBeNull();
 
-  fireEvent.click(document.querySelector("aside .chats button.chat"));
-  await settle();
   await snooze();
-  expect(listed()).not.toContain(top);
-  // Six o'clock comes, and nothing arrives to say so.
-  await act(async () => void (await vi.advanceTimersByTimeAsync(9 * HOUR)));
+  fireEvent.click(within(message()).getByRole("button", { name: /Snoozed until/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Unsnooze" }));
   await settle();
-  expect(listed()[0]).toBe(top);
-  expect(document.querySelector("aside .chats li").textContent).toContain("Snoozed");
-  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  expect(within(message()).queryByRole("button", { name: /Snoozed until/ })).toBeNull();
+});
+
+test("right-click leaves the browser's own menu on links, selected words and with Shift", async () => {
+  const settle = await screenAt9();
+  fireEvent.click(chatRow("Alice Example"));
+  await settle();
+  // True when nothing stopped the browser's menu.
+  expect(fireEvent.contextMenu(bubble("Directions:").querySelector("a"))).toBe(true);
+  expect(fireEvent.contextMenu(bubble("See you Saturday"), { shiftKey: true })).toBe(true);
+  window.getSelection().selectAllChildren(bubble("See you Saturday"));
+  expect(fireEvent.contextMenu(bubble("See you Saturday"))).toBe(true);
+  expect(screen.queryByRole("menu")).toBeNull();
+  window.getSelection().removeAllRanges();
+  expect(fireEvent.contextMenu(bubble("See you Saturday"))).toBe(false);
+  screen.getByRole("menuitem", { name: "Reply" });
 });

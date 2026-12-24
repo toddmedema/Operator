@@ -9,11 +9,13 @@ function boxTime(ts: number): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
-/** When to bring a chat back: the usual times, or one of your own. */
-export function SnoozeMenu({ anchor, point, onPick, onClose }: {
+/** When to bring a message back: the usual times, or one of your own. */
+export function SnoozeMenu({ anchor, point, onPick, onUnsnooze, onClose }: {
   anchor: HTMLElement;
   point?: { x: number; y: number };
   onPick: (until: number) => void;
+  /** Set for a message that's already snoozed, to call that off. */
+  onUnsnooze?: () => void;
   onClose: () => void;
 }) {
   // Fixed while the menu is up, so a time can't change under the pointer.
@@ -45,6 +47,11 @@ export function SnoozeMenu({ anchor, point, onPick, onClose }: {
           <button role="menuitem" data-stay onClick={() => setOwn(boxTime(choices.find((c) => c.label === "Tomorrow")!.until))}>
             Pick date &amp; time…
           </button>
+          {onUnsnooze && (
+            <button role="menuitem" onClick={onUnsnooze}>
+              Unsnooze
+            </button>
+          )}
         </>
       ) : (
         <div className="snooze-own">

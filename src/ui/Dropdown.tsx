@@ -7,7 +7,8 @@ const GAP = 4;
 /**
  * A menu or small dialog floating beside the button that opened it, or at the pointer after a right-click. It is
  * drawn on the page body, so the scrolling chat list can't clip it, and picking any item closes it, unless the
- * item is marked `data-stay` because it only leads further in.
+ * item is marked `data-stay` because it only leads further in. One beside a button goes if that scrolls away.
+ * One at a point stays put, as messages arriving scroll the chat under it, until you scroll or click elsewhere.
  */
 export function Dropdown({ anchor, point, label, role = "menu", onClose, children }: {
   anchor: HTMLElement;
@@ -46,14 +47,21 @@ export function Dropdown({ anchor, point, label, role = "menu", onClose, childre
     const dismiss = () => close.current();
     // Only a scroll that carries the button away. The open chat scrolls itself when a message arrives.
     const scrolled = (e: Event) => {
-      if ((e.target as Node).contains(anchor)) dismiss();
+      if (!point && (e.target as Node).contains(anchor)) dismiss();
+    };
+    const wheeled = (e: Event) => {
+      if (point && !menu.current?.contains(e.target as Node)) dismiss();
     };
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("scroll", scrolled, true);
+    document.addEventListener("wheel", wheeled, { capture: true, passive: true });
+    document.addEventListener("touchmove", wheeled, { capture: true, passive: true });
     window.addEventListener("resize", dismiss);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("scroll", scrolled, true);
+      document.removeEventListener("wheel", wheeled, true);
+      document.removeEventListener("touchmove", wheeled, true);
       window.removeEventListener("resize", dismiss);
     };
   }, [anchor, point]);
@@ -90,6 +98,8 @@ export function Dropdown({ anchor, point, label, role = "menu", onClose, childre
       tabIndex={-1}
       aria-label={label}
       onKeyDown={key}
+      // The browser's own menu has nothing to offer over this one.
+      onContextMenu={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest("button:not([data-stay])")) onClose();
       }}

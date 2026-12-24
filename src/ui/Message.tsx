@@ -1,9 +1,20 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+} from "react";
 import { EventStatus, type MatrixClient, type MatrixEvent, type Room, type RoomMember } from "matrix-js-sdk";
 import { contentOf, plainBody, safeHtml } from "../content";
 import { keepRecent, plain } from "../emoji";
 import { CryptoEvent, DecryptionFailureCode, EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
 import { ArrowBendUpLeftIcon } from "@phosphor-icons/react/ArrowBendUpLeft";
+import { ClockIcon } from "@phosphor-icons/react/Clock";
+import { CopyIcon } from "@phosphor-icons/react/Copy";
 import { DownloadSimpleIcon } from "@phosphor-icons/react/DownloadSimple";
 import { ImageIcon } from "@phosphor-icons/react/Image";
 import { PencilSimpleIcon } from "@phosphor-icons/react/PencilSimple";
@@ -18,8 +29,11 @@ import { canShow, drawnBox, fileSize, noteLoaded, objectUrl, pictureSize, useMed
 import { outgoingFile } from "../outgoing";
 import { botsIn } from "../contacts";
 import { isBridged, isMine, myIds, setOwnAccount } from "../own";
+import { snoozeWhen } from "../snooze";
 import { Avatar } from "./Avatar";
+import { Dropdown } from "./Dropdown";
 import { Mark } from "./Mark";
+import { SnoozeMenu } from "./SnoozeMenu";
 import { deviceId, knownDevices, knownRevision, onKnownChange, type NewDevice } from "../senders";
 
 interface Props {
@@ -42,6 +56,19 @@ interface Props {
   find?: (eventId: string) => MatrixEvent | undefined;
   /** Devices the chat's bar already points out, so these messages need no warning for them. */
   covered?: NewDevice[];
+  /** While this message is snoozed, when it comes back. */
+  snoozed?: number;
+  /** Snoozes it until a time, or with null calls that off. Left out, snoozing isn't offered. */
+  onSnooze?: (until: number | null) => void;
+}
+
+type Point = { x: number; y: number };
+
+/** Where the browser's own menu has something of its own to offer: links, pictures and selected words. */
+function browserMenu(e: MouseEvent<HTMLElement>): boolean {
+  if (e.shiftKey || (e.target as Element).closest("a[href], img, video, audio, input, textarea")) return true;
+  const selection = window.getSelection();
+  return !!selection && !selection.isCollapsed && e.currentTarget.contains(selection.anchorNode);
 }
 
 const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
@@ -305,7 +332,10 @@ function Readers({ client, readers }: { client: MatrixClient; readers: RoomMembe
 
 export function Message(props: Props) {
   const { client, room, event, grouped, seen: seenBy, onReply, onEdit, onError, onBlock, past, find } = props;
+  const { snoozed, onSnooze } = props;
   const [picking, setPicking] = useState(false);
+  // The menu open on this message: everything that can be done with it, or the times to snooze it until.
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; point: Point; view: "all" | "snooze" } | null>(null);
   const actions = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!picking) return;
@@ -355,20 +385,20 @@ export function Message(props: Props) {
     reactions.set(plain(key), entry);
   }
 
-  const run = (work: Promise<unknown>) => void work.catch((e) => onError(e?.data?.error ?? e.message));
+  const attempt = (work: Promise<unknown>) => void work.catch((e) => onError(e?.data?.error ?? e.message));
 
   const react = (key: string) => {
     setPicking(false);
     const entry = reactions.get(plain(key));
     if (entry?.own.length) {
       // Every one of yours under this chip, in case you have both forms.
-      if (!past) entry.own.forEach((id) => run(client.redactEvent(room.roomId, id)));
+      if (!past) entry.own.forEach((id) => attempt(client.redactEvent(room.roomId, id)));
       return;
     }
     const quick = builtIn(key);
     if (!quick) return;
     keepRecent(quick);
-    run(
+    attempt(
       client.sendEvent(
         room.roomId,
         "m.reaction" as any,
@@ -401,9 +431,53 @@ export function Message(props: Props) {
     }
   };
 
+  const usable = sent && !event.isRedacted();
+  const snoozable = usable && !!onSnooze;
+  /** Opens the snooze times under the button that asked for them. */
+  const openSnooze = (button: HTMLElement) => {
+    const box = button.getBoundingClientRect();
+    setPicking(false);
+    setMenu({ anchor: button, point: { x: box.left, y: box.bottom + 4 }, view: "snooze" });
+  };
+
+  // What can be done with the message, offered by the buttons beside it and by right-clicking it.
+  const offered = [
+    { label: "Reply", Icon: ArrowBendUpLeftIcon, run: onReply },
+    here && !past && contentOf(event).msgtype === "m.text" && { label: "Edit", Icon: PencilSimpleIcon, run: onEdit },
+    !mine &&
+      isBridged(room) &&
+      !(bot && contentOf(event).msgtype === "m.notice") && {
+        label: "This is me",
+        Icon: UserCheckIcon,
+        run: () => claim(true),
+      },
+    mine &&
+      !here && { label: "Not me", title: `Not me: ${event.getSender()}`, Icon: UserMinusIcon, run: () => claim(false) },
+    !mine &&
+      onBlock && { label: `Block ${event.getSender()}`, Icon: ProhibitIcon, run: onBlock, destructive: true },
+    here &&
+      !past && {
+        label: "Delete",
+        Icon: TrashIcon,
+        run: () => confirm("Delete this message?") && attempt(client.redactEvent(room.roomId, event.getId()!)),
+        destructive: true,
+      },
+  ].filter((a) => !!a);
+  const text = ["m.text", "m.notice", "m.emote"].includes(contentOf(event).msgtype ?? "") && !event.isDecryptionFailure();
+  const snoozeLabel = snoozed ? "Change snooze time" : "Snooze";
+
   // Your messages sit on the right with no avatar or name; everyone else's sit on the left.
   return (
-    <div className={`message ${grouped ? "grouped" : ""} ${mine ? "mine" : ""}`}>
+    <div
+      className={`message ${grouped ? "grouped" : ""} ${mine ? "mine" : ""} ${menu ? "menu-open" : ""}`}
+      onContextMenu={(e) => {
+        // A menu is drawn elsewhere on the page, but React still passes its clicks up through here.
+        if (!usable || !e.currentTarget.contains(e.target as Node) || browserMenu(e)) return;
+        e.preventDefault();
+        setPicking(false);
+        setMenu({ anchor: e.currentTarget, point: { x: e.clientX, y: e.clientY }, view: "all" });
+      }}
+    >
       {!mine && (
         <div className="gutter">
           {!grouped && <Avatar client={client} mxc={event.sender?.getMxcAvatarUrl()} name={sender} />}
@@ -439,7 +513,7 @@ export function Message(props: Props) {
                   {event.isEncrypted() ? (
                     <span>Discard and resend to check recipients again.</span>
                   ) : (
-                    <button className="link" onClick={() => run(client.resendEvent(event, room))}>
+                    <button className="link" onClick={() => attempt(client.resendEvent(event, room))}>
                       Retry
                     </button>
                   )}
@@ -451,9 +525,9 @@ export function Message(props: Props) {
             </span>
             {sending && <span className="sr-only">Sending…</span>}
           </div>
-          {sent && !event.isRedacted() && (
+          {usable && (
             <div className="tools">
-              <div ref={actions} className={`actions ${picking ? "open" : ""}`}>
+              <div ref={actions} className={`actions ${picking || menu ? "open" : ""}`}>
                 {picking ? (
                   QUICK.map((k) => (
                     <button key={k} onClick={() => react(k)}>
@@ -465,56 +539,43 @@ export function Message(props: Props) {
                     <button onClick={() => setPicking(true)} title="React" aria-label="React">
                       <SmileyIcon size={16} aria-hidden="true" />
                     </button>
-                    <button onClick={onReply} title="Reply" aria-label="Reply">
-                      <ArrowBendUpLeftIcon size={16} aria-hidden="true" />
-                    </button>
-                    {here && !past && contentOf(event).msgtype === "m.text" && (
-                      <button onClick={onEdit} title="Edit" aria-label="Edit">
-                        <PencilSimpleIcon size={16} aria-hidden="true" />
-                      </button>
-                    )}
-                    {!mine && isBridged(room) && !(bot && contentOf(event).msgtype === "m.notice") && (
-                      <button onClick={() => claim(true)} title="This is me" aria-label="This is me">
-                        <UserCheckIcon size={16} aria-hidden="true" />
-                      </button>
-                    )}
-                    {mine && !here && (
-                      <button
-                        onClick={() => claim(false)}
-                        title={`Not me: ${event.getSender()}`}
-                        aria-label="Not me"
-                      >
-                        <UserMinusIcon size={16} aria-hidden="true" />
-                      </button>
-                    )}
-                    {!mine && onBlock && (
-                      <button
-                        className="destructive"
-                        onClick={onBlock}
-                        title={`Block ${event.getSender()}`}
-                        aria-label={`Block ${event.getSender()}`}
-                      >
-                        <ProhibitIcon size={16} aria-hidden="true" />
-                      </button>
-                    )}
-                    {here && !past && (
-                      <button
-                        className="destructive"
-                        title="Delete"
-                        aria-label="Delete"
-                        onClick={() =>
-                          confirm("Delete this message?") && run(client.redactEvent(room.roomId, event.getId()!))
-                        }
-                      >
-                        <TrashIcon size={16} aria-hidden="true" />
-                      </button>
-                    )}
+                    {offered.map(({ label, title = label, Icon, run, destructive }, i) => (
+                      <Fragment key={label}>
+                        <button
+                          className={destructive ? "destructive" : undefined}
+                          onClick={run}
+                          title={title}
+                          aria-label={label}
+                        >
+                          <Icon size={16} aria-hidden="true" />
+                        </button>
+                        {/* After Reply, where it's close to hand. */}
+                        {i === 0 && snoozable && (
+                          <button
+                            onClick={(e) => openSnooze(e.currentTarget)}
+                            title={snoozeLabel}
+                            aria-label={snoozeLabel}
+                            aria-haspopup="menu"
+                            aria-expanded={menu?.view === "snooze"}
+                          >
+                            <ClockIcon size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                      </Fragment>
+                    ))}
                   </>
                 )}
               </div>
             </div>
           )}
         </div>
+        {snoozed && snoozable && (
+          <div className="snoozed-note">
+            <button onClick={(e) => openSnooze(e.currentTarget)} aria-haspopup="menu" title="Change or remove the snooze">
+              <ClockIcon className="inline" size={12} aria-hidden="true" /> Snoozed until {snoozeWhen(snoozed)}
+            </button>
+          </div>
+        )}
         {reactions.size > 0 && (
           <div className="reactions">
             {[...reactions].map(([id, r]) => (
@@ -533,6 +594,44 @@ export function Message(props: Props) {
         )}
         {seenBy && <Readers client={client} readers={seenBy} />}
       </div>
+      {menu?.view === "snooze" && onSnooze && (
+        <SnoozeMenu
+          anchor={menu.anchor}
+          point={menu.point}
+          onPick={onSnooze}
+          onUnsnooze={snoozed ? () => onSnooze(null) : undefined}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      {menu?.view === "all" && (
+        <Dropdown anchor={menu.anchor} point={menu.point} label="Message actions" onClose={() => setMenu(null)}>
+          <div className="dropdown-reactions" role="group" aria-label="React">
+            {QUICK.map((k) => (
+              <button key={k} role="menuitem" onClick={() => react(k)}>
+                {k}
+              </button>
+            ))}
+          </div>
+          <hr />
+          {snoozable && (
+            <button role="menuitem" data-stay onClick={() => setMenu({ ...menu, view: "snooze" })}>
+              <ClockIcon size={16} aria-hidden="true" /> {snoozeLabel}…
+            </button>
+          )}
+          {offered.map(({ label, title = label, Icon, run, destructive }) => (
+            <Fragment key={label}>
+              <button role="menuitem" className={destructive ? "danger" : undefined} title={title} onClick={run}>
+                <Icon size={16} aria-hidden="true" /> {label.startsWith("Block ") ? `Block ${sender}…` : label}
+              </button>
+              {label === "Reply" && text && navigator.clipboard && (
+                <button role="menuitem" onClick={() => attempt(navigator.clipboard.writeText(plainBody(event)))}>
+                  <CopyIcon size={16} aria-hidden="true" /> Copy text
+                </button>
+              )}
+            </Fragment>
+          ))}
+        </Dropdown>
+      )}
     </div>
   );
 }

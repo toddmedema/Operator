@@ -1,9 +1,10 @@
 // The real signed-in screen over invented data, for checking layout without a server.
-// Actions such as send, pin or leave do nothing. Snoozing works, until the page is reloaded.
+// Actions such as send, pin or leave do nothing. Snoozing works, until the page is reloaded. Open it with
+// ?snoozed to start with some messages snoozed and some come back.
 import { Main } from "../../src/ui/Main";
 import { EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
 import { NEW_CONTACT } from "../../src/contacts";
-import { SNOOZE } from "../../src/chats";
+import { SNOOZED } from "../../src/reminders";
 
 const ME = "@me:test";
 const NAMES = { [ME]: "Me", "@alice:test": "Alice Example", "@bob:test": "Bob Sample", "@carol:test": "Carol Placeholder", "@dana:test": "Dana Demo", "@myphone:test": "Me (WA)", "@whatsappbot:test": "WhatsApp bridge bot" };
@@ -218,6 +219,22 @@ const rooms = [
   }),
 ];
 
+if (location.search.includes("snoozed")) {
+  const hour = 60 * 60_000;
+  /** Snoozes the message at `index` of a chat for `hours` from now. Past ones have come back. */
+  const snooze = (name, index, hours) => {
+    const room = rooms.find((r) => r.name === name);
+    const id = room.getLiveTimeline().getEvents().at(index).getId();
+    room.data[SNOOZED] = { ...room.data[SNOOZED], [id]: { until: Date.now() + hours * hour } };
+  };
+  snooze("Alice Example", 1, -2);
+  snooze("Alice Example", 2, 20);
+  snooze("Weekend plans", 10, -1);
+  snooze("Weekend plans", 33, -3);
+  snooze("Bob Sample", 0, 3);
+  snooze("Dana Demo", 0, 72);
+}
+
 // A stand-in for the homeserver's history, over the same invented messages.
 const timeline = (room) => room.getLiveTimeline().getEvents();
 
@@ -318,7 +335,7 @@ export const client = {
     ].map((name) => [name, nothing]),
   ),
   async setRoomAccountData(roomId, type, content) {
-    if (type !== SNOOZE) return;
+    if (type !== SNOOZED) return;
     rooms.find((r) => r.roomId === roomId).data[type] = content;
     accountDataListeners.forEach((listener) => listener());
   },

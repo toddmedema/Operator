@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import { CheckIcon } from "@phosphor-icons/react/Check";
 import { CircleNotchIcon } from "@phosphor-icons/react/CircleNotch";
+import { ClockIcon } from "@phosphor-icons/react/Clock";
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { XIcon } from "@phosphor-icons/react/X";
@@ -9,6 +10,8 @@ import { blockTarget, confirmAndBlock, unblock } from "../contacts";
 import { CHAT_DRAG } from "../split";
 import { acceptChat, applyAction, canTrust, matches, setNickname, type Action, type Chat } from "../chats";
 import { isMac, searchHint } from "../keys";
+import { dismissSnooze } from "../reminders";
+import { snoozeWhen } from "../snooze";
 import { Avatar, roomAvatar } from "./Avatar";
 import { ChatMatches } from "./ChatMatches";
 import { ChatText } from "./ChatText";
@@ -43,8 +46,6 @@ const BULK = [
   "unpin",
   "mute",
   "unmute",
-  "snooze",
-  "unsnooze",
   "archive",
   "unarchive",
   "leave",
@@ -53,7 +54,7 @@ const BULK = [
 const BESIDE_KEY = isMac() ? "⌥ click" : "Alt click";
 
 const LABELS: Partial<Record<Action, string>> = { read: "Mark read", trust: "Mark trusted" };
-const bulkLabel = (a: Action | "snooze") => (a !== "snooze" && LABELS[a]) || a[0].toUpperCase() + a.slice(1);
+const bulkLabel = (a: Action) => LABELS[a] ?? a[0].toUpperCase() + a.slice(1);
 
 interface Props {
   client: MatrixClient;
@@ -70,8 +71,12 @@ interface Props {
   /** A row is being dragged toward the chats, or no longer is. */
   onDrag?: (id: string | null) => void;
   onRenamed: () => void;
-  /** Puts chats away until a time. Left out, snoozing isn't offered. */
-  onSnooze?: (chats: Chat[], until: number) => void;
+  /** Snoozes one of a chat's messages until a time, or with null calls that off. */
+  onSnooze?: (chat: Chat, eventId: string, until: number | null) => void;
+  /** Shows a message that has come back from being snoozed. */
+  onOpenReminder?: (chatId: string, eventId: string) => void;
+  /** The one of those on screen. */
+  viewing?: string;
   /** Shows a message found by searching. Left out, only chats are searched. */
   onOpenMessage?: (chatId: string, eventId: string) => void;
   /** Only the avatars, for a sidebar dragged to its narrowest. */
@@ -81,16 +86,18 @@ interface Props {
 export function ChatList(props: Props) {
   const { client, chats, selected, beside, onSelect, onBeside, onClose, onDrag, onRenamed, onOpenMessage, compact = false } =
     props;
-  const { onSnooze } = props;
+  const { onSnooze, onOpenReminder, viewing } = props;
   const [query, setQuery] = useState(() => sessionStorage.getItem(SEARCH) ?? "");
   const [filter, setFilter] = useState<Filter>(savedFilter);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  // Which chat's menu is open. A null id is the menu for the selection. A right-click also gives the pointer,
-  // and `snooze` says the times to snooze until have taken the menu's place.
+  // Which chat's menu is open. A null id is the menu for the selection. A right-click also gives the pointer.
+  // With `message`, the menu is for that snoozed message of the chat, and `snooze` says the times to snooze
+  // until have taken its place.
   const [menu, setMenu] = useState<{
     id: string | null;
     anchor: HTMLElement;
     point?: { x: number; y: number };
+    message?: string;
     snooze?: boolean;
   } | null>(null);
   // The button the menu of tucked-away filters hangs from, while it's open.
@@ -114,17 +121,19 @@ export function ChatList(props: Props) {
     if (scope) return !searching && inScope(c.id);
     // Searching covers everything, archived chats included.
     if (q) return matches(c, q);
-    if (tab === "blocked") return false;
-    // A snoozed chat is out of every other list until it comes back.
-    if (tab === "snoozed") return !!c.snoozed;
-    if (c.snoozed) return false;
+    // Snoozed lists messages, not chats.
+    if (tab === "blocked" || tab === "snoozed") return false;
     if (tab === "archived") return c.archived;
-    if (c.archived) return false;
+    // A message come back shows in the main list, even from an archived chat.
+    const back = !!c.snoozes?.back.length;
+    if (c.archived) return back && (tab === "all" || tab === "unread");
     if (tab.startsWith(NET)) return c.network === tab.slice(NET.length);
-    return tab !== "unread" || c.unread || c.id === selected || c.id === beside;
+    return tab !== "unread" || c.unread || back || c.id === selected || c.id === beside;
   });
-  // The next to come back is first.
-  if (tab === "snoozed" && !q && !scope) visible.sort((a, b) => a.snoozed! - b.snoozed!);
+  const away = chats
+    .flatMap((chat) => (chat.snoozes?.away ?? []).map((message) => ({ chat, message })))
+    .sort((a, b) => a.message.until - b.message.until);
+  const listingAway = tab === "snoozed" && !q && !scope;
   const open = [selected, beside].filter((id): id is string => chats.some((c) => c.id === id && !c.failed));
   // Opening a result mustn't rearrange the list under the pointer, so it goes on listing the same chats apart.
   const kept = held && open.includes(held.opened) && open.every((id) => id === held.opened || held.ids.includes(id));
@@ -144,8 +153,11 @@ export function ChatList(props: Props) {
   const chosen = visible.filter((c) => picked.has(c.id));
   const picking = chosen.length > 0;
   const busy = status.startsWith("Updating");
-  const menuChat = menu?.id ? chats.find((c) => c.id === menu.id) : undefined;
-  const snoozing = (menu?.id ? (menuChat ? [menuChat] : []) : chosen).filter((c) => !c.failed);
+  const target = menu?.id ? chats.find((c) => c.id === menu.id) : undefined;
+  const menuChat = menu?.message ? undefined : target;
+  // The snoozed message a menu is for, and whether it has come back.
+  const returned = target?.snoozes?.back.find((m) => m.id === menu?.message);
+  const menuMessage = returned ?? target?.snoozes?.away.find((m) => m.id === menu?.message);
 
   const clearPicked = () => setPicked(new Set());
 
@@ -255,17 +267,17 @@ export function ChatList(props: Props) {
     onRenamed();
   };
 
-  // What's unread in the archive, and how many are waiting to come back.
+  // What's unread in the archive, and how many messages are waiting to come back.
   const counts: Partial<Record<Filter, number>> = {
-    archived: chats.filter((c) => c.archived && !c.snoozed && c.unread).length,
-    snoozed: chats.filter((c) => c.snoozed).length,
+    archived: chats.filter((c) => c.archived && c.unread).length,
+    snoozed: away.length,
   };
   const filterLabel = (f: Filter) => {
     if (f.startsWith(NET)) return f.slice(NET.length);
     return f[0].toUpperCase() + f.slice(1) + (counts[f] ? ` (${counts[f]})` : "");
   };
   // Whatever networks the listed chats name, so a new bridge gets a filter by itself.
-  const bridges = [...new Set(chats.flatMap((c) => (c.network && !c.archived && !c.snoozed ? [c.network] : [])))]
+  const bridges = [...new Set(chats.flatMap((c) => (c.network && !c.archived ? [c.network] : [])))]
     .sort((a, b) => a.localeCompare(b))
     .map((name): Filter => `${NET}${name}`);
   const filterItem = (f: Filter) => (
@@ -275,22 +287,41 @@ export function ChatList(props: Props) {
   );
 
   const bulkButtons = (role?: "menuitem") =>
-    BULK.filter((a) => onSnooze || a !== "snooze").map((a) => (
+    BULK.map((a) => (
       <button
         key={a}
         role={role}
         className={a === "leave" ? "danger" : undefined}
-        disabled={busy || (a === "trust" && !chosen.some(canTrust)) || (a === "unsnooze" && !chosen.some((c) => c.snoozed))}
-        data-stay={a === "snooze" || undefined}
-        onClick={(e) =>
-          a === "snooze"
-            ? setMenu({ id: null, anchor: menu?.anchor ?? e.currentTarget, snooze: true })
-            : void actOnChosen(a)
-        }
+        disabled={busy || (a === "trust" && !chosen.some(canTrust))}
+        onClick={() => void actOnChosen(a)}
       >
         {bulkLabel(a)}
       </button>
     ));
+
+  /** Right-click for a row's menu, at the pointer. */
+  const rowMenu = (e: MouseEvent<HTMLLIElement>, id: string, message?: string) => {
+    e.preventDefault();
+    const anchor = e.currentTarget.querySelector<HTMLElement>("button")!;
+    setMenu({ id, message, anchor, point: { x: e.clientX, y: e.clientY } });
+  };
+
+  /** The ⋯ on a row, which opens its menu and closes it again. */
+  const moreButton = (id: string, label: string, message?: string) => {
+    const on = menu?.id === id && menu.message === message;
+    return (
+      <button
+        className="more"
+        title="Options"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={on}
+        onClick={(e) => setMenu(on ? null : { id, message, anchor: e.currentTarget })}
+      >
+        <DotsThreeIcon size={20} weight="bold" aria-hidden="true" />
+      </button>
+    );
+  };
 
   return (
     <>
@@ -364,15 +395,16 @@ export function ChatList(props: Props) {
       <ul className="chats" hidden={!!blocked}>
         {searching && visible.length > 0 && <li className="section">Chats</li>}
         {visible.map((c) => (
+          <Fragment key={c.id}>
           <li
-            key={c.id}
-            className={`${c.id === selected ? "on" : ""} ${c.id === beside ? "beside" : ""} ${c.unread ? "unread" : ""} ${picked.has(c.id) ? "picked" : ""} ${menu?.id === c.id ? "menu-open" : ""}`}
+            className={`${c.id === selected ? "on" : ""} ${c.id === beside ? "beside" : ""} ${c.unread ? "unread" : ""} ${picked.has(c.id) ? "picked" : ""} ${menu?.id === c.id && !menu.message ? "menu-open" : ""}`}
             onContextMenu={(e) => {
-              e.preventDefault();
               // A Mac turns Control-click into a context menu instead of a click.
-              if (e.ctrlKey) return click(c.id, e);
-              const row = e.currentTarget.querySelector<HTMLElement>(".chat")!;
-              setMenu({ id: c.id, anchor: row, point: { x: e.clientX, y: e.clientY } });
+              if (e.ctrlKey) {
+                e.preventDefault();
+                return click(c.id, e);
+              }
+              rowMenu(e, c.id);
             }}
           >
             <button
@@ -405,22 +437,70 @@ export function ChatList(props: Props) {
               </span>
               <ChatText chat={c} className={compact ? "sr-only" : "chat-text"} />
             </button>
-            {!compact && (
-              <button
-                className="more"
-                title="Options"
-                aria-label={`Options for ${c.name}`}
-                aria-haspopup="menu"
-                aria-expanded={menu?.id === c.id}
-                onClick={(e) => setMenu(menu?.id === c.id ? null : { id: c.id, anchor: e.currentTarget })}
-              >
-                <DotsThreeIcon size={20} weight="bold" aria-hidden="true" />
-              </button>
-            )}
+            {!compact && moreButton(c.id, `Options for ${c.name}`)}
           </li>
+          {!q &&
+            !scope &&
+            c.snoozes?.back.map((m) => (
+              <li
+                key={m.id}
+                className={`reminder ${viewing === m.id ? "on" : ""} ${menu?.message === m.id ? "menu-open" : ""}`}
+                onContextMenu={(e) => rowMenu(e, c.id, m.id)}
+              >
+                <button
+                  className="reminder-open"
+                  title={compact ? `${c.name} · ${m.sender}: ${m.text}` : "Back from snooze"}
+                  aria-current={viewing === m.id || undefined}
+                  onClick={() => {
+                    clearPicked();
+                    onOpenReminder?.(c.id, m.id);
+                  }}
+                >
+                  <ClockIcon size={14} weight="bold" aria-hidden="true" />
+                  <span className={compact ? "sr-only" : "preview"}>
+                    <span className="sr-only">Back from snooze. </span>
+                    {m.sender && `${m.sender}: `}
+                    {m.text}
+                  </span>
+                </button>
+                {!compact && moreButton(c.id, `Options for the message from ${m.sender || c.name}`, m.id)}
+              </li>
+            ))}
+          </Fragment>
         ))}
-        {!visible.length && !compact && !searching && !scope && (
-          <li className="empty muted">{q ? "No chats match" : "Nothing here"}</li>
+        {listingAway &&
+          !compact &&
+          away.map(({ chat: c, message: m }) => (
+            <li
+              key={m.id}
+              className={menu?.message === m.id ? "menu-open" : ""}
+              onContextMenu={(e) => rowMenu(e, c.id, m.id)}
+            >
+              <button className="chat" onClick={() => onOpenMessage?.(c.id, m.id)}>
+                <span className="face">
+                  <Avatar client={client} mxc={roomAvatar(c.room)} name={c.name} />
+                </span>
+                <span className="chat-text">
+                  <span className="row">
+                    <span className="name">{c.name}</span>
+                    <span className="time snoozed-until" title={`Snoozed until ${snoozeWhen(m.until)}`}>
+                      <ClockIcon className="inline" size={12} aria-hidden="true" />
+                      <span className="sr-only">Snoozed until </span> {snoozeWhen(m.until)}
+                    </span>
+                  </span>
+                  <span className="row">
+                    <span className="preview">
+                      {m.sender && `${m.sender}: `}
+                      {m.text}
+                    </span>
+                  </span>
+                </span>
+              </button>
+              {moreButton(c.id, `Options for the message from ${m.sender || c.name}`, m.id)}
+            </li>
+          ))}
+        {!visible.length && !(listingAway && away.length) && !compact && !searching && !scope && (
+          <li className="empty muted">{q ? "No chats match" : listingAway ? "No snoozed messages" : "Nothing here"}</li>
         )}
         {unknown.map((note) => (
           <li key={note} className="empty muted">
@@ -508,19 +588,43 @@ export function ChatList(props: Props) {
         </Dropdown>
       )}
 
-      {menu?.snooze && onSnooze && snoozing.length > 0 && (
+      {menu?.snooze && onSnooze && target && menuMessage && (
         <SnoozeMenu
           anchor={menu.anchor}
           point={menu.point}
-          onPick={(until) => {
-            onSnooze(snoozing, until);
-            if (menu.id === null) clearPicked();
-          }}
+          onPick={(until) => onSnooze(target, menuMessage.id, until)}
           onClose={() => setMenu(null)}
         />
       )}
 
-      {menu && !menu.snooze && menuChat && (
+      {menu && !menu.snooze && target && menuMessage && (
+        <Dropdown
+          key={menuMessage.id}
+          anchor={menu.anchor}
+          point={menu.point}
+          label="Options for the snoozed message"
+          onClose={() => setMenu(null)}
+        >
+          {onSnooze && (
+            <button role="menuitem" data-stay onClick={() => setMenu({ ...menu, snooze: true })}>
+              {returned ? "Snooze again…" : "Change snooze time…"}
+            </button>
+          )}
+          {returned ? (
+            <button role="menuitem" onClick={() => void attempt(() => dismissSnooze(client, target.room, returned.id))}>
+              Remove reminder
+            </button>
+          ) : (
+            onSnooze && (
+              <button role="menuitem" onClick={() => onSnooze(target, menuMessage.id, null)}>
+                Unsnooze
+              </button>
+            )
+          )}
+        </Dropdown>
+      )}
+
+      {menu && menuChat && (
         <Dropdown
           key={menuChat.id}
           anchor={menu.anchor}
@@ -547,16 +651,6 @@ export function ChatList(props: Props) {
           <button role="menuitem" onClick={() => void act([menuChat], menuChat.muted ? "unmute" : "mute")}>
             {menuChat.muted ? "Unmute" : "Mute"}
           </button>
-          {onSnooze && !menuChat.failed && (
-            <button role="menuitem" data-stay onClick={() => setMenu({ ...menu, snooze: true })}>
-              {menuChat.snoozed ? "Change snooze time…" : "Snooze…"}
-            </button>
-          )}
-          {menuChat.snoozed && (
-            <button role="menuitem" onClick={() => void act([menuChat], "unsnooze")}>
-              Unsnooze
-            </button>
-          )}
           <button role="menuitem" onClick={() => void act([menuChat], menuChat.archived ? "unarchive" : "archive")}>
             {menuChat.archived ? "Unarchive" : "Archive"}
           </button>
@@ -578,7 +672,7 @@ export function ChatList(props: Props) {
         </Dropdown>
       )}
 
-      {menu && !menu.snooze && menu.id === null && picking && (
+      {menu && menu.id === null && picking && (
         <Dropdown key="selection" anchor={menu.anchor} label="Actions for selected chats" onClose={() => setMenu(null)}>
           {bulkButtons("menuitem")}
           <hr />
