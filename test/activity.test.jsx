@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// "Seen" notes and typing indicators.
+// Read receipts and typing indicators.
 import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { EventEmitter } from "node:events";
@@ -46,6 +46,7 @@ function fakeRoom({ events = [], people = ["alice"], read = {}, bot } = {}) {
     name: name[0].toUpperCase() + name.slice(1),
     membership: "join",
     typing: false,
+    getMxcAvatarUrl: () => undefined,
   }));
   const state = bot ? [{ getContent: () => ({ bridgebot: who(bot) }) }] : [];
   return {
@@ -84,36 +85,31 @@ const fakeClient = (ignored = []) =>
   });
 
 const notes = (room, client = fakeClient()) =>
-  Object.fromEntries([...seenNotes(client, room)].map(([id, note]) => [id, note.text]));
+  Object.fromEntries([...seenNotes(client, room)].map(([id, readers]) => [id, readers.map((m) => m.name)]));
 
 const history = [say("me", "$m1"), say("alice", "$a1"), say("me", "$m2"), say("me", "$m3")];
 
 test("each reader is noted under the latest of your messages they have read", () => {
   const room = fakeRoom({ events: history, people: ["alice", "bob"], read: { alice: "$m2", bob: "$a1" } });
-  expect(notes(room)).toEqual({ $m2: "Seen by Alice", $m1: "Seen by Bob" });
+  expect(notes(room)).toEqual({ $m2: ["Alice"], $m1: ["Bob"] });
 });
 
-test("with one other person the note is just Seen", () => {
-  expect(notes(fakeRoom({ events: history, read: { alice: "$m3" } }))).toEqual({ $m3: "Seen" });
-});
-
-test("a long list of readers is shortened", () => {
-  const room = fakeRoom({
-    events: history,
-    people: ["alice", "bob", "carol", "dan"],
-    read: { alice: "$m3", bob: "$m3", carol: "$m3", dan: "$m3" },
-  });
-  expect(seenNotes(fakeClient(), room).get("$m3")).toEqual({
-    text: "Seen by Alice, Bob and 2 others",
-    names: "Alice, Bob, Carol, Dan",
-  });
+test("readers show as pictures, named on hover, with the rest of a crowd counted", async () => {
+  const people = ["alice", "bob", "carol", "dan", "erin", "frank", "gail"];
+  const room = fakeRoom({ events: history, people, read: Object.fromEntries(people.map((p) => [p, "$m3"])) });
+  render(<RoomView client={fakeClient()} chat={{ room, name: "Plans", newDevices: [] }} version={1} />);
+  await act(async () => {});
+  const row = screen.getByRole("img", { name: "Seen by Alice, Bob, Carol, Dan, Erin, Frank, Gail" });
+  expect(row.title).toBe(row.getAttribute("aria-label"));
+  expect(row.querySelectorAll(".avatar")).toHaveLength(5);
+  expect(row.textContent).toBe("ABCDE+2");
 });
 
 test("no note once they have replied, nor for a message that has not gone yet", () => {
   const replied = [...history, say("alice", "$a2")];
   expect(notes(fakeRoom({ events: replied, read: { alice: "$a2" } }))).toEqual({});
   const sending = [...history, say("me", "$m4", { status: "sending" })];
-  expect(notes(fakeRoom({ events: sending, read: { alice: "$m4" } }))).toEqual({ $m3: "Seen" });
+  expect(notes(fakeRoom({ events: sending, read: { alice: "$m4" } }))).toEqual({ $m3: ["Alice"] });
 });
 
 test("bridge bots, blocked people and receipts outside the loaded history are left out", () => {
@@ -133,7 +129,7 @@ test("an account you point out counts as you: seen, not a reader, not typing", (
   expect(notes(room)).toEqual({});
 
   setOwnAccount(fakeClient(), who("phone"), true);
-  expect(notes(room)).toEqual({ $p1: "Seen" });
+  expect(notes(room)).toEqual({ $p1: ["Alice"] });
   room.members.forEach((m) => (m.typing = m.name === "Phone"));
   expect(typingText(fakeClient(), room)).toBe("");
 
@@ -229,7 +225,7 @@ test("This is me moves an account's messages to your side once you confirm, and 
   confirm.mockRestore();
 });
 
-test("Seen follows the SDK's own receipts, on a message sent from another app", () => {
+test("read receipts follow the SDK's own receipts, on a message sent from another app", () => {
   const client = Object.assign(fakeClient(), {
     getUserId: () => ME,
     supportsThreads: () => false,
@@ -286,12 +282,12 @@ test("the open chat shows both as they change", async () => {
   const view = (version) => <RoomView client={client} chat={{ room, name: "Alice", newDevices: [] }} version={version} />;
   const { rerender } = render(view(1));
   await act(async () => {});
-  expect(screen.queryByText("Seen")).toBeNull();
+  expect(screen.queryByRole("img", { name: /^Seen/ })).toBeNull();
   expect(screen.queryByRole("status")).toBeNull();
 
   room.read.alice = "$m1";
   rerender(view(2));
-  screen.getByText("Seen");
+  screen.getByRole("img", { name: "Seen by Alice" });
 
   // A redraw is all it takes: no member event, which the SDK can fail to send.
   room.members[1].typing = true;

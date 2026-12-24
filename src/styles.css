@@ -184,7 +184,8 @@ button.more:hover, button.more[aria-expanded=true] { background: var(--line); co
 .reactions button.on { background: var(--on); border-color: var(--accent); }
 /* One that can't be sent from here is as easy to see. It just doesn't respond. */
 .reactions button:disabled { opacity: 1; }
-.seen { margin-top: 2px; text-align: right; }
+.seen { display: flex; justify-content: flex-end; align-items: center; gap: 3px; margin-top: 3px; }
+.seen .avatar { width: 16px; height: 16px; font-size: 9px; }
 /* Lined up with other people's bubbles, past the avatar gutter. */
 .timeline > .typing { flex: none; margin-top: 12px; padding-left: 46px; }
 /* Actions open beside the bubble, and slide back over it only when the space beside it is too narrow. */

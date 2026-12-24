@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { EventStatus, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { EventStatus, type MatrixClient, type MatrixEvent, type Room, type RoomMember } from "matrix-js-sdk";
 import { contentOf, plainBody, safeHtml } from "../content";
 import { keepRecent, plain } from "../emoji";
 import { CryptoEvent, DecryptionFailureCode, EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
@@ -27,7 +27,7 @@ interface Props {
   event: MatrixEvent;
   grouped: boolean;
   /** Who has read up to here, for your own messages. */
-  seen?: { text: string; names: string };
+  seen?: RoomMember[];
   onReply: () => void;
   onEdit: () => void;
   onError: (message: string) => void;
@@ -225,6 +225,19 @@ export function Shield({ client, event, covered }: ShieldProps) {
   }
   const why = reasons[shield.reason ?? EventShieldReason.UNKNOWN] ?? "Unable to verify sender";
   return warning(why);
+}
+
+/** The pictures of those who have read this far, with their names on hover. */
+function Readers({ client, readers }: { client: MatrixClient; readers: RoomMember[] }) {
+  const label = `Seen by ${readers.map((m) => m.name).join(", ")}`;
+  return (
+    <div className="seen muted small" role="img" aria-label={label} title={label}>
+      {readers.slice(0, 5).map((m) => (
+        <Avatar key={m.userId} client={client} mxc={m.getMxcAvatarUrl()} name={m.name} />
+      ))}
+      {readers.length > 5 && `+${readers.length - 5}`}
+    </div>
+  );
 }
 
 export function Message(props: Props) {
@@ -454,11 +467,7 @@ export function Message(props: Props) {
             ))}
           </div>
         )}
-        {seenBy && (
-          <div className="seen muted small" title={seenBy.names}>
-            {seenBy.text}
-          </div>
-        )}
+        {seenBy && <Readers client={client} readers={seenBy} />}
       </div>
     </div>
   );

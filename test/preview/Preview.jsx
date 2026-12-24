@@ -87,6 +87,7 @@ function chat(name, events, { members = 2, bridge, bridgebot, tags = {}, unread 
         name: NAMES[`@${who}:test`],
         membership: "join",
         typing: typing.includes(who),
+        getMxcAvatarUrl: () => (who === "alice" ? "mxc://test/alice" : undefined),
       })),
     getMember: (id) => (id !== ME && NAMES[id] ? { name: NAMES[id] } : null),
     getEventReadUpTo: (userId) => read[userId.slice(1, -":test".length)] ?? null,

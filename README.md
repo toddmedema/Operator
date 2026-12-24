@@ -37,7 +37,7 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   keeps for you, or, on Google Voice, under the bridge's bot, unless the bridge has
   [double puppeting](https://docs.mau.fi/bridges/general/double-puppeting.html) on.
   Point at one of those messages and pick **This is me**, once for each network. From then on they sit on your side,
-  show "Seen", and don't make the chat unread. A bot's notices, such as one saying a message didn't go through, stay
+  show who has seen them, and don't make the chat unread. A bot's notices, such as one saying a message didn't go through, stay
   the bot's. **Not me** undoes it. It's kept only in this browser, is lost when you sign out, and is never guessed from
   a name, which anyone can copy.
 - Every invite is accepted automatically, once the server has confirmed it is still open.
@@ -145,7 +145,7 @@ verifying *other* users, desktop notifications.
   signing in, it opens by itself and sends them a read receipt.
 - With two chats open, both are marked read as messages arrive, even while you're looking at only one of them.
 - As in Element, others see how far you have read (an open chat counts) and that you are typing a new
-  message. You see theirs: "Seen" under your latest message they have read, and "… is typing". Neither is
+  message. You see theirs: their picture under your latest message they have read, and "… is typing". Neither is
   end-to-end encrypted, even in encrypted chats. The homeserver, and any bridge, sees them.
 - Warnings shown: unverified or unknown sender devices, unencrypted messages in encrypted chats,
   and changed user identities.

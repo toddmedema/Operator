@@ -1,4 +1,4 @@
-import { EventTimeline, KnownMembership, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { EventTimeline, KnownMembership, type MatrixClient, type MatrixEvent, type Room, type RoomMember } from "matrix-js-sdk";
 import { failedInvites } from "./matrix";
 import { botsIn, isBlockedChat, isNewContact, markKnown, record } from "./contacts";
 import { markDevicesKnown, type NewDevice } from "./senders";
@@ -203,11 +203,10 @@ export const list = (names: string[]) => {
 };
 
 /**
- * The "Seen" notes under your messages, by message ID. Each person counts under the latest of
+ * Who to show as having seen your messages, by message ID. Each person counts under the latest of
  * yours they have read, unless they have written since: the reply already shows it.
  */
-export function seenNotes(client: MatrixClient, room: Room): Map<string, { text: string; names: string }> {
-  const me = client.getSafeUserId();
+export function seenNotes(client: MatrixClient, room: Room): Map<string, RoomMember[]> {
   const own = myIds(client);
   const events = room.getLiveTimeline().getEvents();
   const position = new Map<string, number>();
@@ -225,28 +224,18 @@ export function seenNotes(client: MatrixClient, room: Room): Map<string, { text:
 
   // Bridge bots mark everything read, which says nothing about the person.
   const bots = botsIn(room);
-  const readers = new Map<string, string[]>();
-  for (const { userId, name, membership } of room.getMembers()) {
+  const readers = new Map<string, RoomMember[]>();
+  for (const member of room.getMembers()) {
+    const { userId, membership } = member;
     if (membership !== KnownMembership.Join || own.has(userId) || bots.has(userId) || client.isUserIgnored(userId))
       continue;
     const upTo = position.get(room.getEventReadUpTo(userId) ?? "");
     const seen = upTo === undefined ? -1 : mine[upTo];
     if (seen < 0 || (spoke.get(userId) ?? -1) > seen) continue;
     const id = events[seen].getId()!;
-    readers.set(id, [...(readers.get(id) ?? []), name]);
+    readers.set(id, [...(readers.get(id) ?? []), member]);
   }
-
-  // Neither bots nor your accounts on other networks make it a group.
-  const extras = [...new Set([...bots, ...own])].filter(
-    (id) => id !== me && room.getMember(id)?.membership === KnownMembership.Join,
-  );
-  const oneToOne = room.getJoinedMemberCount() - extras.length <= 2;
-  return new Map(
-    [...readers].map(([id, names]) => [
-      id,
-      { text: oneToOne ? "Seen" : `Seen by ${list(names)}`, names: names.join(", ") },
-    ]),
-  );
+  return readers;
 }
 
 /** Who is writing in this chat, as a sentence, or "" when nobody is. */
