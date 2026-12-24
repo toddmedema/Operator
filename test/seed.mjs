@@ -29,7 +29,7 @@ async function session(username) {
 }
 
 const encryption = { type: "m.room.encryption", state_key: "", content: { algorithm: "m.megolm.v1.aes-sha2" } };
-const bridge = (name) => ({ type: "m.bridge", state_key: "test", content: { protocol: { id: name.toLowerCase(), displayname: name } } });
+const bridge = (name, id = name.toLowerCase()) => ({ type: "m.bridge", state_key: "test", content: { protocol: { id, displayname: name } } });
 const text = (body) => ({ msgtype: "m.text", body });
 
 async function room(from, to, opts) {
@@ -55,7 +55,7 @@ if (mode === "setup") {
   const secret = await room(friend, me, { name: "Encrypted history", initial_state: [encryption] });
   await join(secret);
   await friend.sendMessage(secret, text("This was sent encrypted before the web app signed in"));
-  const gv = await room(friend, me, { name: "Mom (+1 555 0100)", initial_state: [bridge("Google Voice")] });
+  const gv = await room(friend, me, { name: "Mom (+1 555 0100)", initial_state: [bridge("Google Voice", "gvoice")] });
   await join(gv);
   await friend.sendMessage(gv, text("Call me when you can"));
   await friend.createRoom({ invite: [me], name: "My Space", creation_content: { type: "m.space" } });

@@ -3,7 +3,8 @@ import type { MatrixClient, MatrixEvent, Room } from "matrix-js-sdk";
 import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api";
 import { isMine, myIds } from "../own";
 import { knownRevision, onKnownChange, type NewDevice } from "../senders";
-import { foldTapbacks, isGoogleVoice, tapbackOf, type Folded } from "../tapbacks";
+import { bridgeSupport } from "../bridges";
+import { foldTapbacks, tapbackOf, type Folded } from "../tapbacks";
 import { shieldWarning, trustOf, type Trust } from "./Message";
 
 /** What the crypto says of each encrypted one of these messages, by ID. */
@@ -47,7 +48,7 @@ export function useTapbacks(
 ): Folded {
   useSyncExternalStore(onKnownChange, knownRevision);
   const mine = myIds(client);
-  const texts = isGoogleVoice(room)
+  const texts = bridgeSupport(room).reactionTexts
     ? events.filter((e) => tapbackOf(e) && !isMine(room, e, mine) && !keep(e))
     : [];
   const trust = useTrust(client, texts);

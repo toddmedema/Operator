@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { EventEmitter } from "node:events";
 import { buildChats, seenNotes, typingText } from "../src/chats";
-import { myIds, setOwnAccount } from "../src/own";
+import { myIds, setOwnAccount, unclaimedNetwork } from "../src/own";
 import { MatrixEvent, Room, ReceiptType } from "matrix-js-sdk";
 import { RoomView } from "../src/ui/RoomView";
 
@@ -78,6 +78,7 @@ const fakeClient = (ignored = []) =>
     getSafeUserId: () => ME,
     isUserIgnored: (id) => ignored.includes(id),
     getRoom: () => undefined,
+    getVisibleRooms: () => [],
     getCrypto: () => ({ isEncryptionEnabledInRoom: async () => false }),
     scrollback: vi.fn(async () => {}),
     sendMessage: vi.fn(async () => {}),
@@ -174,8 +175,8 @@ test("a bridge bot you claim is you, but not when it posts a notice", async () =
   const { container, rerender } = render(view());
   await act(async () => {});
 
-  // Alice's message comes first, then the bot's.
-  fireEvent.click(screen.getAllByRole("button", { name: "This is me" })[1]);
+  fireEvent.click(screen.getByRole("button", { name: "3 members" }));
+  fireEvent.click(screen.getByRole("button", { name: "This is me: @bot:test" }));
   expect(window.confirm.mock.calls[0][0]).toContain("other than notices");
   expect(buildChats(client)[0]).toMatchObject({ unread: false, preview: "You: $p1" });
 
@@ -186,43 +187,158 @@ test("a bridge bot you claim is you, but not when it posts a notice", async () =
     true,
     false,
   ]);
-  // Grouping would hide that the notice is the bridge talking, and there is nothing to claim on it.
+  // Grouping would hide that the notice is the bridge talking.
   expect(container.querySelectorAll(".message.grouped")).toHaveLength(0);
-  expect(screen.queryAllByRole("button", { name: "This is me" })).toHaveLength(1);
   expect(buildChats(client)[0]).toMatchObject({ unread: true, count: 1, preview: "@bot:test: Not delivered" });
   window.confirm.mockRestore();
 });
 
-test("This is me moves an account's messages to your side once you confirm, and Not me undoes it", async () => {
-  const client = fakeClient();
-  const room = fakeRoom({ events: [say("phone", "$p1")], people: ["phone"] });
-  room.getLiveTimeline().getState = () => undefined;
-  const bridge = { getStateEvents: (type) => (type === "m.bridge" ? [{ getContent: () => ({}) }] : []) };
+/** A chat with `people` in it that a bridge says is on `network`. */
+function bridgedRoom(people, { events = [], name = "WhatsApp", roomId = "!room" } = {}) {
+  const room = fakeRoom({ events, people });
+  const bridge = [{ getContent: () => ({ protocol: { displayname: name } }) }];
   const timeline = room.getLiveTimeline();
-  room.getLiveTimeline = () => ({ ...timeline, getState: () => bridge });
-  const event = room.getLiveTimeline().getEvents()[0];
-  event.getId = () => "$p1";
-  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
-  let version = 1;
-  const view = () => <RoomView client={client} chat={{ room, name: "Alice", newDevices: [] }} version={version++} />;
-  const { container, rerender } = render(view());
-  await act(async () => {});
-  const mine = () => !!container.querySelector(".message.mine");
+  room.getLiveTimeline = () => ({
+    ...timeline,
+    getState: () => ({ getStateEvents: (type) => (type === "m.bridge" ? bridge : []) }),
+  });
+  return Object.assign(room, { roomId });
+}
 
-  fireEvent.click(screen.getByRole("button", { name: "This is me" }));
+/** The chat as shown, redrawn as the app would after a claim. */
+async function open(room, client = fakeClient(), chat = {}) {
+  let version = 1;
+  const view = () => <RoomView client={client} chat={{ room, name: "Alice", newDevices: [], ...chat }} version={version++} />;
+  const shown = render(view());
+  await act(async () => {});
+  return { ...shown, redraw: () => shown.rerender(view()) };
+}
+
+const button = (name) => screen.queryByRole("button", { name });
+const press = (name) => fireEvent.click(screen.getByRole("button", { name }));
+const list = () => screen.queryByRole("dialog", { name: "Members" });
+const banner = () => screen.queryByText(/Which member is you/);
+
+test("This is me in the member list moves an account's messages to your side, and Not me undoes it", async () => {
+  const client = fakeClient();
+  const event = say("phone", "$p1");
+  const room = bridgedRoom(["phone"], { events: [event] });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+  const { container, redraw } = await open(room, client);
+  const mine = () => !!container.querySelector(".message.mine");
+  // Messages themselves offer neither.
+  expect(button(/This is me|Not me/)).toBeNull();
+
+  press("2 members");
+  // Your own account has nothing to claim.
+  expect(button(`This is me: ${ME}`)).toBeNull();
+  press(`This is me: ${who("phone")}`);
   expect([...myIds(client)]).toEqual([ME]);
-  fireEvent.click(screen.getByRole("button", { name: "This is me" }));
-  rerender(view());
+  press(`This is me: ${who("phone")}`);
+  redraw();
   expect(confirm.mock.calls[0][0]).toContain(who("phone"));
   expect(mine()).toBe(true);
+  // The list stays up to show what changed.
+  expect(list()).not.toBeNull();
   // Yours to look at, but it was not sent by this account, so it can't be changed from here.
-  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  expect(button("Edit")).toBeNull();
+  expect(button("Delete")).toBeNull();
+  expect(button(/^(This is me|Not me)$/)).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "Not me" }));
-  rerender(view());
+  press(`Not me: ${who("phone")}`);
+  redraw();
   expect(mine()).toBe(false);
   confirm.mockRestore();
+});
+
+test("a chat with no bridge lists its members with nothing to claim", async () => {
+  await open(fakeRoom({ people: ["alice"] }));
+  press("2 members");
+  expect(list().textContent).toContain(who("alice"));
+  expect(button(/This is me|Not me/)).toBeNull();
+});
+
+test("a bar asks which member is you until you say, once for each network", async () => {
+  const client = fakeClient();
+  const room = bridgedRoom(["alice", "phone"]);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const { redraw } = await open(room, client);
+  expect(banner().textContent).toContain("WhatsApp");
+  press("Choose…");
+  expect(list()).not.toBeNull();
+  press(`This is me: ${who("phone")}`);
+  redraw();
+  expect(banner()).toBeNull();
+
+  // Nor in a chat on that network which the account isn't in, though another network still asks.
+  const other = bridgedRoom(["bob"], { roomId: "!other" });
+  expect(unclaimedNetwork(client, other)).toBeNull();
+  expect(unclaimedNetwork(client, bridgedRoom(["bob"], { name: "Signal" }))).toBe("Signal");
+
+  press(`Not me: ${who("phone")}`);
+  redraw();
+  expect(banner()).not.toBeNull();
+  confirm.mockRestore();
+});
+
+test("an account claimed before networks were noted is found among the other chats", () => {
+  localStorage.setItem(`tm-own-accounts:${ME}`, JSON.stringify([who("phone")]));
+  const client = Object.assign(fakeClient(), { getVisibleRooms: () => [bridgedRoom(["phone"])] });
+  expect(unclaimedNetwork(client, bridgedRoom(["bob"]))).toBeNull();
+  expect(unclaimedNetwork(client, bridgedRoom(["bob"], { name: "Signal" }))).toBe("Signal");
+});
+
+test("Don't ask again puts the bar away for that network, and the list still offers", async () => {
+  const room = bridgedRoom(["phone"]);
+  const { redraw } = await open(room);
+  press("Don’t ask again");
+  redraw();
+  expect(banner()).toBeNull();
+  press("2 members");
+  expect(button(`This is me: ${who("phone")}`)).not.toBeNull();
+});
+
+test("a stranger's chat isn't asked about", async () => {
+  await open(bridgedRoom(["phone"]), fakeClient(), { isNew: true });
+  expect(banner()).toBeNull();
+});
+
+test("resting the pointer on the count opens the list, without taking the cursor, until it leaves", async () => {
+  await open(bridgedRoom(["phone"]));
+  vi.useFakeTimers();
+  const count = screen.getByRole("button", { name: "2 members" });
+  const box = screen.getByRole("textbox", { name: "Message" });
+  box.focus();
+  const wait = (ms) => act(() => void vi.advanceTimersByTime(ms));
+  const mouse = { pointerType: "mouse" };
+
+  // Passing over it does nothing.
+  fireEvent.pointerEnter(count, mouse);
+  wait(100);
+  fireEvent.pointerLeave(count, mouse);
+  wait(1000);
+  expect(list()).toBeNull();
+
+  fireEvent.pointerEnter(count, mouse);
+  wait(300);
+  expect(list()).not.toBeNull();
+  expect(document.activeElement).toBe(box);
+  // Moving from the count into the list keeps it up.
+  fireEvent.pointerLeave(count, mouse);
+  fireEvent.pointerEnter(list().firstChild, mouse);
+  wait(1000);
+  expect(list()).not.toBeNull();
+  fireEvent.pointerLeave(list().firstChild, mouse);
+  wait(400);
+  expect(list()).toBeNull();
+
+  // Clicking keeps it, so the pointer can wander.
+  fireEvent.click(count, { detail: 1 });
+  fireEvent.pointerLeave(count, mouse);
+  wait(1000);
+  expect(list()).not.toBeNull();
+  fireEvent.keyDown(box, { key: "Escape" });
+  expect(list()).toBeNull();
 });
 
 test("read receipts follow the SDK's own receipts, on a message sent from another app", () => {

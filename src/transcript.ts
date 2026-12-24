@@ -10,12 +10,13 @@ import {
   type MatrixClient,
   type Room,
 } from "matrix-js-sdk";
+import { bridgeSupport } from "./bridges";
 import { contentOf, stripReplyFallback } from "./content";
 import { patiently } from "./history";
 import { dropHistory, readHistory, savedRooms, writeHistory, type Entry } from "./saved";
 import { myIds, wroteAs } from "./own";
 import { fold } from "./search";
-import { cutStart, isGoogleVoice, parseTapback, tidy } from "./tapbacks";
+import { cutStart, parseTapback, tidy } from "./tapbacks";
 
 export interface Line {
   eventId: string;
@@ -216,7 +217,7 @@ export class Transcript {
    */
   private withoutTapbacks(lines: Line[]): Line[] {
     const room = this.client.getRoom?.(this.roomId);
-    if (!room || !isGoogleVoice(room)) return lines;
+    if (!room || !bridgeSupport(room).reactionTexts) return lines;
     const mine = myIds(this.client);
     const encrypted = room.hasEncryptionStateEvent();
     // When each thing was first said, gathered only if something here quotes.

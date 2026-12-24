@@ -36,10 +36,12 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
 - What you send from another app, such as WhatsApp on your phone, reaches a bridged chat under an account the bridge
   keeps for you, or, on Google Voice, under the bridge's bot, unless the bridge has
   [double puppeting](https://docs.mau.fi/bridges/general/double-puppeting.html) on.
-  Point at one of those messages and pick **This is me**, once for each network. From then on they sit on your side,
-  show who has seen them, and don't make the chat unread. A bot's notices, such as one saying a message didn't go through, stay
-  the bot's. **Not me** undoes it. It's kept only in this browser, is lost when you sign out, and is never guessed from
-  a name, which anyone can copy.
+  A bar in a bridged chat asks which member is you until you've picked one on that network, or pressed **Don't ask
+  again** for it. It isn't shown in a chat marked "New". Rest the pointer on the member count in the chat's top bar, or
+  click it, to list the members with their IDs, and press **This is me**, once for each network. From then on those
+  messages sit on your side, show who has seen them, and don't make the chat unread. A bot's notices, such as one saying
+  a message didn't go through, stay the bot's. **Not me**, in the same list, undoes it. It's kept only in this browser,
+  is lost when you sign out, and is never guessed from a name, which anyone can copy.
 - On Google Voice, an iPhone's reaction arrives as a text, such as `Liked “See you”`. It's shown as a reaction on the
   latest earlier message with those words, not as a message of its own, and the chat list and search follow suit.
   A later one from the same person takes its place, and `Removed a like from “See you”` takes it back. `Liked an image`
@@ -108,7 +110,8 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
 - Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive,
   rename, mark trusted, leave. Shift-click or Ctrl/⌘-click chats to select several and do any of these but rename to all
   of them. Leaving always asks first, for one chat or many.
-- Right-click a message, or point at it for buttons, to react, reply, edit and so on. A picture's menu can also copy
+- Right-click a message, or point at it for buttons, to react, reply, edit and so on. Google Voice chats offer no
+  reacting, since its bridge can’t pass a reaction on. A picture's menu can also copy
   or save it. Links, video and audio, selected words and Shift-right-click get your browser's own menu.
 - Snooze a message, from the clock button or that menu, until later today, tomorrow, the weekend, next week or a time you
   pick. It stays in the chat, marked **Snoozed until**, and **Undo** appears for a few seconds. When the time comes, its
@@ -116,7 +119,7 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   among those around it. The row goes once you've looked and moved on (to another row or chat, or to
   **Jump to latest**); opening the chat alone leaves it. Its menu can snooze it again or remove it, as can
   **Back from snooze** under the message, and archiving the chat removes it too.
-  A message from an archived or muted chat is listed like any other. **Snoozed**, under ⋯, lists the messages still
+  A message from an archived or muted chat is listed like any other. **Snoozed** lists the messages still
   away, the next one back first, and there you can change the time or **Unsnooze**. Other apps such as Element don't
   show snoozes or act on them. Nothing runs at that time: the app shows the message whenever it's next open.
 - Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
@@ -124,8 +127,8 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   Archived chats stay archived when new messages arrive.
 - The browser tab's title and icon show how many chats are unread, leaving out muted and archived ones. A chat with a
   message back from snooze counts, muted or archived too.
-- The chat list has **All** and **Unread** tabs. Snoozed messages, archived chats and blocked people are behind the ⋯
-  beside them. So is a filter for each bridged network your unarchived chats name, such as WhatsApp or Google Voice, so a new
+- The chat list has **All** and **Unread** tabs, and a **Snoozed** tab while any message is snoozed. Archived chats and
+  blocked people are behind the ⋯ beside them, as is **Snoozed** when there's nothing in it. So is a filter for each bridged network your unarchived chats name, such as WhatsApp or Google Voice, so a new
   bridge gets one by itself.
 - Custom names are kept only in this browser and are lost when you sign out.
 - Chats started by someone else's invite show a "New" chip before the message preview (and an icon in the chat header) until you send a new message or mark them as trusted.

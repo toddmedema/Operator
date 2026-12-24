@@ -128,6 +128,7 @@ test("a reaction to a picture goes to the latest one the reactor didn't send", (
 });
 
 function setup(events, { network = "Google Voice", encrypted = false, reason, snoozed } = {}) {
+  const id = network === "Google Voice" ? "gvoice" : network.toLowerCase();
   const room = {
     roomId: "!r",
     name: "Gus",
@@ -140,7 +141,7 @@ function setup(events, { network = "Google Voice", encrypted = false, reason, sn
       getPaginationToken: () => null,
       getState: () => ({
         getStateEvents: (type) =>
-          type === "m.bridge" ? [{ getContent: () => ({ protocol: { displayname: network } }) }] : [],
+          type === "m.bridge" ? [{ getContent: () => ({ protocol: { id, displayname: network } }) }] : [],
       }),
     }),
     getUnreadNotificationCount: () => 0,

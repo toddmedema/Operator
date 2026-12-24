@@ -1,7 +1,7 @@
 // An iPhone sends a reaction to anyone outside iMessage as a text, such as Liked “See you”, and Google
-// Voice passes it on as it is. Here such a text is drawn as a reaction on the message it quotes. Only
-// what is drawn changes: nothing is sent or deleted.
-import type { MatrixEvent, Room } from "matrix-js-sdk";
+// Voice passes it on as it is. In a chat bridged that way, such a text is drawn as a reaction on the
+// message it quotes. Only what is drawn changes: nothing is sent or deleted.
+import type { MatrixEvent } from "matrix-js-sdk";
 import { contentOf, plainBody } from "./content";
 import { plain } from "./emoji";
 
@@ -51,17 +51,6 @@ export function parseTapback(body: string): Tapback | null {
     return emoji ? { emoji, removed, quote, attachment } : null;
   }
   return null;
-}
-
-/** Whether a bridge says this is a Google Voice chat, which is where reactions arrive as texts. */
-export function isGoogleVoice(room: Room): boolean {
-  const state = room.getLiveTimeline?.().getState?.("f" as any);
-  return ["m.bridge", "uk.half-shot.bridge"].some((type) =>
-    state?.getStateEvents(type)?.some((event) => {
-      const protocol = event.getContent().protocol;
-      return protocol?.id === "gvoice" || protocol?.displayname === "Google Voice";
-    }),
-  );
 }
 
 /** The reaction a message stands for, if it's a text that is one. */

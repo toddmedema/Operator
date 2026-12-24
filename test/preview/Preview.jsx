@@ -65,8 +65,25 @@ const bridged = (who, body) =>
     isEncrypted: () => true,
   });
 
-function chat(name, events, { members = 2, bridge, bridgebot, tags = {}, unread = 0, data = {}, reactions = {}, encrypted = false, people = [], read = {}, typing = [] } = {}) {
-  const state = bridge ? [{ getContent: () => ({ protocol: { displayname: bridge }, bridgebot }) }] : [];
+function chat(name, events, { bridge, bridgebot, tags = {}, unread = 0, data = {}, reactions = {}, encrypted = false, people = [], read = {}, typing = [] } = {}) {
+  const id = bridge === "Google Voice" ? "gvoice" : undefined;
+  const state = bridge ? [{ getContent: () => ({ protocol: { id, displayname: bridge }, bridgebot }) }] : [];
+  // Whoever has written, read or is writing, and the bridge's bot.
+  const present = [
+    ...new Set([
+      ME,
+      ...events.map((e) => e.getSender()),
+      ...[...Object.keys(read), ...typing].map((who) => `@${who}:test`),
+      ...(bridgebot ? [bridgebot] : []),
+    ]),
+  ];
+  const member = (userId) => ({
+    userId,
+    name: NAMES[userId] ?? userId,
+    membership: "join",
+    typing: typing.includes(userId.slice(1, -":test".length)),
+    getMxcAvatarUrl: () => (userId === "@alice:test" ? "mxc://test/alice" : undefined),
+  });
   return {
     roomId: `!${name}`,
     name,
@@ -82,18 +99,10 @@ function chat(name, events, { members = 2, bridge, bridgebot, tags = {}, unread 
     }),
     getUnreadNotificationCount: (kind) => (kind ? 0 : unread),
     getLastActiveTimestamp: () => 0,
-    getJoinedMemberCount: () => members,
+    getJoinedMemberCount: () => present.length,
     getInvitedMemberCount: () => 0,
-    // Anyone who has read something or is writing. `read` is who → the event they're up to.
-    getMembers: () =>
-      [...new Set([...Object.keys(read), ...typing])].map((who) => ({
-        userId: `@${who}:test`,
-        name: NAMES[`@${who}:test`],
-        membership: "join",
-        typing: typing.includes(who),
-        getMxcAvatarUrl: () => (who === "alice" ? "mxc://test/alice" : undefined),
-      })),
-    getMember: (id) => (id !== ME && NAMES[id] ? { name: NAMES[id] } : null),
+    getMembers: () => present.map(member),
+    getMember: (id) => (id !== ME && present.includes(id) ? member(id) : null),
     getEventReadUpTo: (userId) => read[userId.slice(1, -":test".length)] ?? null,
     getEncryptionTargetMembers: async () => people.map((userId) => ({ userId, membership: "join" })),
     hasEncryptionStateEvent: () => encrypted,
@@ -172,7 +181,7 @@ const rooms = [
       ...Array.from({ length: 40 }, (_, i) => say(["bob", "carol", "me"][Math.floor(i / 3) % 3], `Plan number ${i + 1}`)),
       (noon = say("me", "Shall we say noon?")),
     ],
-    { members: 4, bridge: "WhatsApp", unread: 3, read: { bob: noon.getId(), carol: noon.getId() } },
+    { bridge: "WhatsApp", unread: 3, read: { bob: noon.getId(), carol: noon.getId() } },
   ),
   chat("Bob Sample", [say("bob", "Hi, is this the right number?")], {
     bridge: "Google Voice",

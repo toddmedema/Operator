@@ -254,9 +254,10 @@ test("right-click a message to snooze it; it returns under its chat, and goes on
   expect(screen.queryByRole("menu")).toBeNull();
   expect(reminders()).toEqual([]);
 
-  // Away, it's listed under Snoozed.
-  fireEvent.click(screen.getByLabelText("More filters"));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Snoozed (1)" }));
+  // Away, it's listed under Snoozed, which is now a tab beside Unread.
+  const tabs = () => [...document.querySelectorAll(".tabs button")].map((b) => b.textContent);
+  expect(tabs()).toEqual(["All", "Unread", "Snoozed (1)", ""]);
+  fireEvent.click(screen.getByRole("button", { name: "Snoozed (1)" }));
   expect(chatRow("Alice Example").textContent).toContain(words);
   fireEvent.click(screen.getByRole("button", { name: "All" }));
 
