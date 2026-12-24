@@ -164,7 +164,6 @@ export function Members({ client, room, button, onError }: Props) {
               if (!open.pinned) setOpen({ ...open, pinned: true });
             }}
           >
-            {bridged && <p className="muted small">Whatever an account you mark sends shows as yours, in every chat.</p>}
             {listed().map(row)}
           </div>
         </Dropdown>
