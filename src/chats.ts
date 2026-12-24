@@ -2,7 +2,9 @@ import { EventTimeline, KnownMembership, type MatrixClient, type MatrixEvent, ty
 import { failedInvites } from "./matrix";
 import { botsIn, isBlockedChat, isNewContact, markKnown, record } from "./contacts";
 import { markDevicesKnown, type NewDevice } from "./senders";
+import { bridgeSupport } from "./bridges";
 import { isBridged, isMine, myIds, network } from "./own";
+import { tapbackPreview } from "./tapbacks";
 import { plainBody } from "./content";
 import { dismissSnooze, snoozedIn } from "./reminders";
 
@@ -189,7 +191,9 @@ export function buildChats(
     let preview = failed ? `Could not join: ${failed}` : "";
     if (latest) {
       const sender = yours ? "You" : (latest.sender?.name ?? from!);
-      preview = `${sender}: ${latest.isRedacted() ? "Message deleted" : plainBody(latest)}`;
+      // A reaction sent as a text reads as one.
+      const reaction = !yours && bridgeSupport(room).reactionTexts && tapbackPreview(latest);
+      preview = `${sender}: ${latest.isRedacted() ? "Message deleted" : reaction || plainBody(latest)}`;
     }
 
     chats.push({

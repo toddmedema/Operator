@@ -1,13 +1,14 @@
 // The real signed-in screen over invented data, for checking layout without a server.
 // Actions such as send, pin or leave do nothing. Snoozing works, until the page is reloaded. Open it with
-// ?snoozed to start with some messages snoozed and some come back.
+// ?snoozed to start with some messages snoozed and some come back, or ?reactions to add a Google Voice
+// chat whose reactions arrived as texts.
 import { Main } from "../../src/ui/Main";
 import { EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
 import { NEW_CONTACT } from "../../src/contacts";
 import { SNOOZED } from "../../src/reminders";
 
 const ME = "@me:test";
-const NAMES = { [ME]: "Me", "@alice:test": "Alice Example", "@bob:test": "Bob Sample", "@carol:test": "Carol Placeholder", "@dana:test": "Dana Demo", "@myphone:test": "Me (WA)", "@whatsappbot:test": "WhatsApp bridge bot" };
+const NAMES = { [ME]: "Me", "@alice:test": "Alice Example", "@bob:test": "Bob Sample", "@carol:test": "Carol Placeholder", "@dana:test": "Dana Demo", "@erin:test": "Erin Texting", "@myphone:test": "Me (WA)", "@whatsappbot:test": "WhatsApp bridge bot" };
 const start = Date.now() - 2 * 24 * 60 * 60_000;
 let count = 0;
 
@@ -136,6 +137,20 @@ const album = () => [
   ),
   shared("alice", "m.video", "waves.mp4", { thumbnail_url: "mxc://test/waves-still" }),
 ];
+// An iPhone's reactions, as Google Voice passes them on: texts that quote what they react to. The last
+// two quote nothing here, one in words and one in a picture, so they stay messages.
+const reacted = () => [
+  say("me", "Dinner at seven?"),
+  say("me", { msgtype: "m.image", body: "menu.png", url: "mxc://test/menu", info: { size: 1000, w: 320, h: 200 } }),
+  say("me", "I can pick you up on the way"),
+  say("erin", "Liked “Dinner at seven?”"),
+  say("erin", "Loved an image"),
+  say("erin", "Questioned “I can pick you up on the way”"),
+  say("erin", "Liked “Something sent before this chat began”"),
+  say("erin", "Laughed at a movie"),
+  say("me", "See you then"),
+  say("erin", "Reacted 🎉 to “See you then”"),
+];
 // Made when used, so they land after what comes before them.
 let last, noon, fromPhone;
 const rooms = [
@@ -227,6 +242,8 @@ const rooms = [
     tags: { "m.lowpriority": {} },
   }),
 ];
+
+if (location.search.includes("reactions")) rooms.unshift(chat("Erin Texting", reacted(), { bridge: "Google Voice" }));
 
 if (location.search.includes("snoozed")) {
   const hour = 60 * 60_000;

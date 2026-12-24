@@ -34,6 +34,7 @@ import { History } from "./History";
 import { FileDrop, type Dropped } from "./FileDrop";
 import { Members } from "./Members";
 import { Message } from "./Message";
+import { useTapbacks } from "./useTapbacks";
 import { DeviceNote } from "./DeviceNote";
 import { Rows } from "./Rows";
 import { Staged } from "./Staged";
@@ -124,6 +125,10 @@ export function RoomView(props: Props) {
   // By message ID, when each snoozed one comes back, and which ones have.
   const snoozed = new Map(chat.snoozes?.away.map((m) => [m.id, m.until]));
   const returned = new Set(chat.snoozes?.back.map((m) => m.id));
+  // Reactions that arrived as texts are drawn on what they react to. One you snoozed stays a message.
+  const { shown, reactions: texted } = useTapbacks(client, room, events, chat.newDevices, (e) =>
+    snoozed.has(e.getId()!) || returned.has(e.getId()!),
+  );
   const snoozing = onSnooze && ((event: MatrixEvent) => (until: number | null) => onSnooze(event.getId()!, until));
   useSyncExternalStore(onOutgoingChange, outgoingRevision);
   // Read on each redraw, which every sync causes. The SDK's typing event is not reliable: after a
@@ -570,7 +575,7 @@ export function RoomView(props: Props) {
                 {loadingOlder ? "Loading…" : "Load older messages"}
               </button>
             )}
-            <Rows events={withOutgoing(room.roomId, events)} mine={(event) => isMine(room, event, myIds(client))}>
+            <Rows events={withOutgoing(room.roomId, shown)} mine={(event) => isMine(room, event, myIds(client))}>
               {(event, grouped) => (
                 <Message
                   client={client}
@@ -579,6 +584,7 @@ export function RoomView(props: Props) {
                   grouped={grouped}
                   onReply={() => reply(event)}
                   seen={seen.get(event.getId()!)}
+                  texted={texted.get(event.getId()!)}
                   covered={chat.newDevices}
                   onEdit={() => {
                     noticeTyping(false);

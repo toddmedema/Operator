@@ -26,6 +26,7 @@ import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { canShow, drawnBox, fileSize, noteLoaded, objectUrl, pictureSize, useMedia } from "../media";
 import { outgoingFile } from "../outgoing";
 import { bridgeSupport } from "../bridges";
+import { list } from "../chats";
 import { isMine, myIds } from "../own";
 import { dismissSnooze } from "../reminders";
 import { snoozeWhen } from "../snooze";
@@ -42,6 +43,8 @@ interface Props {
   grouped: boolean;
   /** Who has read up to here, for your own messages. */
   seen?: RoomMember[];
+  /** Who has reacted to this by text, and with what, as folded out of the messages shown. */
+  texted?: Map<string, string>;
   onReply: () => void;
   onEdit: () => void;
   onError: (message: string) => void;
@@ -288,25 +291,55 @@ interface ShieldProps {
   covered?: NewDevice[];
 }
 
+export type Trust = { colour: EventShieldColour; reason: EventShieldReason | null };
+
+export async function trustOf(client: MatrixClient, event: MatrixEvent): Promise<Trust> {
+  const info = await client
+    .getCrypto()
+    ?.getEncryptionInfoForEvent(event)
+    .catch(() => null);
+  return { colour: info?.shieldColour ?? EventShieldColour.GREY, reason: info?.shieldReason ?? null };
+}
+
+/** What a message's shield says, given what the crypto says of it, or null if it gets none. */
+export function shieldWarning(
+  client: MatrixClient,
+  event: MatrixEvent,
+  trust: Trust | undefined,
+  covered?: NewDevice[],
+): string | null {
+  const displayed = event.replacingEvent() ?? event;
+  if (
+    client.getRoom(event.getRoomId())?.hasEncryptionStateEvent() &&
+    !displayed.isEncrypted() &&
+    !displayed.isRedacted() &&
+    !displayed.status
+  ) {
+    return "Sent without encryption";
+  }
+  // Grey shields are deliberately not shown; only red ones warn.
+  if (trust?.colour !== EventShieldColour.RED) return null;
+  // Another account's device sending for them, as a bridge's does, is pointed out once rather than
+  // on every message: by the chat's bar until it's known, and not at all after.
+  if (trust.reason === EventShieldReason.MISMATCHED_SENDER) {
+    const id = deviceId(displayed);
+    if (id && (covered?.some((d) => d.id === id) || knownDevices(client).has(id))) return null;
+  }
+  return reasons[trust.reason ?? EventShieldReason.UNKNOWN] ?? "Unable to verify sender";
+}
+
 export function Shield({ client, event, covered }: ShieldProps) {
   const displayed = event.replacingEvent() ?? event;
   useSyncExternalStore(onKnownChange, knownRevision);
-  const [shield, setShield] = useState<{ colour: EventShieldColour; reason: EventShieldReason | null }>();
+  const [trust, setTrust] = useState<Trust>();
   useEffect(() => {
     let revision = 0;
     const check = async () => {
       const current = ++revision;
-      setShield(undefined);
+      setTrust(undefined);
       if (!displayed.isEncrypted() || displayed.isRedacted() || displayed.status) return;
-      const info = await client
-        .getCrypto()
-        ?.getEncryptionInfoForEvent(displayed)
-        .catch(() => null);
-      if (current === revision)
-        setShield({
-          colour: info?.shieldColour ?? EventShieldColour.GREY,
-          reason: info?.shieldReason ?? null,
-        });
+      const found = await trustOf(client, displayed);
+      if (current === revision) setTrust(found);
     };
     void check();
     client.on(CryptoEvent.UserTrustStatusChanged, check);
@@ -318,24 +351,8 @@ export function Shield({ client, event, covered }: ShieldProps) {
     };
   }, [client, displayed, displayed.getType(), displayed.status]);
 
-  if (
-    client.getRoom(event.getRoomId())?.hasEncryptionStateEvent() &&
-    !displayed.isEncrypted() &&
-    !displayed.isRedacted() &&
-    !displayed.status
-  ) {
-    return warning("Sent without encryption");
-  }
-  // Grey shields are deliberately not shown; only red ones warn.
-  if (shield?.colour !== EventShieldColour.RED) return null;
-  // Another account's device sending for them, as a bridge's does, is pointed out once rather than
-  // on every message: by the chat's bar until it's known, and not at all after.
-  if (shield.reason === EventShieldReason.MISMATCHED_SENDER) {
-    const id = deviceId(displayed);
-    if (id && (covered?.some((d) => d.id === id) || knownDevices(client).has(id))) return null;
-  }
-  const why = reasons[shield.reason ?? EventShieldReason.UNKNOWN] ?? "Unable to verify sender";
-  return warning(why);
+  const why = shieldWarning(client, event, trust, covered);
+  return why ? warning(why) : null;
 }
 
 /** The pictures of those who have read this far, with their names on hover. */
@@ -353,7 +370,7 @@ function Readers({ client, readers }: { client: MatrixClient; readers: RoomMembe
 
 export function Message(props: Props) {
   const { client, room, event, grouped, seen: seenBy, onReply, onEdit, onError, onBlock, past, find } = props;
-  const { snoozed, back, onSnooze } = props;
+  const { snoozed, back, onSnooze, texted } = props;
   const [picking, setPicking] = useState(false);
   // The menu open on this message: everything that can be done with it, or the times to snooze it until.
   // `picture` is the one that was right-clicked.
@@ -398,7 +415,7 @@ export function Message(props: Props) {
   const replied = replyId ? (find ? find(replyId) : room.findEventById(replyId)) : undefined;
 
   // Both forms of an emoji share a chip. `key` is one that was received, to send so other apps count it with that.
-  const reactions = new Map<string, { key: string; senders: Set<string>; own: string[] }>();
+  const reactions = new Map<string, { key: string; senders: Set<string>; own: string[]; real?: boolean }>();
   const related = event.getId()
     ? room.relations.getChildEventsForEvent(event.getId()!, "m.annotation", "m.reaction")
     : undefined;
@@ -408,7 +425,13 @@ export function Message(props: Props) {
     if (client.isUserIgnored(r.getSender()!)) continue;
     const entry = reactions.get(plain(key)) ?? { key, senders: new Set<string>(), own: [] };
     entry.senders.add(r.getSender()!);
+    entry.real = true;
     if (r.getSender() === me) entry.own.push(r.getId()!);
+    reactions.set(plain(key), entry);
+  }
+  for (const [who, key] of texted ?? []) {
+    const entry = reactions.get(plain(key)) ?? { key, senders: new Set<string>(), own: [] };
+    entry.senders.add(who);
     reactions.set(plain(key), entry);
   }
 
@@ -613,7 +636,11 @@ export function Message(props: Props) {
               <button
                 key={id}
                 disabled={r.own.length ? past : !canReact || !builtIn(id)}
-                title="Reactions are public to the homeserver"
+                title={
+                  r.real
+                    ? "Reactions are public to the homeserver"
+                    : `By text from ${list([...r.senders].map((id) => room.getMember(id)?.name ?? id))}`
+                }
                 className={r.own.length ? "on" : ""}
                 onClick={() => react(r.key)}
               >

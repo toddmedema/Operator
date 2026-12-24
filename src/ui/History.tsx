@@ -6,6 +6,7 @@ import type { NewDevice } from "../senders";
 import { isMine, myIds } from "../own";
 import { Message } from "./Message";
 import { Rows } from "./Rows";
+import { useTapbacks } from "./useTapbacks";
 
 interface Props {
   client: MatrixClient;
@@ -94,6 +95,14 @@ export function History(props: Props) {
   };
 
   const events = past?.events.filter((e) => isDisplayable(e) && !client.isUserIgnored(e.getSender()!)) ?? [];
+  // The message you came for stays one, even if it's a reaction sent as a text.
+  const { shown, reactions: texted } = useTapbacks(
+    client,
+    room,
+    events,
+    covered,
+    (e) => e.getId() === eventId || !!snoozed?.has(e.getId()!) || !!returned?.has(e.getId()!),
+  );
   const find = (id: string) => past?.events.find((e) => e.getId() === id) ?? room.findEventById(id);
   const edge = (dir: "b" | "f", label: string) =>
     (dir === "b" ? past?.older : past?.newer) && (
@@ -131,7 +140,7 @@ export function History(props: Props) {
             </div>
           ))}
         {edge("b", "Load older messages")}
-        <Rows events={events} mine={(event) => isMine(room, event, myIds(client))} found={{ id: eventId, ref: found }}>
+        <Rows events={shown} mine={(event) => isMine(room, event, myIds(client))} found={{ id: eventId, ref: found }}>
           {(event, grouped) => (
             <Message
               client={client}
@@ -139,6 +148,7 @@ export function History(props: Props) {
               event={event}
               grouped={grouped}
               past
+              texted={texted.get(event.getId()!)}
               covered={covered}
               find={find}
               onReply={() => onReply(event)}
