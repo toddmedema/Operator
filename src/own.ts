@@ -1,7 +1,9 @@
 // What you send from another app, such as WhatsApp on your phone, reaches a bridged chat under an
 // account the bridge keeps for you there, not under your own. Nothing in the room says which account
 // that is, and a name proves nothing, so you point it out once.
-import type { MatrixClient, Room } from "matrix-js-sdk";
+import type { MatrixClient, MatrixEvent, Room } from "matrix-js-sdk";
+import { botsIn } from "./contacts";
+import { contentOf } from "./content";
 
 // Kept in this browser alone: a room or a server must not be able to say who you are.
 const storeKey = (client: MatrixClient) => `tm-own-accounts:${client.getSafeUserId()}`;
@@ -16,6 +18,17 @@ export function myIds(client: MatrixClient): Set<string> {
     return new Set([me]);
   }
 }
+
+/**
+ * Whether something `sender` wrote is yours. A bridge with no account to send yours as, such as Google Voice
+ * without double puppeting, sends it as its bot. So a bot can be claimed too, but its notices, such as one
+ * saying a message didn't go through, stay the bridge's.
+ */
+export const wroteAs = (room: Room, sender: string, notice: boolean, mine: Set<string>) =>
+  mine.has(sender) && !(notice && botsIn(room).has(sender));
+
+export const isMine = (room: Room, event: MatrixEvent, mine: Set<string>) =>
+  wroteAs(room, event.getSender()!, contentOf(event).msgtype === "m.notice", mine);
 
 const listeners = new Set<() => void>();
 let revision = 0;

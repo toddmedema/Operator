@@ -16,7 +16,7 @@ import { UserMinusIcon } from "@phosphor-icons/react/UserMinus";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { useMedia } from "../media";
 import { botsIn } from "../contacts";
-import { isBridged, myIds, setOwnAccount } from "../own";
+import { isBridged, isMine, myIds, setOwnAccount } from "../own";
 import { Avatar } from "./Avatar";
 import { Mark } from "./Mark";
 import { deviceId, knownDevices, knownRevision, onKnownChange, type NewDevice } from "../senders";
@@ -253,7 +253,8 @@ export function Message(props: Props) {
   const sender = event.sender?.name ?? event.getSender()!;
   // Sent as you, so you can change it. `mine` also covers your accounts on other networks.
   const here = event.getSender() === me;
-  const mine = myIds(client).has(event.getSender()!);
+  const mine = isMine(room, event, myIds(client));
+  const bot = isBridged(room) && botsIn(room).has(event.getSender()!);
   const sent = !event.status && !!event.getId()?.startsWith("$");
 
   const replyId =
@@ -309,7 +310,10 @@ export function Message(props: Props) {
     const id = event.getSender()!;
     if (
       yes &&
-      !confirm(`Is ${sender} (${id}) you? Its messages will show as yours, in every chat, in this browser.`)
+      !confirm(
+        `Is ${sender} (${id}) you? Its messages${bot ? ", other than notices," : ""} will show as yours, ` +
+          "in every chat, in this browser.",
+      )
     )
       return;
     try {
@@ -392,7 +396,7 @@ export function Message(props: Props) {
                         <PencilSimpleIcon size={16} aria-hidden="true" />
                       </button>
                     )}
-                    {!mine && isBridged(room) && !botsIn(room).has(event.getSender()!) && (
+                    {!mine && isBridged(room) && !(bot && contentOf(event).msgtype === "m.notice") && (
                       <button onClick={() => claim(true)} title="This is me" aria-label="This is me">
                         <UserCheckIcon size={16} aria-hidden="true" />
                       </button>

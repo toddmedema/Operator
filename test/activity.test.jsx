@@ -159,6 +159,44 @@ test("what you sent from another app doesn't leave the chat unread", () => {
   expect(buildChats(client)[0]).toMatchObject({ unread: false, count: 0, preview: "You: $p1" });
 });
 
+test("a bridge bot you claim is you, but not when it posts a notice", async () => {
+  const notice = { getContent: () => ({ msgtype: "m.notice", body: "Not delivered" }) };
+  const events = [say("alice", "$a1"), say("bot", "$p1")];
+  const room = Object.assign(fakeRoom({ events, people: ["alice", "bot"], bot: "bot" }), {
+    name: "Alice",
+    tags: {},
+    isSpaceRoom: () => false,
+    getMyMembership: () => "join",
+    getUnreadNotificationCount: () => 1,
+    getLastActiveTimestamp: () => 0,
+    getInvitedMemberCount: () => 0,
+  });
+  const client = Object.assign(fakeClient(), { getVisibleRooms: () => [room], getIgnoredUsers: () => [] });
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  let version = 1;
+  const view = () => <RoomView client={client} chat={{ room, name: "Alice", newDevices: [] }} version={version++} />;
+  const { container, rerender } = render(view());
+  await act(async () => {});
+
+  // Alice's message comes first, then the bot's.
+  fireEvent.click(screen.getAllByRole("button", { name: "This is me" })[1]);
+  expect(window.confirm.mock.calls[0][0]).toContain("other than notices");
+  expect(buildChats(client)[0]).toMatchObject({ unread: false, preview: "You: $p1" });
+
+  events.push(say("bot", "$n1", notice));
+  rerender(view());
+  expect([...container.querySelectorAll(".message")].map((m) => m.classList.contains("mine"))).toEqual([
+    false,
+    true,
+    false,
+  ]);
+  // Grouping would hide that the notice is the bridge talking, and there is nothing to claim on it.
+  expect(container.querySelectorAll(".message.grouped")).toHaveLength(0);
+  expect(screen.queryAllByRole("button", { name: "This is me" })).toHaveLength(1);
+  expect(buildChats(client)[0]).toMatchObject({ unread: true, count: 1, preview: "@bot:test: Not delivered" });
+  window.confirm.mockRestore();
+});
+
 test("This is me moves an account's messages to your side once you confirm, and Not me undoes it", async () => {
   const client = fakeClient();
   const room = fakeRoom({ events: [say("phone", "$p1")], people: ["phone"] });

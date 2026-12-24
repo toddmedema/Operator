@@ -22,7 +22,20 @@ export interface Line {
   text: string;
   /** Set if these words were sent without encryption. */
   plain?: boolean;
+  /** Set if it's a notice, which is how a bridge speaks for itself. */
+  notice?: boolean;
 }
+
+/** A message as it is saved. Only a notice is marked, so the rest keep their shape. */
+const messageEntry = (
+  id: string,
+  sender: string,
+  ts: number,
+  text: string,
+  target: string | null,
+  plain: number,
+  notice?: boolean,
+): Entry => (notice ? [id, sender, ts, text, target, plain, 1] : [id, sender, ts, text, target, plain]);
 
 /** A message, or a new wording of one, ready to be matched against. */
 interface Wording extends Line {
@@ -187,7 +200,7 @@ export class Transcript {
       }
       if (!words.every((word) => now.folded.includes(word))) continue;
       const { eventId, sender, ts } = message;
-      lines.push({ eventId, sender, ts, text: now.text, plain: now.plain });
+      lines.push({ eventId, sender, ts, text: now.text, plain: now.plain, notice: message.notice });
     }
     lines.sort((a, b) => b.ts - a.ts);
     this.matches = { key, lines };
@@ -258,13 +271,13 @@ export class Transcript {
   private everything(): Entry[] {
     const entries: Entry[] = [];
     const written = new Set<string>();
-    for (const { eventId, sender, ts, text, plain } of this.messages.values()) {
-      entries.push([eventId, sender, ts, text, null, plain ? 1 : 0]);
+    for (const { eventId, sender, ts, text, plain, notice } of this.messages.values()) {
+      entries.push(messageEntry(eventId, sender, ts, text, null, plain ? 1 : 0, notice));
       written.add(eventId);
     }
     for (const [target, edits] of this.edits) {
       for (const { eventId, sender, ts, text, plain } of edits.values()) {
-        entries.push([eventId, sender, ts, text, target, plain ? 1 : 0]);
+        entries.push(messageEntry(eventId, sender, ts, text, target, plain ? 1 : 0, false));
         written.add(eventId);
       }
     }
@@ -295,14 +308,14 @@ export class Transcript {
       this.sealed.set(id, entry);
       return entry;
     }
-    const [id, sender, ts = 0, text, target, plain] = entry;
+    const [id, sender, ts = 0, text, target, plain, notice] = entry;
     this.known.add(id);
     this.sealed.delete(id);
     if (sender === null) this.drop(target!);
     if (!sender || text === undefined) return entry;
     // The words of something deleted must not reach the disk.
     if (this.removed.has(id) || (target && this.removed.has(target))) return [id];
-    const wording: Wording = { eventId: id, sender, ts, text, folded: fold(text), plain: !!plain };
+    const wording: Wording = { eventId: id, sender, ts, text, folded: fold(text), plain: !!plain, notice: !!notice };
     if (!target) this.messages.set(id, wording);
     else this.edits.set(target, (this.edits.get(target) ?? new Map<string, Wording>()).set(id, wording));
     return entry;
@@ -395,7 +408,8 @@ export class Transcript {
     const answers = event.getWireContent()["m.relates_to"]?.["m.in_reply_to"] ?? content["m.relates_to"]?.["m.in_reply_to"];
     if (answers) text = stripReplyFallback(text as string);
     const plain = data.type === "m.room.encrypted" ? 0 : 1;
-    this.learn([id, String(data.sender), ts, text as string, edited ?? null, plain]);
+    const notice = content.msgtype === "m.notice";
+    this.learn(messageEntry(id, String(data.sender), ts, text as string, edited ?? null, plain, notice));
   }
 }
 

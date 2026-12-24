@@ -2,7 +2,7 @@ import { EventTimeline, KnownMembership, type MatrixClient, type MatrixEvent, ty
 import { failedInvites } from "./matrix";
 import { botsIn, isBlockedChat, isNewContact, markKnown, record } from "./contacts";
 import { markDevicesKnown, type NewDevice } from "./senders";
-import { myIds } from "./own";
+import { isMine, myIds } from "./own";
 import { plainBody } from "./content";
 
 export interface Chat {
@@ -113,13 +113,14 @@ export function buildChats(client: MatrixClient, devices?: Map<string, NewDevice
     const last = lastMessage(room, (userId) => client.isUserIgnored(userId));
     const from = last?.getSender();
     // Having written from another app, you've seen the chat, though the server counts that message as new.
-    const elsewhere = !!from && from !== me && mine.has(from);
+    const yours = !!last && isMine(room, last, mine);
+    const elsewhere = yours && from !== me;
     const count = elsewhere ? 0 : (room.getUnreadNotificationCount() ?? 0);
     const marked = !!(room.getAccountData(MARKED_UNREAD) as any)?.getContent().unread;
-    const unseen = !!last && !mine.has(from!) && !room.hasUserReadEvent(me, last.getId()!);
+    const unseen = !!last && !yours && !room.hasUserReadEvent(me, last.getId()!);
     let preview = failed ? `Could not join: ${failed}` : "";
     if (last) {
-      const sender = mine.has(from!) ? "You" : (last.sender?.name ?? from!);
+      const sender = yours ? "You" : (last.sender?.name ?? from!);
       preview = `${sender}: ${last.isRedacted() ? "Message deleted" : plainBody(last)}`;
     }
 
@@ -216,7 +217,7 @@ export function seenNotes(client: MatrixClient, room: Room): Map<string, { text:
   const mine = events.map((event, i) => {
     position.set(event.getId()!, i);
     if (isDisplayable(event)) {
-      if (!own.has(event.getSender()!)) spoke.set(event.getSender()!, i);
+      if (!isMine(room, event, own)) spoke.set(event.getSender()!, i);
       else if (!event.status) latest = i;
     }
     return latest;

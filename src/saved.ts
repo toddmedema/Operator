@@ -6,11 +6,12 @@ import { dropSealedUnder, keepSealed, readSealed, sealedNames } from "./session"
 /**
  * One event that has been read: still encrypted, or what was made of it. A message has its sender,
  * time and text, an edit also the message it changes, and both whether they were sent unencrypted
- * (1) or not (0). A deletion has no sender, and the message it removes. Anything else is only its ID.
+ * (1) or not (0). A message also says whether it's a notice. A deletion has no sender, and the message it
+ * removes. Anything else is only its ID.
  */
 export type Entry =
   | IEvent
-  | [id: string, sender?: string | null, ts?: number, text?: string, target?: string | null, plain?: number];
+  | [id: string, sender?: string | null, ts?: number, text?: string, target?: string | null, plain?: number, notice?: number];
 
 export interface Piece {
   entries: Entry[];
