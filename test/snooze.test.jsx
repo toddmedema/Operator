@@ -361,6 +361,31 @@ test("going straight from one returned message to another is done with the first
   expect(reminders()).toEqual([expect.stringContaining("Plan number 34")]);
 });
 
+test("searching past a returned message you are reading isn't moving on from it until you pick a result", async () => {
+  comeBack("Weekend plans", 20);
+  const settle = await screenAt9();
+  fireEvent.click(document.querySelector("aside .reminder-open"));
+  await settle();
+  const search = async (words) => {
+    fireEvent.change(document.querySelector("aside input"), { target: { value: words } });
+    await settle();
+  };
+  const press = async (key) => {
+    fireEvent.keyDown(document.querySelector("aside input"), { key });
+    await settle();
+  };
+
+  await search("Dana");
+  await press("ArrowDown");
+  await press("Escape");
+  expect(reminders()).toHaveLength(1);
+
+  await search("Dana");
+  await press("ArrowDown");
+  await press("Enter");
+  expect(reminders()).toEqual([]);
+});
+
 test("a returned message is marked in its chat, where its reminder can be removed", async () => {
   comeBack("Weekend plans", -1);
   const settle = await screenAt9();

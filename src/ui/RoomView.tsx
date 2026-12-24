@@ -54,6 +54,8 @@ interface Props {
   /** Where drafts wait while their chat is off screen. */
   drafts?: Drafts;
   autoFocus?: boolean;
+  /** Only being looked at from the search box, so nothing is marked read and the cursor stays there. */
+  preview?: boolean;
   /** Set while another chat is on screen with this one. */
   split?: { stacked: boolean; onFlip: () => void; onClose: () => void };
   /** A message to show among those around it, instead of the latest ones. */
@@ -69,7 +71,7 @@ interface Props {
 
 export function RoomView(props: Props) {
   const { client, chat, version, onBack, drafts, autoFocus = true, split, jump, onLatest, media, onMedia } = props;
-  const { onSnooze } = props;
+  const { onSnooze, preview } = props;
   const { room } = chat;
   const [store] = useState(() => drafts ?? new Drafts());
   const [saved] = useState(() => store.get(room.roomId));
@@ -205,26 +207,26 @@ export function RoomView(props: Props) {
   useEffect(() => {
     const read = () => {
       // Looking back through history or attachments says nothing about having seen what's new.
-      if (!jump && !media && stuck.current && document.visibilityState === "visible")
+      if (!preview && !jump && !media && stuck.current && document.visibilityState === "visible")
         void markRead(client, room).catch(console.warn);
     };
     read();
     document.addEventListener("visibilitychange", read);
     return () => document.removeEventListener("visibilitychange", read);
-  }, [client, room, events.at(-1)?.getId(), jump, media]);
+  }, [client, room, events.at(-1)?.getId(), jump, media, preview]);
 
   // Back from the attachments, the cursor returns to the message box.
   const covered = useRef(media);
   useEffect(() => {
-    if (covered.current && !media) box.current?.focus();
+    if (covered.current && !media && !preview) box.current?.focus();
     covered.current = media;
   }, [media]);
 
   // Answering someone, here or in another app, makes them a known contact.
   const answered = chat.isNew === false && isFlagged(room) && repliedIn(room, client.getSafeUserId());
   useEffect(() => {
-    if (answered) void markKnown(client, room).catch(console.warn);
-  }, [client, room, answered]);
+    if (answered && !preview) void markKnown(client, room).catch(console.warn);
+  }, [client, room, answered, preview]);
 
   const blockSender = async (userId?: string) => {
     setError("");
