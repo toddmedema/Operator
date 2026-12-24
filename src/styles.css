@@ -73,6 +73,9 @@ aside footer button { flex: none; }
 .search-clear:hover { color: var(--text); background: var(--on); }
 .search-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tabs, .bulk { display: flex; flex-wrap: wrap; gap: 6px; }
+/* One line: a filter from behind the ⋯ is the one that gives way. */
+.tabs { flex-wrap: nowrap; }
+.tabs button { white-space: nowrap; }
 .tabs button.on { background: var(--on); border-color: var(--accent); }
 /* A bridge's name is whatever its room says, so it's cut off before it can push anything away. */
 .tabs .tucked, .dropdown .filter-item { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -437,8 +440,9 @@ button.tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 1p
 /* A narrow chat list gives its width to names. Last, so it wins over the rules above. */
 @container side (max-width: 319px) {
   .chats .net { display: none; }
-  .tabs { flex-wrap: nowrap; gap: 4px; }
+  .tabs { gap: 3px; }
   .tabs button { padding: 5px 6px; font-size: 13px; }
+  .tabs .more-filters { padding-inline: 2px; }
 }
 
 /* Emoji matches sit on top of the message box. The picker, placed by EmojiPicker.tsx, floats over the page. */

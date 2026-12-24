@@ -110,7 +110,7 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   among those around it. The row goes once you've looked and moved on (to another row or chat, or to
   **Jump to latest**); opening the chat alone leaves it. Its menu can snooze it again or remove it, as can
   **Back from snooze** under the message, and archiving the chat removes it too.
-  A message from an archived or muted chat is listed like any other. **Snoozed**, under ⋯, lists the messages still
+  A message from an archived or muted chat is listed like any other. **Snoozed** lists the messages still
   away, the next one back first, and there you can change the time or **Unsnooze**. Other apps such as Element don't
   show snoozes or act on them. Nothing runs at that time: the app shows the message whenever it's next open.
 - Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
@@ -118,8 +118,8 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   Archived chats stay archived when new messages arrive.
 - The browser tab's title and icon show how many chats are unread, leaving out muted and archived ones. A chat with a
   message back from snooze counts, muted or archived too.
-- The chat list has **All** and **Unread** tabs. Snoozed messages, archived chats and blocked people are behind the ⋯
-  beside them. So is a filter for each bridged network your unarchived chats name, such as WhatsApp or Google Voice, so a new
+- The chat list has **All** and **Unread** tabs, and a **Snoozed** tab while any message is snoozed. Archived chats and
+  blocked people are behind the ⋯ beside them, as is **Snoozed** when there's nothing in it. So is a filter for each bridged network your unarchived chats name, such as WhatsApp or Google Voice, so a new
   bridge gets one by itself.
 - Custom names are kept only in this browser and are lost when you sign out.
 - Chats started by someone else's invite show a "New" chip before the message preview (and an icon in the chat header) until you send a new message or mark them as trusted.

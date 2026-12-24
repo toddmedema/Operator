@@ -31,11 +31,11 @@ import { SnoozeMenu } from "./SnoozeMenu";
 
 const TABS = ["all", "unread"] as const;
 // Out of the way, behind the ⋯ beside the tabs. The one being looked at shows as a tab until you leave it.
+// Snoozed is a tab of its own for as long as a message is waiting there.
 const TUCKED = ["snoozed", "archived", "blocked"] as const;
 // A bridge's filter is its network's name behind this, so a room can't pass itself off as another filter.
 const NET = "net:";
 type Filter = (typeof TABS)[number] | (typeof TUCKED)[number] | `${typeof NET}${string}`;
-const isTab = (f: Filter) => (TABS as readonly string[]).includes(f);
 
 // The tab is a way of working, so it's remembered. A search is only for this tab of the browser.
 const FILTER = "tm-list-filter";
@@ -339,6 +339,7 @@ export function ChatList(props: Props) {
     archived: chats.filter((c) => c.archived && c.unread).length,
     snoozed: away.length,
   };
+  const tabs: Filter[] = away.length ? [...TABS, "snoozed"] : [...TABS];
   const filterLabel = (f: Filter) => {
     if (f.startsWith(NET)) return f.slice(NET.length);
     return f[0].toUpperCase() + f.slice(1) + (counts[f] ? ` (${counts[f]})` : "");
@@ -425,10 +426,11 @@ export function ChatList(props: Props) {
             {inChats.list}
           </div>
           <div className="tabs">
-            {[...TABS, ...(isTab(filter) ? [] : [filter])].map((f) => (
+            {[...tabs, ...(tabs.includes(filter) ? [] : [filter])].map((f) => (
               <button
                 key={f}
-                className={(filter === f ? "on" : "") + (isTab(f) ? "" : " tucked")}
+                className={(filter === f ? "on" : "") + (tabs.includes(f) ? "" : " tucked")}
+                title={tabs.includes(f) ? undefined : filterLabel(f)}
                 onClick={() => setFilter(f)}
               >
                 {filterLabel(f)}
@@ -655,7 +657,7 @@ export function ChatList(props: Props) {
         <Dropdown anchor={more} label="More filters" onClose={() => setMore(null)}>
           {bridges.map(filterItem)}
           {bridges.length > 0 && <hr />}
-          {TUCKED.map(filterItem)}
+          {TUCKED.filter((f) => !tabs.includes(f)).map(filterItem)}
         </Dropdown>
       )}
 
