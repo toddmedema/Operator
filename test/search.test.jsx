@@ -269,14 +269,14 @@ test("arrows show each chat found, unread and with the cursor still in the searc
   expect(document.activeElement).toBe(searchBox());
   expect(sendReadReceipt).not.toHaveBeenCalled();
   // Passing over chats isn't what a reload should bring back.
-  expect(JSON.parse(localStorage.getItem("tm-split-view")).ids).toEqual(["!Alice Example"]);
+  expect(JSON.parse(localStorage.getItem("op-split-view")).ids).toEqual(["!Alice Example"]);
 
   await key("Enter");
   expect(onScreen()).toEqual(["!Weekend plans"]);
   expect(searchBox().value).toBe("");
   expect(document.activeElement).toBe(composer());
   expect(sendReadReceipt).toHaveBeenCalled();
-  expect(JSON.parse(localStorage.getItem("tm-split-view")).ids).toEqual(["!Weekend plans"]);
+  expect(JSON.parse(localStorage.getItem("op-split-view")).ids).toEqual(["!Weekend plans"]);
 });
 
 test("Escape, or emptying the box, goes back to what was open, and leaves the cursor there", async () => {

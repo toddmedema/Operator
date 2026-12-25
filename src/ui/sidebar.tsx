@@ -6,7 +6,7 @@ export const ICONS_ONLY = 64;
 const NARROWEST = 280;
 const WIDEST = 600;
 const DEFAULT = 360;
-const KEY = "tm-sidebar-width";
+const KEY = "op-sidebar-width";
 // Matches the one-pane layout in styles.css, where the list fills the screen.
 const ONE_PANE = "(max-width: 720px)";
 

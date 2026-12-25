@@ -45,7 +45,7 @@ function browser() {
 
 test("signing out forgets what was only kept for this browser tab, such as the search", async () => {
   browser();
-  const kept = new Map([["tm-list-search", "Alice"]]);
+  const kept = new Map([["op-list-search", "Alice"]]);
   vi.stubGlobal("sessionStorage", { clear: () => kept.clear() });
   vi.stubGlobal("indexedDB", {
     deleteDatabase: () => {
@@ -165,7 +165,9 @@ test("sign out clears secrets and local databases before the next page loads", a
       expect(clearSession).toHaveBeenCalled();
     },
   });
-  expect(deleteDatabase).toHaveBeenCalledWith("matrix-js-sdk:tm-sync");
+  expect(deleteDatabase).toHaveBeenCalledWith("matrix-js-sdk:op-sync");
+  // Whatever a move from the old names left behind goes too.
+  expect(deleteDatabase).toHaveBeenCalledWith("tm-session");
   expect(clearSession.mock.invocationCallOrder[0]).toBeLessThan(window.location.replace.mock.invocationCallOrder[0]);
   expect(window.alert).not.toHaveBeenCalled();
 });
@@ -205,9 +207,9 @@ test("failed IndexedDB cleanup still revokes the token, tries cache deletion and
   vi.stubGlobal("indexedDB", { deleteDatabase });
   await logout({ logout: revoke });
   expect(revoke).toHaveBeenCalledWith(true);
-  expect(deleteDatabase).toHaveBeenCalledWith("matrix-js-sdk:tm-sync");
-  expect(localStorage.getItem("tm-cleanup")).toBe("revoked");
+  expect(deleteDatabase).toHaveBeenCalledWith("matrix-js-sdk:op-sync");
+  expect(localStorage.getItem("op-cleanup")).toBe("revoked");
   clearSession.mockResolvedValue(undefined);
   await finishLogout();
-  expect(localStorage.getItem("tm-cleanup")).toBeUndefined();
+  expect(localStorage.getItem("op-cleanup")).toBeUndefined();
 });

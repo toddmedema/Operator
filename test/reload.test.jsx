@@ -160,7 +160,7 @@ test.each([
   ["closing every chat", [], []],
   ["a saved chat that's gone gives way to the top one", ["!gone"], ["Alice Example"]],
 ])("on reload: %s", async (_, saved, shown) => {
-  localStorage.setItem("tm-split-view", JSON.stringify({ ids: saved, active: saved[0] ?? null }));
+  localStorage.setItem("op-split-view", JSON.stringify({ ids: saved, active: saved[0] ?? null }));
   await start();
   expect(names()).toEqual(shown);
 });

@@ -325,7 +325,7 @@ const invited = (roomId) => ({
   getMember: () => ({ events: { member: { getSender: () => EVIL } } }),
 });
 
-const acceptingInvites = () => localStorage.setItem("tm-settings", JSON.stringify({ autoJoin: true }));
+const acceptingInvites = () => localStorage.setItem("op-settings", JSON.stringify({ autoJoin: true }));
 
 test("an accepted invite is marked as a new contact", async () => {
   acceptingInvites();
@@ -523,7 +523,7 @@ test("a successful account-data PUT cannot hide the warning before sync", async 
   const marker = c.setRoomAccountData.mock.calls[0][2];
   room.getAccountData = (type) => (type === NEW_CONTACT ? { getContent: () => marker } : undefined);
   c.emit(RoomEvent.AccountData, { getType: () => NEW_CONTACT }, room);
-  expect(localStorage.getItem("tm-pending:" + room.roomId)).toBeNull();
+  expect(localStorage.getItem("op-pending:" + room.roomId)).toBeNull();
   expect(buildChats(c)[0].isNew).toBe(true);
 });
 

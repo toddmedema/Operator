@@ -19,9 +19,10 @@ import { joinInvite } from "./invites";
 import { onSettingsChange, settings } from "./settings";
 import { SSO_KEY } from "./login";
 import { clearSession, type Session } from "./session";
+import { OLD_AVATARS, OLD_DATABASES } from "./oldStorage";
 
-const SYNC_DB = "tm-sync";
-const CRYPTO_PREFIX = "tm-crypto";
+const SYNC_DB = "op-sync";
+const CRYPTO_PREFIX = "op-crypto";
 
 // Held only in memory, and only while secret storage is being read.
 let secretStorageKey: [string, Uint8Array<ArrayBuffer>] | null = null;
@@ -329,6 +330,7 @@ export async function wipeLocalData(): Promise<void> {
     "matrix-js-sdk:" + SYNC_DB,
     CRYPTO_PREFIX + "::matrix-sdk-crypto",
     CRYPTO_PREFIX + "::matrix-sdk-crypto-meta",
+    ...OLD_DATABASES,
   ]);
   if (indexedDB.databases) {
     for (const { name } of await indexedDB.databases().catch(() => [])) {
@@ -336,6 +338,7 @@ export async function wipeLocalData(): Promise<void> {
     }
   }
   const results = await Promise.allSettled([clearSession(), ...Array.from(names, deleteDatabase), clearAvatarCache()]);
+  await globalThis.caches?.delete(OLD_AVATARS);
   for (const result of results) if (result.status === "rejected") throw result.reason;
   localStorage.clear();
   sessionStorage.clear();
@@ -343,7 +346,7 @@ export async function wipeLocalData(): Promise<void> {
 
 // Retry after navigation if an SDK handle prevented immediate deletion.
 // Keep the marker through failures so a subsequent boot retries before loading any account.
-const CLEANUP = "tm-cleanup";
+const CLEANUP = "op-cleanup";
 export async function finishLogout() {
   const status = localStorage.getItem(CLEANUP);
   if (!status) return;

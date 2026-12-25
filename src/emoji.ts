@@ -108,7 +108,7 @@ const byChar = new Map(EMOJI.map((e) => [plain(e.char), e]));
 export const builtInEmoji = (char: string): string | undefined => byChar.get(plain(char))?.char;
 
 // Which emoji you reach for stays in this browser, and signing out clears it.
-const RECENT = "tm-recent-emoji";
+const RECENT = "op-recent-emoji";
 /** Two rows of the picker. */
 const KEPT = 16;
 

@@ -12,7 +12,7 @@ import {
 } from "react";
 import { CHAT_DRAG, nearestEdge, type Edge } from "../split";
 
-const KEY = "tm-split-share";
+const KEY = "op-split-share";
 // Below this there's no room for two chats side by side. Matches the container query in styles.css.
 const NARROW = 560;
 // The least width of one of two chats. Matches styles.css.

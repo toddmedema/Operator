@@ -3,6 +3,7 @@ import type { MatrixClient } from "matrix-js-sdk";
 import { Drafts } from "../drafts";
 import { completeSso, takeSsoCallback } from "../login";
 import { finishLogout, firstSync, logout, startClient, wipeLocalData } from "../matrix";
+import { dropOldStorage, moveOldStorage } from "../oldStorage";
 import { loadSession, saveSession, type Session } from "../session";
 import { keepSavedHistory } from "../transcript";
 import { Login } from "./Login";
@@ -60,6 +61,7 @@ async function boot(): Promise<State> {
   try {
     const callback = takeSsoCallback();
     if (!(await lock)) return { view: "elsewhere" };
+    await moveOldStorage();
     await finishLogout();
     const fresh = await completeSso(callback);
     if (fresh) {
@@ -67,7 +69,10 @@ async function boot(): Promise<State> {
       await saveSession(fresh);
     }
     const session = fresh ?? (await loadSession());
-    return session ? await connect(session) : { view: "login" };
+    const state: State = session ? await connect(session) : { view: "login" };
+    // It started on the new names, so the old ones can go.
+    void dropOldStorage().catch((e) => console.warn("Couldn’t delete old storage", e));
+    return state;
   } catch (e: any) {
     console.error(e);
     return { view: "error", note: e?.message ?? String(e) };

@@ -105,7 +105,7 @@ test("rejects abandoned, expired, mismatched and repeated SSO callbacks", async 
     ["other", Date.now() + 5000],
     ["ok", 1],
   ]) {
-    sessionStorage.setItem("tm-sso-homeserver", JSON.stringify({ baseUrl: "https://example.org", state, expires }));
+    sessionStorage.setItem("op-sso-homeserver", JSON.stringify({ baseUrl: "https://example.org", state, expires }));
     history.replaceState(null, "", "/?state=ok&loginToken=secret");
     expect(await completeSso()).toBeNull();
     expect(location.search).toBe("");

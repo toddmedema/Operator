@@ -103,9 +103,9 @@ test("recently used emoji are kept, the latest first, two rows of them", () => {
   expect(recent()).toHaveLength(16);
   expect(recent()[0]).toBe(EMOJI[29].char);
   // Nonsense in storage does no harm.
-  localStorage.setItem("tm-recent-emoji", "{");
+  localStorage.setItem("op-recent-emoji", "{");
   expect(recent()).toEqual([]);
-  localStorage.setItem("tm-recent-emoji", JSON.stringify([1, "x", "🔥", "🔥"]));
+  localStorage.setItem("op-recent-emoji", JSON.stringify([1, "x", "🔥", "🔥"]));
   expect(recent()).toEqual(["🔥"]);
 });
 

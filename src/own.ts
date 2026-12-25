@@ -6,7 +6,7 @@ import { botsIn } from "./contacts";
 import { contentOf } from "./content";
 
 // Kept in this browser alone: a room or a server must not be able to say who you are.
-const storeKey = (client: MatrixClient) => `tm-own-accounts:${client.getSafeUserId()}`;
+const storeKey = (client: MatrixClient) => `op-own-accounts:${client.getSafeUserId()}`;
 
 /** Every user ID that is you: your own, and the ones you've pointed out. */
 export function myIds(client: MatrixClient): Set<string> {
@@ -31,7 +31,7 @@ export const isMine = (room: Room, event: MatrixEvent, mine: Set<string>) =>
   wroteAs(room, event.getSender()!, contentOf(event).msgtype === "m.notice", mine);
 
 // Kept beside them: the network each account was pointed out on, and the networks not to ask about.
-const networkKey = (client: MatrixClient) => `tm-own-networks:${client.getSafeUserId()}`;
+const networkKey = (client: MatrixClient) => `op-own-networks:${client.getSafeUserId()}`;
 
 function networks(client: MatrixClient): { of: Record<string, string>; quiet: string[] } {
   try {

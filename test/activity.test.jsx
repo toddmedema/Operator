@@ -282,7 +282,7 @@ test("a bar asks which member is you until you say, once for each network", asyn
 });
 
 test("an account claimed before networks were noted is found among the other chats", () => {
-  localStorage.setItem(`tm-own-accounts:${ME}`, JSON.stringify([who("phone")]));
+  localStorage.setItem(`op-own-accounts:${ME}`, JSON.stringify([who("phone")]));
   const client = Object.assign(fakeClient(), { getVisibleRooms: () => [bridgedRoom(["phone"])] });
   expect(unclaimedNetwork(client, bridgedRoom(["bob"]))).toBeNull();
   expect(unclaimedNetwork(client, bridgedRoom(["bob"], { name: "Signal" }))).toBe("Signal");

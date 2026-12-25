@@ -11,7 +11,7 @@ interface NewContact {
 }
 
 const SENT = new Set(["m.room.message", "m.sticker"]);
-const pendingKey = (roomId: string) => "tm-pending:" + roomId;
+const pendingKey = (roomId: string) => "op-pending:" + roomId;
 const pending = new Map<string, NewContact>();
 
 export function rememberInvite(roomId: string, inviter: string | undefined, since: number) {

@@ -11,20 +11,13 @@ log="$HOME/Library/Logs/operator.log"
 domain="gui/$(id -u)"
 
 stop() {
-  launchctl bootout "$domain/$1" 2>/dev/null || true
+  launchctl bootout "$domain/$label" 2>/dev/null || true
   # bootout returns before the job is gone, and it can't be loaded again until then.
-  while launchctl print "$domain/$1" >/dev/null 2>&1; do sleep 0.2; done
-}
-
-# Stops this login item, and the one from when the app was called The Matrix, which would hold the port.
-stop_all() {
-  stop "$label"
-  stop local.thematrix
-  rm -f "$HOME/Library/LaunchAgents/local.thematrix.plist"
+  while launchctl print "$domain/$label" >/dev/null 2>&1; do sleep 0.2; done
 }
 
 if [ "${1:-}" = remove ]; then
-  stop_all
+  stop
   rm -f "$plist"
   exit
 fi
@@ -34,7 +27,7 @@ fi
 node=$(command -v node)
 (cd "$root" && npm run build)
 
-stop_all
+stop
 if lsof -nP -iTCP:5180 -sTCP:LISTEN >/dev/null; then
   echo "Port 5180 is in use. Stop npm start (Ctrl-C) and run this again." >&2
   exit 1

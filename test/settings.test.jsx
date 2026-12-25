@@ -74,7 +74,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 test("both settings start off, and anything unreadable counts as off", () => {
   expect(settings()).toEqual({ autoJoin: false, autoTrust: false });
   for (const saved of ["{", "null", '"yes"', '{"autoJoin":"true","autoTrust":1}']) {
-    localStorage.setItem("tm-settings", saved);
+    localStorage.setItem("op-settings", saved);
     expect(settings()).toEqual({ autoJoin: false, autoTrust: false });
   }
   changeSettings({ autoTrust: true });

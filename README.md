@@ -38,7 +38,6 @@ It serves what is in `dist/`, so `npm run build` updates it. After changing `vit
 dependencies, restart it with `launchctl kickstart -k gui/$(id -u)/local.operator`. Its output goes to
 `~/Library/Logs/operator.log`. `sh scripts/service.sh remove` stops and uninstalls it.
 It's listed as `operator` under Login Items in System Settings and in Activity Monitor. `lsof` still says `node`.
-If you installed it when the app was called The Matrix, run `sh scripts/service.sh` again to replace the old one.
 
 ## What differs from Element
 
@@ -181,6 +180,8 @@ verifying *other* users, desktop notifications.
 - The crypto database is encrypted. Its key and your access token are stored encrypted under a
   non-extractable browser key. Same-origin JavaScript can still use this key, so keep localhost:5180 dedicated to this app.
   Your password and recovery key are never persisted.
+- What a browser saved while the app was called The Matrix is copied to the new storage names on the next load,
+  so you stay signed in. The old copy is deleted once the app has started on the new one.
 - Unsent drafts, attached files included, are saved encrypted the same way, so what you type into an encrypted chat
   is not left readable on disk. Which chats are open, the list's tab and the search text are saved unencrypted.
   Signing out deletes all of it.

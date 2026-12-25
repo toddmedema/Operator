@@ -73,7 +73,7 @@ export function isDisplayable(event: MatrixEvent): boolean {
 }
 
 // Nicknames stay in this browser; they are never sent to the server.
-const nickKey = (client: MatrixClient) => `tm-names:${client.getSafeUserId()}`;
+const nickKey = (client: MatrixClient) => `op-names:${client.getSafeUserId()}`;
 
 function nicknames(client: MatrixClient): Record<string, string> {
   try {

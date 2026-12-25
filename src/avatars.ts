@@ -5,7 +5,7 @@ import { downloadMedia, objectUrl } from "./media";
 // Every avatar is downloaded once, shared by all the places that show it, and kept
 // on disk for a month. A changed avatar has a new mxc address, so it shows at once.
 // Avatars are never encrypted in Matrix; signing out deletes the cache.
-const CACHE = "tm-avatars";
+const CACHE = "op-avatars";
 const MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 const SAVED = "x-saved-at";
 

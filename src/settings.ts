@@ -9,7 +9,7 @@ export interface Settings {
   autoTrust: boolean;
 }
 
-const KEY = "tm-settings";
+const KEY = "op-settings";
 const listeners = new Set<() => void>();
 let revision = 0;
 

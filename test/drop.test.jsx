@@ -142,7 +142,7 @@ test("a file dropped outside a chat does nothing, instead of opening in place of
 test("dragged text, chats and pictures from this page show no target", async () => {
   await start();
   await enter({ types: ["text/plain"] });
-  await enter({ types: ["application/x-tm-chat"] });
+  await enter({ types: ["application/x-op-chat"] });
   expect(targets()).toHaveLength(0);
 
   // A picture dragged out of the timeline claims to be a file.

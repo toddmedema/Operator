@@ -10,7 +10,7 @@ export interface Session {
   cryptoStorageKey: Uint8Array;
 }
 
-const DB = "tm-session";
+const DB = "op-session";
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

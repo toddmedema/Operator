@@ -38,8 +38,8 @@ const NET = "net:";
 type Filter = (typeof TABS)[number] | (typeof TUCKED)[number] | `${typeof NET}${string}`;
 
 // The tab is a way of working, so it's remembered. A search is only for this tab of the browser.
-const FILTER = "tm-list-filter";
-const SEARCH = "tm-list-search";
+const FILTER = "op-list-filter";
+const SEARCH = "op-list-search";
 
 const savedFilter = (): Filter => {
   const saved = localStorage.getItem(FILTER);

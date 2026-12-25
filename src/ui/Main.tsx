@@ -25,7 +25,7 @@ import { focusChat, Split, type Target } from "./Split";
 import { Toast, type Notice } from "./Toast";
 import { Verification } from "./Verification";
 
-const STACKED = "tm-split-stacked";
+const STACKED = "op-split-stacked";
 
 interface PaneProps {
   client: MatrixClient;

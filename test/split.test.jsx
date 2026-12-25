@@ -118,7 +118,7 @@ test("the ⋯ menu opens beside, the header switches to stacked, and a drag can 
   await press(within(panes()[0]).getByRole("button", { name: "Stack" }));
   expect(split.classList.contains("stacked")).toBe(true);
 
-  const dataTransfer = { types: ["application/x-tm-chat"], setData: vi.fn() };
+  const dataTransfer = { types: ["application/x-op-chat"], setData: vi.fn() };
   fireEvent.dragStart(row("Weekend plans"), { dataTransfer });
   fireEvent.dragOver(box(0), { dataTransfer });
   expect(panes()[0].querySelector(".drop-hint")).not.toBeNull();
@@ -161,7 +161,7 @@ test("a chat dragged onto the only one opens beside it, but dragged text does no
   fireEvent.dragStart(row("Weekend plans"), { dataTransfer: { types: [], setData: vi.fn() } });
   fireEvent.drop(split, { dataTransfer: text });
   expect(names()).toEqual(["Alice Example"]);
-  await act(async () => fireEvent.drop(split, { dataTransfer: { types: ["application/x-tm-chat"] } }));
+  await act(async () => fireEvent.drop(split, { dataTransfer: { types: ["application/x-op-chat"] } }));
   expect(panes()).toHaveLength(2);
 });
 

@@ -139,13 +139,13 @@ test("Mark trusted covers the picked chats with something new, and only those", 
   );
   // Saying no leaves the new contact and the device as they were, and the chats picked.
   expect(client.setRoomAccountData).not.toHaveBeenCalled();
-  expect(localStorage.getItem("tm-known-devices:@me:test")).toBeNull();
+  expect(localStorage.getItem("op-known-devices:@me:test")).toBeNull();
   expect(picked()).toEqual(["Ann", "Ben", "Cat", "Dan"]);
 
   confirm.mockReturnValue(true);
   await act(async () => fireEvent.click(trust()));
   expect(client.setRoomAccountData.mock.calls.map((c) => c[0])).toEqual(["!Ann"]);
-  expect(JSON.parse(localStorage.getItem("tm-known-devices:@me:test"))).toEqual(["key test"]);
+  expect(JSON.parse(localStorage.getItem("op-known-devices:@me:test"))).toEqual(["key test"]);
   expect(picked()).toEqual([]);
 
   // A new contact alone has no device to show, so nothing is asked.

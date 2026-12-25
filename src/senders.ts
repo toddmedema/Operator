@@ -17,7 +17,7 @@ export interface NewDevice {
 
 // Kept in this browser alone. A homeserver is what this warning guards against, so it must not
 // be able to say which devices are known.
-const storeKey = (client: MatrixClient) => `tm-known-devices:${client.getSafeUserId()}`;
+const storeKey = (client: MatrixClient) => `op-known-devices:${client.getSafeUserId()}`;
 
 export function knownDevices(client: MatrixClient): Set<string> {
   try {

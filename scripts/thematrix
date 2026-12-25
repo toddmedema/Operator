@@ -1,3 +1,0 @@
-#!/bin/sh
-# For a login item installed while the app was called The Matrix, until `sh scripts/service.sh` replaces it.
-exec "$(dirname "$0")/operator" "$@"

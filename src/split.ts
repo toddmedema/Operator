@@ -6,7 +6,7 @@ export interface View {
 
 export const NOTHING: View = { ids: [], active: null };
 
-const VIEW = "tm-split-view";
+const VIEW = "op-split-view";
 
 export const keepView = (view: View) => localStorage.setItem(VIEW, JSON.stringify(view));
 
@@ -24,7 +24,7 @@ export function savedView(): View | undefined {
 export type Edge = "left" | "right" | "top" | "bottom";
 
 /** What a chat dragged from the list carries, to tell it apart from dragged text and files. */
-export const CHAT_DRAG = "application/x-tm-chat";
+export const CHAT_DRAG = "application/x-op-chat";
 
 /** A plain click: go to the chat if it's on screen, else put it in the side being worked in. */
 export function show(view: View, id: string): View {
