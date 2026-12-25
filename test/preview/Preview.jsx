@@ -1,14 +1,14 @@
 // The real signed-in screen over invented data, for checking layout without a server.
 // Actions such as send, pin or leave do nothing. Snoozing works, until the page is reloaded. Open it with
-// ?snoozed to start with some messages snoozed and some come back, or ?reactions to add a Google Voice
-// chat whose reactions arrived as texts.
+// ?snoozed to start with some messages snoozed and some come back, ?reactions to add a Google Voice
+// chat whose reactions arrived as texts, or ?failed to add one whose bridge couldn't deliver some messages.
 import { Main } from "../../src/ui/Main";
 import { EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
 import { NEW_CONTACT } from "../../src/contacts";
 import { SNOOZED } from "../../src/reminders";
 
 const ME = "@me:test";
-const NAMES = { [ME]: "Me", "@alice:test": "Alice Example", "@bob:test": "Bob Sample", "@carol:test": "Carol Placeholder", "@dana:test": "Dana Demo", "@erin:test": "Erin Texting", "@myphone:test": "Me (WA)", "@whatsappbot:test": "WhatsApp bridge bot" };
+const NAMES = { [ME]: "Me", "@alice:test": "Alice Example", "@bob:test": "Bob Sample", "@carol:test": "Carol Placeholder", "@dana:test": "Dana Demo", "@erin:test": "Erin Texting", "@frank:test": "Frank Fixture", "@myphone:test": "Me (WA)", "@whatsappbot:test": "WhatsApp bridge bot" };
 const start = Date.now() - 2 * 24 * 60 * 60_000;
 let count = 0;
 
@@ -65,7 +65,7 @@ const bridged = (who, body) =>
     isEncrypted: () => true,
   });
 
-function chat(name, events, { bridge, bridgebot, tags = {}, unread = 0, data = {}, reactions = {}, encrypted = false, people = [], read = {}, typing = [] } = {}) {
+function chat(name, events, { bridge, bridgebot, tags = {}, unread = 0, data = {}, reactions = {}, reports = {}, encrypted = false, people = [], read = {}, typing = [] } = {}) {
   const id = bridge === "Google Voice" ? "gvoice" : undefined;
   const state = bridge ? [{ getContent: () => ({ protocol: { id, displayname: bridge }, bridgebot }) }] : [];
   // Whoever has written, read or is writing, and the bridge's bot.
@@ -112,8 +112,15 @@ function chat(name, events, { bridge, bridgebot, tags = {}, unread = 0, data = {
     getAvatarFallbackMember: () => null,
     findEventById: (id) => events.find((e) => e.getId() === id),
     relations: {
-      getChildEventsForEvent: (id) =>
-        reactions[id] && {
+      // `reports` is what the bridge bot says became of a message.
+      getChildEventsForEvent: (id, _, type) => {
+        if (type === "com.beeper.message_send_status")
+          return reports[id] && {
+            getRelations: () => [
+              { getContent: () => reports[id], getSender: () => bridgebot, getTs: () => 0, isRedacted: () => false },
+            ],
+          };
+        return reactions[id] && {
           getRelations: () =>
             reactions[id].map((key, i) => ({
               getContent: () => ({ "m.relates_to": { key } }),
@@ -121,7 +128,8 @@ function chat(name, events, { bridge, bridgebot, tags = {}, unread = 0, data = {
               getId: () => `${id}${key}${i}`,
               isRedacted: () => false,
             })),
-        },
+        };
+      },
     },
   };
 }
@@ -244,6 +252,21 @@ const rooms = [
 ];
 
 if (location.search.includes("reactions")) rooms.unshift(chat("Erin Texting", reacted(), { bridge: "Google Voice" }));
+
+if (location.search.includes("failed")) {
+  const photo = say("me", { msgtype: "m.image", body: "view.png", url: "mxc://test/view", info: { size: 1000, w: 320, h: 200 } });
+  const words = say("me", "Here's the view");
+  rooms.unshift(
+    chat("Frank Fixture", [say("frank", "Send me a picture?"), photo, words], {
+      bridge: "Google Voice",
+      bridgebot: "@gvoicebot:test",
+      reports: {
+        [photo.getId()]: { status: "FAIL_RETRIABLE", message: "media too large: 3.4 MiB is larger than the maximum of 2.0 MiB" },
+        [words.getId()]: { status: "FAIL_RETRIABLE", reason: "m.event_too_old" },
+      },
+    }),
+  );
+}
 
 if (location.search.includes("snoozed")) {
   const hour = 60 * 60_000;

@@ -59,6 +59,10 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   a format such as WebP, is sent as a JPEG copy made in this browser to fit, without its location and other camera
   details. One that already fits goes as it is, details included. GIFs over 2 MB, videos and other files aren't sent:
   they stay in the message box, which says why.
+- Some bridges say what became of what you send in a status event, which other apps may not show. Where one says your
+  message or edit didn't get through, it's marked **Not delivered** under it, with the bridge's reason. Only the chat's
+  bridge bot is believed. A mautrix bridge sends these only with `message_status_events` on; otherwise it posts a warning
+  as a message, which shows as before. The chat list isn't marked.
 - A picture's room is held while it loads. Pictures you send carry their width and height for that, as Element's do.
   One whose sender left them out grows into place the first time it loads.
 - Every invite is accepted automatically, once the server has confirmed it is still open.

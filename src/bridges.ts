@@ -1,5 +1,7 @@
-// What a bridged network can do with what's sent to it, so that nothing is offered that would be no use there.
+// What a bridged network can do with what's sent to it, so that nothing is offered that would be no use there,
+// and what its bridge says became of what was sent.
 import type { Room } from "matrix-js-sdk";
+import { botsIn } from "./contacts";
 
 export interface BridgeSupport {
   /** Whether an emoji reaction to a message reaches the network. */
@@ -38,4 +40,26 @@ export function bridgeSupport(room: Room): BridgeSupport {
   return ["m.bridge", "uk.half-shot.bridge"]
     .flatMap((type) => state?.getStateEvents(type) ?? [])
     .reduce((support, event) => ({ ...support, ...BRIDGES[event.getContent().protocol?.id] }), EVERYTHING);
+}
+
+/**
+ * What a chat's bridge says of a message it couldn't pass on, and why if it says, or null. Only the
+ * bridge's own bot is believed, and only its latest word, since it can go on to succeed.
+ */
+export function bridgeFailure(room: Room, eventId: string): { unsure: boolean; why: string } | null {
+  const reports = room.relations.getChildEventsForEvent(eventId, "m.reference", "com.beeper.message_send_status");
+  if (!reports) return null;
+  const bots = botsIn(room);
+  const [latest] = reports
+    .getRelations()
+    .filter((e) => bots.has(e.getSender()!) && !e.isRedacted())
+    .sort((a, b) => b.getTs() - a.getTs());
+  const { status, reason, message } = latest?.getContent() ?? {};
+  // Bridges call most refusals "retriable", ones that will never work included.
+  if (status !== "FAIL_RETRIABLE" && status !== "FAIL_PERMANENT") return null;
+  return {
+    // The reason given when it stopped waiting for the network, which may yet have got the message.
+    unsure: reason === "m.event_too_old",
+    why: typeof message === "string" ? message.slice(0, 200) : "",
+  };
 }

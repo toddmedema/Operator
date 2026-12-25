@@ -26,7 +26,7 @@ import { TrashIcon } from "@phosphor-icons/react/Trash";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { canShow, drawnBox, fileSize, noteLoaded, objectUrl, pictureSize, useMedia } from "../media";
 import { outgoingFile } from "../outgoing";
-import { bridgeSupport } from "../bridges";
+import { bridgeFailure, bridgeSupport } from "../bridges";
 import { list } from "../chats";
 import { isMine, myIds } from "../own";
 import { dismissSnooze } from "../reminders";
@@ -423,6 +423,13 @@ export function Message(props: Props) {
   // Not at the server yet. The bubble only fades, since a line added and then removed would move the chat.
   const sending = !!event.status && event.status !== EventStatus.SENT && event.status !== EventStatus.NOT_SENT;
 
+  // What the bridge says it couldn't pass on: this message of yours, or else your change to it.
+  const reportable = here && sent && !event.isRedacted();
+  const lost = reportable ? bridgeFailure(room, event.getId()!) : null;
+  const edit = event.replacingEventId();
+  const lostEdit = reportable && !lost && edit ? bridgeFailure(room, edit) : null;
+  const failure = lost ?? lostEdit;
+
   const replyId =
     event.getWireContent()["m.relates_to"]?.["m.in_reply_to"]?.event_id ??
     contentOf(event)["m.relates_to"]?.["m.in_reply_to"]?.event_id;
@@ -568,6 +575,14 @@ export function Message(props: Props) {
             <span className="flags">
               <Shield client={client} event={event} covered={props.covered} />
               {event.replacingEventId() && !event.isRedacted() && <span className="muted small">(edited)</span>}
+              {failure && (
+                <span className="error">
+                  {failure.unsure
+                    ? `${lostEdit ? "Edit may" : "May"} not have been delivered`
+                    : `${lostEdit ? "Edit not" : "Not"} delivered`}
+                  {failure.why && `: ${failure.why}`}
+                </span>
+              )}
               {event.status === EventStatus.NOT_SENT && (
                 <>
                   <span className="error">Not sent</span>
