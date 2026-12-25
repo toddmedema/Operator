@@ -2,6 +2,7 @@
 import { useId, useState, type KeyboardEvent, type RefObject, type SyntheticEvent } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import type { Chat } from "../chats";
+import { ChatName } from "./ChatText";
 import { completeIn, inLabel, inToken, suggestChats } from "../scope";
 import { Avatar, roomAvatar } from "./Avatar";
 
@@ -53,7 +54,9 @@ export function InChoice({ client, chat }: { client: MatrixClient; chat: Chat })
   return (
     <>
       <Avatar client={client} mxc={roomAvatar(chat.room)} name={chat.name} />
-      <span className="name">{chat.name}</span>
+      <span className="name">
+        <ChatName chat={chat} />
+      </span>
       {chat.network && <span className="net">{chat.network}</span>}
     </>
   );

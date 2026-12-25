@@ -16,13 +16,13 @@ import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { XIcon } from "@phosphor-icons/react/X";
 import { blockTarget, confirmAndBlock, unblock } from "../contacts";
 import { CHAT_DRAG } from "../split";
-import { acceptChat, applyAction, canTrust, matches, setNickname, type Action, type Chat } from "../chats";
+import { acceptChat, applyAction, canTrust, fullName, matches, setNickname, type Action, type Chat } from "../chats";
 import { isMac, searchHint } from "../keys";
 import { dismissSnooze } from "../reminders";
 import { snoozeWhen } from "../snooze";
 import { Avatar, roomAvatar } from "./Avatar";
 import { ChatMatches } from "./ChatMatches";
-import { ChatText } from "./ChatText";
+import { ChatName, ChatText } from "./ChatText";
 import { trustQuestion } from "./DeviceNote";
 import { Dropdown } from "./Dropdown";
 import { useInDropdown } from "./InChats";
@@ -480,7 +480,7 @@ export function ChatList(props: Props) {
             <button
               className="chat"
               data-room={c.id}
-              title={compact ? c.name : undefined}
+              title={compact ? fullName(c) : undefined}
               aria-current={c.id === selected || undefined}
               aria-pressed={picking ? picked.has(c.id) : undefined}
               onClick={(e) => click(c.id, e)}
@@ -553,7 +553,9 @@ export function ChatList(props: Props) {
                 </span>
                 <span className="chat-text">
                   <span className="row">
-                    <span className="name">{c.name}</span>
+                    <span className="name">
+                      <ChatName chat={c} />
+                    </span>
                     <span className="time snoozed-until" title={`Snoozed until ${snoozeWhen(m.until)}`}>
                       <ClockIcon className="inline" size={12} aria-hidden="true" />
                       <span className="sr-only">Snoozed until </span> {snoozeWhen(m.until)}

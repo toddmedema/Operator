@@ -2,7 +2,7 @@ import { EventTimeline, KnownMembership, type MatrixClient, type MatrixEvent, ty
 import { failedInvites } from "./matrix";
 import { botsIn, isBlockedChat, isNewContact, markKnown, record } from "./contacts";
 import { markDevicesKnown, type NewDevice } from "./senders";
-import { bridgeSupport } from "./bridges";
+import { bridgeSupport, discordServer } from "./bridges";
 import { isBridged, isMine, myIds, network } from "./own";
 import { tapbackPreview } from "./tapbacks";
 import { plainBody } from "./content";
@@ -14,6 +14,8 @@ export interface Chat {
   name: string;
   originalName: string;
   network: string | null;
+  /** The Discord server it's a channel of. */
+  server: string | null;
   preview: string;
   ts: number;
   unread: boolean;
@@ -202,6 +204,7 @@ export function buildChats(
       name: names[room.roomId] ?? room.name,
       originalName: room.name,
       network: network(room),
+      server: discordServer(room)?.name ?? null,
       preview: preview.slice(0, 140),
       // A failed invite has no history to go by, only the invite.
       ts: latest?.getTs() ?? (failed ? Math.max(room.getLastActiveTimestamp(), 0) : began(room)),
@@ -226,9 +229,14 @@ export function buildChats(
   return chats.sort((a, b) => Number(b.pinned) - Number(a.pinned) || place(b) - place(a));
 }
 
+/** A chat's name, with the server it's a channel of. */
+export const fullName = (chat: Chat) => (chat.server ? `${chat.name} (${chat.server})` : chat.name);
+
 /** Whether a chat mentions `q`, which is in lower case already. */
 export const matches = (chat: Chat, q: string) =>
-  [chat.name, chat.originalName, chat.network ?? "", chat.preview].some((s) => s.toLowerCase().includes(q));
+  [chat.name, chat.originalName, chat.server ?? "", chat.network ?? "", chat.preview].some((s) =>
+    s.toLowerCase().includes(q),
+  );
 
 /** Every chat that mentions the query, archived ones included, those named for it first. */
 export function searchChats(chats: Chat[], query: string): Chat[] {

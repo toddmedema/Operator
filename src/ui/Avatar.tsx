@@ -1,5 +1,7 @@
 import type { MatrixClient } from "matrix-js-sdk";
+import type { Room } from "matrix-js-sdk";
 import { useAvatar } from "../avatars";
+import { discordServer } from "../bridges";
 
 export function Avatar({ client, mxc, name }: { client: MatrixClient; mxc?: string | null; name: string }) {
   const src = useAvatar(client, mxc);
@@ -12,5 +14,6 @@ export function Avatar({ client, mxc, name }: { client: MatrixClient; mxc?: stri
   );
 }
 
-export const roomAvatar = (room: { getMxcAvatarUrl(): string | null; getAvatarFallbackMember(): any }) =>
-  room.getMxcAvatarUrl() ?? room.getAvatarFallbackMember()?.getMxcAvatarUrl();
+/** A chat's own picture, else its Discord server's, else that of the other person in it. */
+export const roomAvatar = (room: Room) =>
+  room.getMxcAvatarUrl() ?? discordServer(room)?.icon ?? room.getAvatarFallbackMember()?.getMxcAvatarUrl();

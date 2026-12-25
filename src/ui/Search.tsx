@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { MatrixClient, Room } from "matrix-js-sdk";
 import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { when, type Chat } from "../chats";
+import { ChatName } from "./ChatText";
 import { keyRestores } from "../matrix";
 import { myIds, wroteAs } from "../own";
 import { chatsIn, parseQuery } from "../scope";
@@ -170,7 +171,9 @@ export function HitText({ client, chat, line, words }: HitProps) {
   return (
     <span className="chat-text">
       <span className="row">
-        <span className="name">{chat.name}</span>
+        <span className="name">
+          <ChatName chat={chat} />
+        </span>
         <span className="time">{when(line.ts)}</span>
       </span>
       <span className="excerpt">

@@ -1,5 +1,5 @@
-// What a bridged network can do with what's sent to it, so that nothing is offered that would be no use there,
-// and what its bridge says became of what was sent.
+// What a chat's bridge tells of it: what its network can do with what's sent to it, so that nothing is offered
+// that would be no use there, what became of what was sent, and which Discord server it's part of.
 import type { Room } from "matrix-js-sdk";
 import { botsIn } from "./contacts";
 
@@ -40,6 +40,22 @@ export function bridgeSupport(room: Room): BridgeSupport {
   return ["m.bridge", "uk.half-shot.bridge"]
     .flatMap((type) => state?.getStateEvents(type) ?? [])
     .reduce((support, event) => ({ ...support, ...BRIDGES[event.getContent().protocol?.id] }), EVERYTHING);
+}
+
+/**
+ * The Discord server a chat is a channel of, and its icon's address if it has one, as the bridge describes
+ * them. Null for a direct or group message, which is in no server.
+ */
+export function discordServer(room: Room): { name: string; icon?: string } | null {
+  const state = room.getLiveTimeline?.().getState?.("f" as any);
+  for (const event of ["m.bridge", "uk.half-shot.bridge"].flatMap((type) => state?.getStateEvents(type) ?? [])) {
+    const { protocol, network } = event.getContent();
+    // mautrix-discord calls itself discordgo, and the older bridge discord.
+    if (protocol?.id !== "discordgo" && protocol?.id !== "discord") continue;
+    const { displayname: name, avatar_url: icon } = network ?? {};
+    if (typeof name === "string" && name) return { name, icon: typeof icon === "string" && icon ? icon : undefined };
+  }
+  return null;
 }
 
 /**

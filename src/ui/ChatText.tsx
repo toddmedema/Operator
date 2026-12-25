@@ -3,6 +3,16 @@ import { PushPinIcon } from "@phosphor-icons/react/PushPin";
 import { when, type Chat } from "../chats";
 import { Mark } from "./Mark";
 
+/** A chat's name, then in grey the server it's a channel of. */
+export function ChatName({ chat }: { chat: Chat }) {
+  return (
+    <>
+      {chat.name}
+      {chat.server && <span className="server"> ({chat.server})</span>}
+    </>
+  );
+}
+
 /** A chat's name, time, latest message and marks, as the list and the search both show them. */
 export function ChatText({ chat: c, className = "chat-text" }: { chat: Chat; className?: string }) {
   return (
@@ -14,7 +24,7 @@ export function ChatText({ chat: c, className = "chat-text" }: { chat: Chat; cla
               <PushPinIcon size={12} weight="fill" />
             </Mark>
           )}
-          {c.name}
+          <ChatName chat={c} />
         </span>
         <span className="time">{when(c.ts)}</span>
       </span>

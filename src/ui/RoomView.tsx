@@ -15,6 +15,7 @@ import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { XIcon } from "@phosphor-icons/react/X";
 import { XCircleIcon } from "@phosphor-icons/react/XCircle";
 import { acceptChat, isDisplayable, lastMessage, markRead, seenNotes, typingText, type Chat } from "../chats";
+import { ChatName } from "./ChatText";
 import { markDevicesKnown } from "../senders";
 import { isMine, myIds, stopAsking, unclaimedNetwork } from "../own";
 import { audience, revokeBridgeTrust, type Recipient } from "../recipients";
@@ -411,7 +412,7 @@ export function RoomView(props: Props) {
         <Avatar client={client} mxc={roomAvatar(room)} name={chat.name} />
         <div className="title">
           <h2>
-            {chat.name}
+            <ChatName chat={chat} />
             {chat.isNew && <NewMark />}
           </h2>
           <div className="muted small">

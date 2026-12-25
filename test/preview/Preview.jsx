@@ -1,7 +1,8 @@
 // The real signed-in screen over invented data, for checking layout without a server.
 // Actions such as send, pin or leave do nothing. Snoozing works, until the page is reloaded. Open it with
 // ?snoozed to start with some messages snoozed and some come back, ?reactions to add a Google Voice
-// chat whose reactions arrived as texts, or ?failed to add one whose bridge couldn't deliver some messages.
+// chat whose reactions arrived as texts, ?failed to add one whose bridge couldn't deliver some messages, or
+// ?discord to add channels of two Discord servers, one with an icon, and a Discord direct message.
 import { Main } from "../../src/ui/Main";
 import { EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
 import { NEW_CONTACT } from "../../src/contacts";
@@ -65,9 +66,9 @@ const bridged = (who, body) =>
     isEncrypted: () => true,
   });
 
-function chat(name, events, { bridge, bridgebot, tags = {}, unread = 0, data = {}, reactions = {}, reports = {}, encrypted = false, people = [], read = {}, typing = [] } = {}) {
-  const id = bridge === "Google Voice" ? "gvoice" : undefined;
-  const state = bridge ? [{ getContent: () => ({ protocol: { id, displayname: bridge }, bridgebot }) }] : [];
+function chat(name, events, { roomId = `!${name}`, bridge, server, bridgebot, tags = {}, unread = 0, data = {}, reactions = {}, reports = {}, encrypted = false, people = [], read = {}, typing = [] } = {}) {
+  const id = { "Google Voice": "gvoice", Discord: "discordgo" }[bridge];
+  const state = bridge ? [{ getContent: () => ({ protocol: { id, displayname: bridge }, network: server, bridgebot }) }] : [];
   // Whoever has written, read or is writing, and the bridge's bot.
   const present = [
     ...new Set([
@@ -85,7 +86,7 @@ function chat(name, events, { bridge, bridgebot, tags = {}, unread = 0, data = {
     getMxcAvatarUrl: () => (userId === "@alice:test" ? "mxc://test/alice" : undefined),
   });
   return {
-    roomId: `!${name}`,
+    roomId,
     name,
     tags,
     data,
@@ -265,6 +266,16 @@ if (location.search.includes("failed")) {
         [words.getId()]: { status: "FAIL_RETRIABLE", reason: "m.event_too_old" },
       },
     }),
+  );
+}
+
+if (location.search.includes("discord")) {
+  const makers = { displayname: "Example Makers", avatar_url: "mxc://test/makers" };
+  const society = { displayname: "The Sample Society of Placeholder Enthusiasts" };
+  rooms.unshift(
+    chat("#general", [say("bob", "The laser cutter is free again")], { bridge: "Discord", server: makers, unread: 2 }),
+    chat("#general", [say("carol", "Game night moves to Friday")], { roomId: "!general-society", bridge: "Discord", server: society }),
+    chat("Frank Fixture", [say("frank", "Sent you the file")], { bridge: "Discord" }),
   );
 }
 

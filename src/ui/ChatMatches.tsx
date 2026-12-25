@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import { when, type Chat } from "../chats";
+import { ChatName } from "./ChatText";
 import { myIds, wroteAs } from "../own";
 import { excerpt, fold } from "../search";
 import { transcriptOf, type Line, type Transcript } from "../transcript";
@@ -51,7 +52,7 @@ export function ChatMatches({ client, chat, term, first, error, open, cursor, on
   return (
     <>
       <li className="section">
-        In {chat.name}
+        In <ChatName chat={chat} />
         {lines.length > 0 && ` · ${lines.length} ${lines.length === 1 ? "match" : "matches"}`}
       </li>
       {shown.map((line) => {

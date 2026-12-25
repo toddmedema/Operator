@@ -32,7 +32,7 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
 
 ## What differs from Element
 
-- One list. No People/Rooms split, no network sidebar. Spaces are not listed. Bridged chats show the network name the room supplies. Anyone allowed to edit room state can claim a bridge, so for new contacts the chat header and a tooltip call the label unverified.
+- One list. No People/Rooms split, no network sidebar. Spaces are not listed. A Discord server's channel shows the server's name in grey after its own and, having no icon of its own, the server's. Bridged chats show the network name the room supplies. Anyone allowed to edit room state can claim a bridge, so for new contacts the chat header and a tooltip call the label unverified.
 - What you send from another app, such as WhatsApp on your phone, reaches a bridged chat under an account the bridge
   keeps for you, or, on Google Voice, under the bridge's bot, unless the bridge has
   [double puppeting](https://docs.mau.fi/bridges/general/double-puppeting.html) on.
