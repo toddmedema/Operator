@@ -1,19 +1,24 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { SyncState, type MatrixClient } from "matrix-js-sdk";
+import { GearSixIcon } from "@phosphor-icons/react/GearSix";
 import { buildChats, type Chat } from "../chats";
 import { logout } from "../matrix";
 import { onOwnChange, ownRevision } from "../own";
 import { dismissSnooze, snoozeMessage } from "../reminders";
 import { Drafts } from "../drafts";
 import { faviconHref } from "../favicon";
+import { pendingInvites } from "../invites";
+import { onSettingsChange, settingsRevision } from "../settings";
 import { snoozeWhen } from "../snooze";
 import { beside, close, keepView, NOTHING, replace, savedView, show, type View } from "../split";
 import { useAlarm, useClientVersion, useLatestMessages, useNewDevices, useSnoozedMessages } from "./hooks";
 import { ChatList, type Found } from "./ChatList";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useStrayDropGuard } from "./FileDrop";
+import { Invites } from "./Invites";
 import { Logo } from "./Logo";
 import { RoomView, type Jump } from "./RoomView";
+import { SettingsDialog } from "./SettingsDialog";
 import { Panes, useOnePane } from "./sidebar";
 import { Spotlight } from "./Spotlight";
 import { focusChat, Split, type Target } from "./Split";
@@ -95,14 +100,18 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   const devices = useNewDevices(client, version);
   // Saying which accounts are you changes what's unread, and which side of a chat their messages are on.
   const own = useSyncExternalStore(onOwnChange, ownRevision);
+  // Accepting invites automatically or not decides whether any are waiting for you.
+  const switched = useSyncExternalStore(onSettingsChange, settingsRevision);
   const latestMessages = useLatestMessages(client, version);
   const snoozedMessages = useSnoozedMessages(client, version);
   // The last snooze to come due while the app was open.
   const [rung, setRung] = useState(0);
   const chats = useMemo(
     () => buildChats(client, devices, latestMessages.messages, snoozedMessages.found),
-    [client, version, nickVersion, devices, own, latestMessages.revision, snoozedMessages.revision, rung],
+    [client, version, nickVersion, devices, own, switched, latestMessages.revision, snoozedMessages.revision, rung],
   );
+  const invites = useMemo(() => pendingInvites(client), [client, version, switched]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   useAlarm(Math.min(...chats.flatMap((c) => c.snoozes?.away.map((m) => m.until) ?? [])), setRung);
   const [notice, setNotice] = useState<Notice | null>(null);
   // What was open before a reload. Undefined the first time, until a chat is opened or closed.
@@ -147,7 +156,9 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
     setView(top ? show(NOTHING, top.id) : NOTHING);
   }, [live, chats]);
   // A message come back counts, even where the chat is muted or archived: you asked to be reminded.
-  const unread = chats.filter((c) => c.snoozes?.back.length || (c.unread && !c.muted && !c.archived)).length;
+  // So does an invite waiting, which is how a bridge starts a new conversation.
+  const unread =
+    chats.filter((c) => c.snoozes?.back.length || (c.unread && !c.muted && !c.archived)).length + invites.length;
 
   useEffect(() => {
     document.title = unread ? `(${unread}) The Matrix` : "The Matrix";
@@ -346,9 +357,13 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
               reveal={reveal}
               compact={compact}
             />
+            <Invites client={client} invites={invites} compact={compact} />
             {!compact && (
               <footer>
                 <span title={client.getDeviceId() ?? ""}>{client.getUserId()}</span>
+                <button className="gear" title="Settings" aria-label="Settings" onClick={() => setSettingsOpen(true)}>
+                  <GearSixIcon size={16} aria-hidden="true" />
+                </button>
                 <button
                   className="link"
                   onClick={() => {
@@ -399,6 +414,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
           }))}
         />
       </Panes>
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       <Toast notice={notice} onDone={() => setNotice(null)} />
     </div>
   );

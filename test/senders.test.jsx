@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
 import { buildChats } from "../src/chats";
 import { deviceId, forgetChecks, knownDevices, markDevicesKnown, newDevices } from "../src/senders";
+import { changeSettings } from "../src/settings";
 import { ChatList } from "../src/ui/ChatList";
 import { Shield } from "../src/ui/Message";
 import { RoomView } from "../src/ui/RoomView";
@@ -193,7 +194,17 @@ test("the bar names the device in place of triangles, and can mark it trusted", 
   expect(knownDevices({ getSafeUserId: () => ME })).toEqual(new Set([ID]));
 });
 
-test("replying here marks the device known", async () => {
+const trustingReplies = () => changeSettings({ autoTrust: true });
+
+test("replying accepts no new device unless you have switched that on", async () => {
+  const { client } = await openChat([message(GHOST)]);
+  await write("Hello");
+  expect(client.sendMessage).toHaveBeenCalled();
+  expect(knownDevices(client).size).toBe(0);
+});
+
+test("with that switched on, replying here marks the device known", async () => {
+  trustingReplies();
   const { client } = await openChat([message(GHOST)]);
   expect(knownDevices(client).size).toBe(0);
   await write("Hello");
@@ -203,6 +214,7 @@ test("replying here marks the device known", async () => {
 
 test("a reply that did not send, or one seeming to come from elsewhere, marks nothing", async () => {
   // Your own message in the chat could be the server's invention, so it accepts nothing.
+  trustingReplies();
   const { client } = await openChat([message(GHOST), message(ME, "another-of-mine")]);
   client.sendMessage.mockRejectedValue(new Error("offline"));
   await write("Hello");
@@ -210,6 +222,7 @@ test("a reply that did not send, or one seeming to come from elsewhere, marks no
 });
 
 test("a device that appears after you press Send is not accepted by it", async () => {
+  trustingReplies();
   const { client, chat, view } = await openChat([message(GHOST)]);
   let deliver;
   client.sendMessage.mockReturnValue(new Promise((resolve) => (deliver = resolve)));

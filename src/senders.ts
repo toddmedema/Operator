@@ -1,6 +1,6 @@
 // A bridge encrypts what it sends with its own device, under other people's names. Instead of
 // a warning on every such message, the device is pointed out once, like a new contact, until you
-// reply or mark it known.
+// mark it known, or reply if you've switched that on.
 import type { MatrixClient, MatrixEvent, Room } from "matrix-js-sdk";
 import { EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
 import { botsIn } from "./contacts";

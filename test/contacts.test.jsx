@@ -325,7 +325,10 @@ const invited = (roomId) => ({
   getMember: () => ({ events: { member: { getSender: () => EVIL } } }),
 });
 
+const acceptingInvites = () => localStorage.setItem("tm-settings", JSON.stringify({ autoJoin: true }));
+
 test("an accepted invite is marked as a new contact", async () => {
+  acceptingInvites();
   const client = fakeClient();
   autoAccept(client);
   client.emit(ClientEvent.Sync, "PREPARED"); // invites wait for the server
@@ -340,6 +343,7 @@ test("an accepted invite is marked as a new contact", async () => {
 });
 
 test("an invite from a blocked user is turned down, not joined", async () => {
+  acceptingInvites();
   const client = fakeClient([], [EVIL]);
   autoAccept(client);
   client.emit(ClientEvent.Sync, "PREPARED"); // invites wait for the server
@@ -462,6 +466,7 @@ test("the Blocked list, behind More filters, lists people and unblocks them", as
 
 test("an offline account-data write keeps the new contact warning across reload", async () => {
   const { clearPendingContacts } = await import("../src/contacts");
+  acceptingInvites();
   const room = { ...fakeRoom(), roomId: "!pending" };
   const client = fakeClient([room]);
   client.setRoomAccountData.mockRejectedValue(new Error("offline"));
@@ -507,6 +512,7 @@ test("a claimed bot can still be blocked on its message", () => {
 });
 
 test("a successful account-data PUT cannot hide the warning before sync", async () => {
+  acceptingInvites();
   const room = { ...fakeRoom(), roomId: "!awaiting" };
   const c = fakeClient([room]);
   autoAccept(c);

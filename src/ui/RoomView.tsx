@@ -17,6 +17,7 @@ import { XCircleIcon } from "@phosphor-icons/react/XCircle";
 import { acceptChat, isDisplayable, lastMessage, markRead, seenNotes, typingText, type Chat } from "../chats";
 import { ChatName } from "./ChatText";
 import { markDevicesKnown } from "../senders";
+import { settings } from "../settings";
 import { isMine, myIds, stopAsking, unclaimedNetwork } from "../own";
 import { audience, revokeBridgeTrust, type Recipient } from "../recipients";
 import { confirmAndBlock, blockTarget, isFlagged, isOneToOne, markKnown, repliedIn } from "../contacts";
@@ -314,9 +315,9 @@ export function RoomView(props: Props) {
     const attached = editing ? [] : files;
     if (!body && !attached.length) return;
     setError("");
-    // Replying accepts the new devices the bar was naming when you sent. Only a reply made here
-    // counts: the server could make up one that seems to come from your other apps.
-    const accepted = editing ? [] : chat.newDevices.map((d) => d.id);
+    // If you've switched that on, replying accepts the new devices the bar was naming when you sent. Only a
+    // reply made here counts: the server could make up one that seems to come from your other apps.
+    const accepted = editing || !settings().autoTrust ? [] : chat.newDevices.map((d) => d.id);
     const content: any = { msgtype: "m.text", body, "m.mentions": {} };
     const reply =
       !editing && replyTo

@@ -70,7 +70,7 @@ if (mode === "setup") {
 } else {
   const me = "@tester:localhost";
   const fresh = await room(friend, me, { name: "Brand new invite", initial_state: [encryption] });
-  await sleep(3000); // give the app time to auto-accept
+  await sleep(3000); // give the app time to join, if it accepts invites automatically
   await friend.sendMessage(fresh, text("Hello from a room you were just invited to"));
   const { content_uri } = await friend.uploadContent(
     new Blob([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC", "base64")], { type: "image/png" }),

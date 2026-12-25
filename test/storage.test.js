@@ -6,6 +6,10 @@ import { encryptAttachment } from "matrix-encrypt-attachment";
 import { completeSso, startSso } from "../src/login";
 
 vi.mock("../src/session", () => ({ clearSession: vi.fn(async () => {}) }));
+vi.mock("../src/settings", () => ({
+  settings: () => ({ autoJoin: true, autoTrust: false }),
+  onSettingsChange: () => () => {},
+}));
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();

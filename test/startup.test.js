@@ -6,6 +6,10 @@ import { autoAccept, startClient } from "../src/matrix";
 
 // The delivery policy needs real crypto, which needs a browser.
 vi.mock("../src/recipients", () => ({ installDeliveryPolicy: vi.fn() }));
+vi.mock("../src/settings", () => ({
+  settings: () => ({ autoJoin: true, autoTrust: false }),
+  onSettingsChange: () => () => {},
+}));
 
 const session = {
   baseUrl: "https://example.org",

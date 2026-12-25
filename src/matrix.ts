@@ -14,7 +14,9 @@ import { decodeRecoveryKey, deriveRecoveryKeyFromPassphrase } from "matrix-js-sd
 import { clearAvatarCache, pruneAvatarCache } from "./avatars";
 import { installDeliveryPolicy } from "./recipients";
 import { boundedSdkFetch } from "./media";
-import { clearPendingContacts, contactSynced, flagNewContact, rememberInvite, NEW_CONTACT } from "./contacts";
+import { clearPendingContacts, contactSynced, NEW_CONTACT } from "./contacts";
+import { joinInvite } from "./invites";
+import { onSettingsChange, settings } from "./settings";
 import { SSO_KEY } from "./login";
 import { clearSession, type Session } from "./session";
 
@@ -72,11 +74,14 @@ export async function startClient(session: Session, onLoggedOut: () => void): Pr
   return client;
 }
 
-/** Joins every invite the server reports, one at a time to stay under rate limits. */
+/**
+ * While you have that switched on, joins every invite the server reports, one at a time to stay under
+ * rate limits. Returns what stops it following the setting.
+ */
 export function autoAccept(client: MatrixClient) {
   // Overflow remains in the SDK's room list and is picked up as space opens.
   const queue = new Map<string, Room>();
-  const attempted = new WeakMap<Room, string>();
+  let attempted = new WeakMap<Room, string>();
   let overflow = false;
   let running = false;
   // The sync cache can hold invites answered since it was saved, so wait for the server.
@@ -89,6 +94,7 @@ export function autoAccept(client: MatrixClient) {
       attempted.delete(room);
       return;
     }
+    if (!settings().autoJoin) return;
     if (attempted.get(room) === inviteId(room) || queue.has(room.roomId)) return;
     if (queue.size >= 64) {
       overflow = true;
@@ -108,22 +114,20 @@ export function autoAccept(client: MatrixClient) {
       const invite = inviteId(room);
       attempted.set(room, invite);
       for (let attempt = 1; attempt <= 6; attempt++) {
+        // Switched off while waiting to try again, say.
+        if (!settings().autoJoin) break;
         if (room.getMyMembership() !== KnownMembership.Invite || inviteId(room) !== invite) break;
         try {
           if (inviter && client.isUserIgnored(inviter)) {
             await client.leave(id);
-          } else {
-            const marker = rememberInvite(id, inviter, Date.now());
-            await client.joinRoom(id, { acceptSharedHistory: true });
-            await flagNewContact(client, id, marker).catch(() => console.warn("New contact marked locally only"));
-          }
+          } else await joinInvite(client, id, inviter);
           failedInvites.delete(id);
           break;
         } catch (e: any) {
           if (e?.httpStatus === 429 && attempt < 6) {
             const wait = Math.min(60_000, Math.max(1000, Number(e?.data?.retry_after_ms) || 2000 * attempt));
             await new Promise((resolve) => setTimeout(resolve, wait));
-          } else {
+          } else if (settings().autoJoin) {
             if (failedInvites.size >= 256) failedInvites.delete(failedInvites.keys().next().value!);
             failedInvites.set(id, e?.data?.error ?? e?.message ?? "Join failed");
             client.emit(ClientEvent.Room, room);
@@ -146,6 +150,14 @@ export function autoAccept(client: MatrixClient) {
     if (state !== "PREPARED" || data?.fromCache) return;
     current = true;
     client.getRooms().forEach(enqueue);
+  });
+  return onSettingsChange(() => {
+    if (settings().autoJoin) return client.getRooms().forEach(enqueue);
+    // Off: what's waiting is yours to answer, and switching back on tries everything afresh.
+    queue.clear();
+    overflow = false;
+    attempted = new WeakMap();
+    failedInvites.clear();
   });
 }
 

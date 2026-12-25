@@ -1,8 +1,10 @@
 // The real signed-in screen over invented data, for checking layout without a server.
 // Actions such as send, pin or leave do nothing. Snoozing works, until the page is reloaded. Open it with
-// ?snoozed to start with some messages snoozed and some come back, ?reactions to add a Google Voice
+// ?snoozed to start with some messages snoozed and some come back, ?invites to have some invites waiting
+// (answering them does nothing), ?reactions to add a Google Voice
 // chat whose reactions arrived as texts, ?failed to add one whose bridge couldn't deliver some messages, or
 // ?discord to add channels of two Discord servers, one with an icon, and a Discord direct message.
+// ?readme opens the short conversation shown in README.md's screenshot.
 import { Main } from "../../src/ui/Main";
 import { EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
 import { NEW_CONTACT } from "../../src/contacts";
@@ -279,6 +281,39 @@ if (location.search.includes("discord")) {
   );
 }
 
+if (location.search.includes("readme")) {
+  const ask = say("bob", "Anyone up for a walk on Saturday?");
+  const route = say("carol", "Yes! The reservoir loop? It’s about two hours, and mostly flat.");
+  const offer = say("me", "Count me in. I can bring coffee.");
+  const end = say("me", { msgtype: "m.text", body: "Nine at the north gate?", "m.relates_to": { "m.in_reply_to": { event_id: route.getId() } } });
+  rooms.unshift(
+    chat(
+      "Saturday walk",
+      [ask, route, offer, say("alice", "Perfect. I’ll bring something to eat."), end, say("bob", "See you there")],
+      {
+        tags: { "m.favourite": {} },
+        reactions: { [offer.getId()]: ["☕", "☕", "🎉"] },
+        read: { alice: end.getId(), carol: end.getId() },
+        typing: ["carol"],
+      },
+    ),
+  );
+}
+
+/** A room you've been invited to and haven't joined. */
+export const invitation = (name, inviter) => ({
+  ...chat(name, []),
+  getMyMembership: () => "invite",
+  getMember: () => ({ events: { member: { getSender: () => inviter, getTs: () => 0 } } }),
+});
+
+if (location.search.includes("invites")) {
+  rooms.push(
+    invitation("Gus Example", "@gus:test"),
+    invitation("A group with a very long name that has to wrap onto more than one line somewhere", "@whatsappbot:test"),
+  );
+}
+
 if (location.search.includes("snoozed")) {
   const hour = 60 * 60_000;
   /** Snoozes the message at `index` of a chat for `hours` from now. Past ones have come back. */
@@ -392,6 +427,7 @@ export const client = {
       "uploadContent",
       "leave",
       "forget",
+      "joinRoom",
     ].map((name) => [name, nothing]),
   ),
   async setRoomAccountData(roomId, type, content) {
