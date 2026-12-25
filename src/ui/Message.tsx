@@ -11,7 +11,7 @@ import {
 } from "react";
 import { EventStatus, type MatrixClient, type MatrixEvent, type Room, type RoomMember } from "matrix-js-sdk";
 import { contentOf, plainBody, safeHtml } from "../content";
-import { keepRecent, plain } from "../emoji";
+import { builtInEmoji, keepRecent, plain } from "../emoji";
 import { CryptoEvent, DecryptionFailureCode, EventShieldColour, EventShieldReason } from "matrix-js-sdk/lib/crypto-api";
 import { ArrowBendUpLeftIcon } from "@phosphor-icons/react/ArrowBendUpLeft";
 import { ClockIcon } from "@phosphor-icons/react/Clock";
@@ -20,6 +20,7 @@ import { DownloadSimpleIcon } from "@phosphor-icons/react/DownloadSimple";
 import { ImageIcon } from "@phosphor-icons/react/Image";
 import { PencilSimpleIcon } from "@phosphor-icons/react/PencilSimple";
 import { PlayIcon } from "@phosphor-icons/react/Play";
+import { PlusIcon } from "@phosphor-icons/react/Plus";
 import { ProhibitIcon } from "@phosphor-icons/react/Prohibit";
 import { SmileyIcon } from "@phosphor-icons/react/Smiley";
 import { TrashIcon } from "@phosphor-icons/react/Trash";
@@ -33,6 +34,7 @@ import { dismissSnooze } from "../reminders";
 import { snoozeWhen } from "../snooze";
 import { Avatar } from "./Avatar";
 import { Dropdown } from "./Dropdown";
+import { EmojiPicker } from "./EmojiPicker";
 import { Mark } from "./Mark";
 import { SnoozeMenu } from "./SnoozeMenu";
 import { deviceId, knownDevices, knownRevision, onKnownChange, type NewDevice } from "../senders";
@@ -99,9 +101,6 @@ function savePicture(img: HTMLImageElement) {
 }
 
 const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
-/** The only keys a button here will send: each of those, with and without U+FE0F. */
-const SENDABLE = QUICK.flatMap((q) => [plain(q), `${plain(q)}\uFE0F`]);
-const builtIn = (key: string) => QUICK.find((q) => plain(q) === plain(key));
 
 function linkify(text: string) {
   return text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'])/g).map((part, i) =>
@@ -385,7 +384,9 @@ function Readers({ client, readers }: { client: MatrixClient; readers: RoomMembe
 export function Message(props: Props) {
   const { client, room, event, grouped, seen: seenBy, onReply, onEdit, onError, onBlock, past, find } = props;
   const { snoozed, back, onSnooze, texted } = props;
-  const [picking, setPicking] = useState(false);
+  // The reactions offered beside the message: the quick ones, or with "all" the picker of every emoji over them.
+  const [picking, setPicking] = useState<false | "quick" | "all">(false);
+  const more = useRef<HTMLButtonElement>(null);
   // The menu open on this message: everything that can be done with it, or the times to snooze it until.
   // `picture` is the one that was right-clicked.
   const [menu, setMenu] = useState<{
@@ -396,7 +397,8 @@ export function Message(props: Props) {
   } | null>(null);
   const actions = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!picking) return;
+    // The picker sees to closing itself.
+    if (picking !== "quick") return;
     const outside = (e: Event) => {
       if (!actions.current?.contains(e.target as Node)) setPicking(false);
     };
@@ -466,9 +468,11 @@ export function Message(props: Props) {
       if (!past) entry.own.forEach((id) => attempt(client.redactEvent(room.roomId, id)));
       return;
     }
-    const quick = builtIn(key);
-    if (!quick) return;
-    keepRecent(quick);
+    // Only a built-in emoji is sent: as it was received, if that's it with or without U+FE0F and no more.
+    const emoji = builtInEmoji(key);
+    if (!emoji) return;
+    const forms = [emoji, plain(emoji), `${plain(emoji)}\uFE0F`];
+    keepRecent(emoji);
     attempt(
       client.sendEvent(
         room.roomId,
@@ -477,7 +481,7 @@ export function Message(props: Props) {
           "m.relates_to": {
             rel_type: "m.annotation",
             event_id: event.getId(),
-            key: entry && SENDABLE.includes(entry.key) ? entry.key : quick,
+            key: entry && forms.includes(entry.key) ? entry.key : emoji,
           },
         } as any,
       ),
@@ -605,15 +609,27 @@ export function Message(props: Props) {
             <div className="tools">
               <div ref={actions} className={`actions ${picking || menu ? "open" : ""}`}>
                 {picking ? (
-                  QUICK.map((k) => (
-                    <button key={k} onClick={() => react(k)}>
-                      {k}
+                  <>
+                    {QUICK.map((k) => (
+                      <button key={k} onClick={() => react(k)}>
+                        {k}
+                      </button>
+                    ))}
+                    <button
+                      ref={more}
+                      onClick={() => setPicking(picking === "all" ? "quick" : "all")}
+                      title="More emoji"
+                      aria-label="More emoji"
+                      aria-haspopup="dialog"
+                      aria-expanded={picking === "all"}
+                    >
+                      <PlusIcon size={16} aria-hidden="true" />
                     </button>
-                  ))
+                  </>
                 ) : (
                   <>
                     {canReact && (
-                      <button onClick={() => setPicking(true)} title="React" aria-label="React">
+                      <button onClick={() => setPicking("quick")} title="React" aria-label="React">
                         <SmileyIcon size={16} aria-hidden="true" />
                       </button>
                     )}
@@ -664,7 +680,7 @@ export function Message(props: Props) {
             {[...reactions].map(([id, r]) => (
               <button
                 key={id}
-                disabled={r.own.length ? past : !canReact || !builtIn(id)}
+                disabled={r.own.length ? past : !canReact || !builtInEmoji(id)}
                 title={
                   r.real
                     ? "Reactions are public to the homeserver"
@@ -673,7 +689,7 @@ export function Message(props: Props) {
                 className={r.own.length ? "on" : ""}
                 onClick={() => react(r.key)}
               >
-                {(builtIn(id) ?? r.key).slice(0, 16)}
+                {(builtInEmoji(id) ?? r.key).slice(0, 16)}
                 {r.senders.size > 1 && ` ${r.senders.size}`}
               </button>
             ))}
@@ -681,6 +697,18 @@ export function Message(props: Props) {
         )}
         {seenBy && <Readers client={client} readers={seenBy} />}
       </div>
+      {usable && picking === "all" && (
+        // Anchored to the whole row, so a press on a quick one there still counts.
+        <EmojiPicker
+          anchor={actions.current!}
+          onPick={react}
+          onClose={(refocus) => {
+            setPicking(refocus ? "quick" : false);
+            if (refocus) more.current?.focus();
+          }}
+          closeOnScroll
+        />
+      )}
       {menu?.view === "snooze" && onSnooze && (
         <SnoozeMenu
           anchor={menu.anchor}
@@ -701,6 +729,9 @@ export function Message(props: Props) {
                     {k}
                   </button>
                 ))}
+                <button role="menuitem" title="More emoji" aria-label="More emoji" onClick={() => setPicking("all")}>
+                  <PlusIcon size={18} aria-hidden="true" />
+                </button>
               </div>
               <hr />
             </>

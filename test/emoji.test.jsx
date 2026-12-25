@@ -14,6 +14,7 @@ import {
   searchEmoji,
 } from "../src/emoji";
 import { Main } from "../src/ui/Main";
+import { Message } from "../src/ui/Message";
 import { client } from "./preview/Preview";
 
 beforeEach(() => {
@@ -323,6 +324,83 @@ test("Escape or a press outside closes the reaction picker, and a press inside d
   expect(recentEmoji()).toEqual([]);
 });
 
+const react = () => press(screen.getAllByRole("button", { name: "React" })[0]);
+const plus = () => screen.getByRole("button", { name: "More emoji" });
+
+test("the plus after the quick reactions reacts with any emoji", async () => {
+  const sendEvent = vi.fn(async () => {});
+  render(<Main client={{ ...client, sendEvent }} />);
+  await act(async () => {});
+  await react();
+  expect(plus().previousElementSibling.textContent).toBe("🎉");
+  await press(plus());
+  expect(document.activeElement).toBe(search());
+  fireEvent.change(search(), { target: { value: "rocket" } });
+  await press(cells()[0]);
+  expect(sendEvent.mock.calls.map(([, , content]) => content["m.relates_to"].key)).toEqual(["🚀"]);
+  expect(picker()).toBeNull();
+  expect(screen.queryByRole("button", { name: "😮" })).toBeNull();
+  expect(recentEmoji().map((m) => m.emoji.char)).toEqual(["🚀"]);
+});
+
+test("the picker over the quick reactions closes back to them on Escape, and with them otherwise", async () => {
+  await start();
+  const quick = () => screen.queryByRole("button", { name: "😮" });
+  await react();
+  await press(plus());
+  await act(async () => fireEvent.keyDown(search(), { key: "Escape" }));
+  expect(picker()).toBeNull();
+  expect(document.activeElement).toBe(plus());
+  await act(async () => fireEvent.keyDown(plus(), { key: "Escape" }));
+  expect(quick()).toBeNull();
+
+  // The plus toggles it, and a press on a quick one leaves that to be picked.
+  await react();
+  await press(plus());
+  await press(plus());
+  expect(picker()).toBeNull();
+  await press(plus());
+  await act(async () => fireEvent.pointerDown(quick()));
+  expect(quick()).not.toBeNull();
+
+  await act(async () => fireEvent.pointerDown(document.body));
+  expect(picker()).toBeNull();
+  expect(quick()).toBeNull();
+
+  // Scrolling its own list leaves it open, and scrolling the chat closes it.
+  await react();
+  await press(plus());
+  await act(async () => fireEvent.wheel(cells()[0]));
+  expect(picker()).not.toBeNull();
+  await act(async () => fireEvent.wheel(document.body));
+  expect(picker()).toBeNull();
+  expect(quick()).toBeNull();
+});
+
+test("a message deleted while its picker is open takes the picker with it", async () => {
+  const room = client.getRoom("!Alice Example");
+  let deleted = false;
+  const event = { ...room.getLiveTimeline().getEvents()[0], isRedacted: () => deleted };
+  const message = () => <Message client={client} room={room} event={event} onReply={() => {}} />;
+  const { rerender } = render(message());
+  await react();
+  await press(plus());
+  deleted = true;
+  // Twice: the row it was anchored to goes on the first.
+  await act(async () => rerender(message()));
+  await act(async () => rerender(message()));
+  expect(picker()).toBeNull();
+});
+
+test("the right-click menu's plus opens the same picker", async () => {
+  await start();
+  fireEvent.contextMenu(document.querySelector(".message"));
+  await press(within(screen.getByRole("menu")).getByRole("menuitem", { name: "More emoji" }));
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(picker()).not.toBeNull();
+  expect(document.activeElement).toBe(search());
+});
+
 test("a reaction shows its count only when there is more than one", async () => {
   await start();
   const chips = [...document.querySelectorAll(".reactions button")];
@@ -353,14 +431,23 @@ async function reacted(...list) {
 
 test("an emoji with and without its invisible selector is one reaction", async () => {
   const thumb = "👍\uFE0F";
-  const { chips, sentKeys } = await reacted([thumb, "@a:test"], ["👍", "@b:test"], ["❤", "@a:test"], ["💯", "@a:test"]);
-  expect(chips().map((chip) => chip.textContent)).toEqual(["👍 2", "❤️", "💯"]);
+  const { chips, sentKeys } = await reacted([thumb, "@a:test"], ["👍", "@b:test"], ["❤", "@a:test"], ["lol", "@a:test"]);
+  expect(chips().map((chip) => chip.textContent)).toEqual(["👍 2", "❤️", "lol"]);
   expect(chips().map((chip) => chip.disabled)).toEqual([false, false, true]);
   // Joining sends the form that was received, from the chip or from the picker.
   await press(chips()[0]);
   await press(screen.getAllByRole("button", { name: "React" })[0]);
   await press(screen.getByRole("button", { name: "👍" }));
   expect(sentKeys()).toEqual([thumb, thumb]);
+});
+
+test("any built-in emoji already there can be joined, without what's hidden in it", async () => {
+  const padded = "🚀\uFE0F\uFE0F\uFE0F";
+  const { chips, sentKeys } = await reacted(["💯", "@a:test"], [padded, "@a:test"]);
+  expect(chips().map((chip) => chip.textContent)).toEqual(["💯", "🚀"]);
+  await press(chips()[0]);
+  await press(chips()[1]);
+  expect(sentKeys()).toEqual(["💯", "🚀"]);
 });
 
 test("taking a reaction back removes both forms of yours", async () => {

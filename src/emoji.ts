@@ -104,6 +104,8 @@ export const emojiNamed = (name: string): string | undefined => byName.get(name.
 /** Without U+FE0F, the invisible "draw this as an emoji" character, which some senders add and others don't. */
 export const plain = (char: string) => char.replace(/\uFE0F/g, "");
 const byChar = new Map(EMOJI.map((e) => [plain(e.char), e]));
+/** The built-in emoji this is, give or take U+FE0F. */
+export const builtInEmoji = (char: string): string | undefined => byChar.get(plain(char))?.char;
 
 // Which emoji you reach for stays in this browser, and signing out clears it.
 const RECENT = "tm-recent-emoji";

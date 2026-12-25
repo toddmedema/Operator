@@ -18,14 +18,16 @@ const browse = GROUPS.map((group) => ({
 }));
 
 /**
- * Those used last, then every emoji by category, or a search. Floats above the message box, lined up with the
- * button that opened it.
+ * Those used last, then every emoji by category, or a search. Floats above what it was opened from, lined up with
+ * its right edge, and clear of the message box if that's where it was.
  */
-export function EmojiPicker({ anchor, onPick, onClose }: {
+export function EmojiPicker({ anchor, onPick, onClose, closeOnScroll }: {
   anchor: HTMLElement;
   onPick: (char: string) => void;
   /** `refocus` is false when you've already gone somewhere else. */
   onClose: (refocus: boolean) => void;
+  /** For an anchor in a chat, which would scroll out from under it. */
+  closeOnScroll?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -74,13 +76,21 @@ export function EmojiPicker({ anchor, onPick, onClose }: {
       // The button that opened it toggles it by itself.
       if (!panel.current?.contains(target) && !anchor.contains(target)) close.current(false);
     };
+    // Your own scrolling, not the chat's when a message arrives.
+    const scrolled = (e: Event) => {
+      if (closeOnScroll && !panel.current?.contains(e.target as Node)) close.current(false);
+    };
     document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("wheel", scrolled, { capture: true, passive: true });
+    document.addEventListener("touchmove", scrolled, { capture: true, passive: true });
     window.addEventListener("resize", place);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("wheel", scrolled, true);
+      document.removeEventListener("touchmove", scrolled, true);
       window.removeEventListener("resize", place);
     };
-  }, [anchor]);
+  }, [anchor, closeOnScroll]);
 
   useCloseForSearch(() => onClose(true));
 

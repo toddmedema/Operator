@@ -137,7 +137,8 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
 - Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive,
   rename, mark trusted, leave. Shift-click or Ctrl/⌘-click chats to select several and do any of these but rename to all
   of them. Leaving always asks first, for one chat or many.
-- Right-click a message, or point at it for buttons, to react, reply, edit and so on. Google Voice chats offer no
+- Right-click a message, or point at it for buttons, to react, reply, edit and so on. Reacting offers six quick emoji,
+  and a **+** that opens the emoji picker to search for any other. Google Voice chats offer no
   reacting, since its bridge can’t pass a reaction on. A picture's menu can also copy
   or save it. Links, video and audio, selected words and Shift-right-click get your browser's own menu.
 - Snooze a message, from the clock button or that menu, until later today, tomorrow, the weekend, next week or a time you
@@ -231,7 +232,8 @@ Select the info button at the right of an encrypted chat's top bar to review eli
 Matrix IDs and invitees. The top bar itself warns while a blocked member can still read. The room's history settings can include
 pending invitees. Sending requires confirmation for invited or blocked targets and pauses on changed
 identities or failed checks. Already encrypted failed messages must be discarded and composed again.
-Reactions are visible to the homeserver. Only the built-in emoji can be sent from reaction buttons.
+Reactions are visible to the homeserver. Only the emoji bundled with the app can be sent as a reaction, so one that
+is other text can’t be sent on under your name by clicking it.
 
 Outgoing encryption normally uses owner-signed devices. Incoming unsigned messages remain readable for
 bridge compatibility. For a recipient with only unsigned devices, independently verify the user ID, device ID

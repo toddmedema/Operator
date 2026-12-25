@@ -378,6 +378,7 @@ button.reminder-open { flex: 1; min-width: 0; display: flex; gap: 8px; align-ite
 .dropdown button.danger svg { color: inherit; }
 .dropdown-reactions { display: flex; justify-content: space-between; gap: 2px; }
 .dropdown .dropdown-reactions button { font-size: 18px; padding: 3px 6px; text-align: center; }
+.dropdown .dropdown-reactions button svg { margin: 0; }
 /* The time sits at the far side, level with the others. */
 .dropdown .snooze-choice { display: flex; justify-content: space-between; gap: 24px; white-space: nowrap; }
 .snooze-choice span { color: var(--dim); }
