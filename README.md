@@ -117,6 +117,8 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   come first, matched by name, network and latest message, then **Messages** from every chat, from the first character.
   Arrows and Enter, or a click, open a chat or a message. Escape clears the search, then closes it.
   A Mac's Ctrl+K still deletes to the end of the line in the message box.
+- Jumping to a chat from either search also scrolls the list to it. After a search in the box above the list, that
+  happens once the box is cleared. A filter that doesn't list the chat, such as a network's or Archived, stays as it is.
 - Per chat (right-click it, or use ⋯, shown when you point at it): pin, mute, mark read or unread, archive,
   rename, mark trusted, leave. Shift-click or Ctrl/⌘-click chats to select several and do any of these but rename to all
   of them. Leaving always asks first, for one chat or many.

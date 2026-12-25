@@ -552,3 +552,22 @@ test("the Enter that ends a composition in Safari doesn't pick anything", async 
   await press("Enter", { keyCode: 229 });
   expect(dialog()).toBeTruthy();
 });
+
+test("picking a chat scrolls the sidebar to it", async () => {
+  // jsdom lays nothing out. Here the sidebar's list shows nothing of any row, so each is out of view.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+    const list = this.matches("ul.chats");
+    return { top: list ? 0 : 500, height: 100, bottom: list ? 100 : 600 };
+  });
+  const scrolled = vi.fn();
+  const before = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function () {
+    if (this.closest("ul.chats")) scrolled(this.querySelector(".name").textContent);
+  };
+  await start();
+  await shortcut();
+  type("carol");
+  await press("Enter");
+  expect(scrolled.mock.calls).toEqual([["Carol Placeholder"]]);
+  Element.prototype.scrollIntoView = before;
+});

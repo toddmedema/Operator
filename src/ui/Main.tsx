@@ -122,6 +122,8 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   // Once the arrows have moved the screen, a chat that appears leaves the cursor where it is.
   const [keepCursor, setKeepCursor] = useState(false);
   const onePane = useOnePane();
+  // The last chat jumped to from outside the list, which scrolls to it.
+  const [reveal, setReveal] = useState<{ id: string }>();
   useStrayDropGuard();
   const live = client.getSyncState() === SyncState.Syncing;
 
@@ -197,6 +199,13 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
     showMedia(id, false);
     go(show(latest.current, id), id);
     return jump.n;
+  };
+
+  /** Opens what ⌘K found, and brings the chat into view in the list. */
+  const found = ({ chatId, eventId }: Found) => {
+    setReveal({ id: chatId });
+    if (eventId) openMessage(chatId, eventId);
+    else select(chatId);
   };
 
   /** Shows what the search box's arrows are on. Null goes back to what was there. */
@@ -296,8 +305,10 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   const flip = useCallback(() => setStacked((value) => !value), []);
   const activate = useCallback((id: string) => {
     // Clicking into what the arrows showed picks it. Clicking into the chat beside it doesn't.
-    if (peeked.current?.id === id) settle();
-    else unpeek();
+    if (peeked.current?.id === id) {
+      setReveal({ id });
+      settle();
+    } else unpeek();
     setView((v) => (v && v.active !== id ? { ...v, active: id } : v));
   }, []);
 
@@ -306,7 +317,13 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   return (
     <div className={`app ${shown.length ? "has-chat" : ""}`}>
       <Verification client={client} />
-      <Spotlight client={client} chats={chats} open={[active, other]} onSelect={select} onOpenMessage={openMessage} />
+      <Spotlight
+        client={client}
+        chats={chats}
+        open={[active, other]}
+        onSelect={(chatId) => found({ chatId })}
+        onOpenMessage={(chatId, eventId) => found({ chatId, eventId })}
+      />
       {offline && <div className="banner warn">Connection lost. Retrying…</div>}
       <Panes
         sidebar={(compact) => (
@@ -326,6 +343,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
               viewing={stillViewing ? viewing!.event : undefined}
               onOpenMessage={openMessage}
               onPeek={onePane ? undefined : peekAt}
+              reveal={reveal}
               compact={compact}
             />
             {!compact && (

@@ -349,3 +349,54 @@ test("the search has an X for as long as there is a search, in use or not", () =
   expect(document.activeElement).toBe(box);
   screen.getByText("Ann", { selector: ".name" });
 });
+
+// jsdom lays nothing out. Here the list has room for two rows of 50, and hasn't been scrolled.
+function layOut() {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+    const top = this.matches("ul.chats") ? 0 : [...this.parentElement.children].indexOf(this) * 50;
+    const height = this.matches("ul.chats") ? 100 : 50;
+    return { top, height, bottom: top + height };
+  });
+  const scrolled = vi.fn();
+  Element.prototype.scrollIntoView = function () {
+    scrolled(this.querySelector(".name").textContent);
+  };
+  return scrolled;
+}
+
+const search = (value) => fireEvent.change(screen.getByRole("searchbox", { name: "Search" }), { target: { value } });
+const press = (key) => fireEvent.keyDown(screen.getByRole("searchbox", { name: "Search" }), { key });
+
+test("Enter on a chat found by searching scrolls the whole list to it", () => {
+  const scrolled = layOut();
+  list();
+  search("Dan");
+  expect(scrolled).not.toHaveBeenCalled();
+  press("Enter");
+  expect(scrolled.mock.calls).toEqual([["Dan"]]);
+});
+
+test("clicking a chat found by searching scrolls to it once the search is cleared", () => {
+  const scrolled = layOut();
+  list();
+  search("Dan");
+  fireEvent.click(row("Dan"));
+  expect(scrolled).not.toHaveBeenCalled();
+  press("Escape");
+  expect(scrolled.mock.calls).toEqual([["Dan"]]);
+  // Once: a later search that leads nowhere leaves the list be.
+  search("Cat");
+  press("Escape");
+  expect(scrolled).toHaveBeenCalledTimes(1);
+});
+
+test("a plain click, a search that leads nowhere and a chat already in view don't scroll the list", () => {
+  const scrolled = layOut();
+  list();
+  fireEvent.click(row("Dan"));
+  search("Cat");
+  press("Escape");
+  search("Ben");
+  press("Enter");
+  expect(scrolled).not.toHaveBeenCalled();
+});

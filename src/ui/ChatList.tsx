@@ -98,6 +98,8 @@ interface Props {
    * Left out, when only one of the list and a chat fits, the arrows just move through the results.
    */
   onPeek?: (found: Found | null) => void;
+  /** A chat jumped to from outside the list, which scrolls to it. A new object each time. */
+  reveal?: { id: string };
   /** Only the avatars, for a sidebar dragged to its narrowest. */
   compact?: boolean;
 }
@@ -105,7 +107,7 @@ interface Props {
 export function ChatList(props: Props) {
   const { client, chats, selected, beside, onSelect, onBeside, onClose, onDrag, onRenamed, onOpenMessage, compact = false } =
     props;
-  const { onSnooze, onOpenReminder, viewing, onPeek } = props;
+  const { onSnooze, onOpenReminder, viewing, onPeek, reveal } = props;
   const [query, setQuery] = useState(() => sessionStorage.getItem(SEARCH) ?? "");
   const [filter, setFilter] = useState<Filter>(savedFilter);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -130,6 +132,8 @@ export function ChatList(props: Props) {
   const [cursor, setCursor] = useState<string | null>(null);
   const box = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  // The chat a search led to, until the list has scrolled to it.
+  const sought = useRef<string | null>(null);
 
   // The icons-only strip has no search box or tabs, so it always shows the main list.
   const { text: term, scope, unknown } = useScoped(chats, compact ? "" : query);
@@ -166,6 +170,7 @@ export function ChatList(props: Props) {
   // The chats on screen get a list each, and are read first. The rest share one.
   const history = useHistorySearch(client, scope ?? chats, searching ? term : "", localIds, localIds, !!scope);
   const openResult = (chatId: string, eventId: string) => {
+    sought.current = chatId;
     setCursor(null);
     setOpenHit(eventId);
     setHeld({ ids: localIds, opened: chatId });
@@ -227,12 +232,32 @@ export function ChatList(props: Props) {
       const row = rows[Math.max(at, 0)];
       if (!row) return;
       const { room, hit } = row.dataset;
+      sought.current = room!;
       changeQuery("");
       clearPicked();
       if (hit) onOpenMessage!(room!, hit);
       else onSelect(room!);
     }
   };
+
+  useLayoutEffect(() => {
+    if (reveal) sought.current = reveal.id;
+  }, [reveal]);
+
+  // Waits for a search to be cleared, since the chat's place is in the whole list.
+  useLayoutEffect(() => {
+    if (!sought.current || q || scope) return;
+    const view = list.current!.getBoundingClientRect();
+    // A narrow window hides the list behind the chat. It scrolls once it's back.
+    if (!view.height) return;
+    const row = [...list.current!.querySelectorAll<HTMLElement>("[data-room]:not([data-hit])")].find(
+      (button) => button.dataset.room === sought.current,
+    )?.parentElement;
+    sought.current = null;
+    if (!row) return;
+    const at = row.getBoundingClientRect();
+    if (at.top < view.top || at.bottom > view.bottom) row.scrollIntoView?.({ block: "center" });
+  });
 
   useEffect(() => sessionStorage.setItem(SEARCH, query), [query]);
   useEffect(() => localStorage.setItem(FILTER, filter), [filter]);
@@ -258,6 +283,7 @@ export function ChatList(props: Props) {
       setCursor(null);
       rangeStart.current = id;
       clearPicked();
+      if (q || scope) sought.current = id;
       return e.altKey && onBeside ? onBeside(id) : onSelect(id);
     }
     lastPicked.current = e.currentTarget as HTMLElement;
