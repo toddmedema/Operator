@@ -14,6 +14,14 @@ audited; see [SECURITY.md](SECURITY.md).
 You need Node 22.22.2 or later in the 22 series, 24.15 or later in the 24 series, or 26 or later.
 
 ```bash
+git clone https://github.com/toddmedema/operator
+```
+
+```bash
+cd operator
+```
+
+```bash
 npm ci
 ```
 
@@ -25,6 +33,7 @@ Then open <http://localhost:5180> (use that exact address: your session and keys
 Sign in with your homeserver (`matrix.org`, your own domain, or your full `@name:server` ID),
 then **verify the session** with another Element session (emoji) or your recovery key.
 Without that, older encrypted messages stay unreadable.
+Your homeserver has to support authenticated media (Matrix 1.11), or pictures and files won't load.
 
 On a Mac, you can instead have it served from login, with no terminal to keep open. Run this once from
 this folder, after stopping `npm start`:

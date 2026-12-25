@@ -22,8 +22,9 @@ if [ "${1:-}" = remove ]; then
   exit
 fi
 
-# A worktree is deleted once its work is merged, and would take the server with it.
-[ -d "$root/.git" ] || { echo "Run this from the main checkout, not a worktree." >&2; exit 1; }
+# A worktree is deleted once its work is merged, and would take the server with it. Git marks one with a
+# .git file; a clone has a folder there, and a downloaded ZIP has neither.
+[ ! -f "$root/.git" ] || { echo "Run this from the main checkout, not a worktree." >&2; exit 1; }
 node=$(command -v node)
 (cd "$root" && npm run build)
 
