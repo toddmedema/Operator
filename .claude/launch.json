@@ -1,7 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "thematrix", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "preview"], "port": 5180 },
+    { "name": "operator", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "preview"], "port": 5180 },
     { "name": "fake-data", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--port", "5181"], "port": 5181 }
   ]
 }

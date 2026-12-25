@@ -1,4 +1,3 @@
 #!/bin/sh
-# What the login item runs (service.sh installs it, with the path to Node as $1). macOS lists the item
-# under this file's name, and --title names the process.
-exec "$1" --title=thematrix node_modules/vite/bin/vite.js preview
+# For a login item installed while the app was called The Matrix, until `sh scripts/service.sh` replaces it.
+exec "$(dirname "$0")/operator" "$@"

@@ -4,20 +4,27 @@
 #   sh scripts/service.sh remove   stop and uninstall
 set -eu
 
-label=local.thematrix
+label=local.operator
 root=$(cd "$(dirname "$0")/.." && pwd)
 plist="$HOME/Library/LaunchAgents/$label.plist"
-log="$HOME/Library/Logs/thematrix.log"
+log="$HOME/Library/Logs/operator.log"
 domain="gui/$(id -u)"
 
 stop() {
-  launchctl bootout "$domain/$label" 2>/dev/null || true
+  launchctl bootout "$domain/$1" 2>/dev/null || true
   # bootout returns before the job is gone, and it can't be loaded again until then.
-  while launchctl print "$domain/$label" >/dev/null 2>&1; do sleep 0.2; done
+  while launchctl print "$domain/$1" >/dev/null 2>&1; do sleep 0.2; done
+}
+
+# Stops this login item, and the one from when the app was called The Matrix, which would hold the port.
+stop_all() {
+  stop "$label"
+  stop local.thematrix
+  rm -f "$HOME/Library/LaunchAgents/local.thematrix.plist"
 }
 
 if [ "${1:-}" = remove ]; then
-  stop
+  stop_all
   rm -f "$plist"
   exit
 fi
@@ -27,7 +34,7 @@ fi
 node=$(command -v node)
 (cd "$root" && npm run build)
 
-stop
+stop_all
 if lsof -nP -iTCP:5180 -sTCP:LISTEN >/dev/null; then
   echo "Port 5180 is in use. Stop npm start (Ctrl-C) and run this again." >&2
   exit 1
@@ -42,7 +49,7 @@ cat >"$plist" <<EOF
   <key>Label</key><string>$label</string>
   <key>ProgramArguments</key>
   <array>
-    <string>$root/scripts/thematrix</string>
+    <string>$root/scripts/operator</string>
     <string>$node</string>
   </array>
   <key>WorkingDirectory</key><string>$root</string>

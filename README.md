@@ -1,4 +1,4 @@
-# The Matrix
+# Operator
 
 A local [Matrix](https://matrix.org) web client with one flat list of every person and chat, including
 those bridged from WhatsApp, Google Voice, Discord and the like.
@@ -33,11 +33,12 @@ this folder, after stopping `npm start`:
 sh scripts/service.sh
 ```
 
-It builds the app, then installs a LaunchAgent (`local.thematrix`) that serves it and restarts if it exits.
+It builds the app, then installs a LaunchAgent (`local.operator`) that serves it and restarts if it exits.
 It serves what is in `dist/`, so `npm run build` updates it. After changing `vite.config.ts` or upgrading
-dependencies, restart it with `launchctl kickstart -k gui/$(id -u)/local.thematrix`. Its output goes to
-`~/Library/Logs/thematrix.log`. `sh scripts/service.sh remove` stops and uninstalls it.
-It's listed as `thematrix` under Login Items in System Settings and in Activity Monitor. `lsof` still says `node`.
+dependencies, restart it with `launchctl kickstart -k gui/$(id -u)/local.operator`. Its output goes to
+`~/Library/Logs/operator.log`. `sh scripts/service.sh remove` stops and uninstalls it.
+It's listed as `operator` under Login Items in System Settings and in Activity Monitor. `lsof` still says `node`.
+If you installed it when the app was called The Matrix, run `sh scripts/service.sh` again to replace the old one.
 
 ## What differs from Element
 
@@ -212,6 +213,8 @@ verifying *other* users, desktop notifications.
 - Snoozes are saved in each chat's account data on your homeserver, which isn't end-to-end encrypted, so the server
   sees which messages you snoozed and until when. Only their IDs and those times are saved, never what they say. A
   snoozed message that isn't loaded is fetched from the server by its ID and decrypted here.
+- Snoozes and "New" marks are saved under `com.operator.*`. Those saved under `com.thematrix.*`, when the app was
+  called The Matrix, are still read where a chat has nothing newer, and stay on your homeserver.
 - As in Element, others see how far you have read (an open chat counts) and that you are typing a new
   message. You see theirs: their picture under your latest message they have read, and "… is typing". Neither is
   end-to-end encrypted, even in encrypted chats. The homeserver, and any bridge, sees them.
@@ -268,7 +271,7 @@ To see the signed-in screen with invented data and no server, run `npx vite --po
 <http://localhost:5181/test/preview/>.
 
 `sh test/synapse.sh` starts a throwaway Synapse at `http://localhost:8008` with fake accounts, then runs
-`test/seed.mjs` and `test/peer.mjs` against it. The first run installs Synapse into `~/.cache/thematrix-synapse`.
+`test/seed.mjs` and `test/peer.mjs` against it. The first run installs Synapse into `~/.cache/operator-synapse`.
 Those scripts create fake accounts and messages, so never point them at a real account.
 
 ## License

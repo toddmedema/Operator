@@ -1,7 +1,7 @@
 import { AutoDiscovery, createClient, type LoginRequest } from "matrix-js-sdk";
 import type { Session } from "./session";
 
-const DEVICE_NAME = "The Matrix (local web)";
+const DEVICE_NAME = "Operator (local web)";
 export const SSO_KEY = "tm-sso-homeserver";
 
 const isLoopback = (host: string) => host === "localhost" || host === "127.0.0.1" || host === "[::1]";

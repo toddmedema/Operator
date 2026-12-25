@@ -1,7 +1,8 @@
 import type { MatrixClient, Room } from "matrix-js-sdk";
+import { roomData } from "./roomData";
 
 /** Room account data marking a chat that someone else's invite started and you haven't answered. */
-export const NEW_CONTACT = "com.thematrix.new_contact";
+export const NEW_CONTACT = "com.operator.new_contact";
 
 interface NewContact {
   new?: boolean;
@@ -38,7 +39,7 @@ function forgetMarker(roomId: string) {
 }
 
 export function record(room: Room): NewContact {
-  const synced = (room.getAccountData(NEW_CONTACT as any)?.getContent() as NewContact) ?? {};
+  const synced = (roomData(room, NEW_CONTACT) as NewContact) ?? {};
   let local = pending.get(room.roomId);
   if (!local) {
     try {
@@ -54,7 +55,7 @@ export function record(room: Room): NewContact {
 
 // Only retire the local fallback once /sync has actually echoed the marker.
 export function contactSynced(room: Room) {
-  const synced = room.getAccountData(NEW_CONTACT as any)?.getContent() as NewContact | undefined;
+  const synced = roomData(room, NEW_CONTACT) as NewContact | undefined;
   if (synced?.since && record(room).since === synced.since) forgetMarker(room.roomId);
 }
 

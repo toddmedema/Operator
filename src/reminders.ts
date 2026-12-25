@@ -2,9 +2,10 @@
 // are saved, in the chat's account data. What they say never is, so an encrypted chat's stays private.
 import { KnownMembership, RoomEvent, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { adopt, patiently } from "./history";
+import { roomData } from "./roomData";
 
 /** Room account data: by event ID, its snooze. */
-export const SNOOZED = "com.thematrix.snoozed_messages";
+export const SNOOZED = "com.operator.snoozed_messages";
 
 export interface Snooze {
   /** When it comes back. */
@@ -23,7 +24,7 @@ const changes = new WeakMap<Room, Map<string, { snooze: Snooze | null; until: nu
 const writes = new WeakMap<Room, Promise<unknown>>();
 
 export function snoozedIn(room: Room): Record<string, Snooze> {
-  const content = (room.getAccountData(SNOOZED as any) as any)?.getContent();
+  const content = roomData(room, SNOOZED);
   const all: Record<string, Snooze> = {};
   for (const [id, snooze] of Object.entries<any>(content && typeof content === "object" ? content : {}))
     if (typeof snooze?.until === "number")

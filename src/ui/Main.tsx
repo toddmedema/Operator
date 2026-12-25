@@ -161,7 +161,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
     chats.filter((c) => c.snoozes?.back.length || (c.unread && !c.muted && !c.archived)).length + invites.length;
 
   useEffect(() => {
-    document.title = unread ? `(${unread}) The Matrix` : "The Matrix";
+    document.title = unread ? `(${unread}) Operator` : "Operator";
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (icon) icon.href = faviconHref(unread);
   }, [unread]);

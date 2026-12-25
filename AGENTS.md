@@ -18,7 +18,7 @@ start and follow it. It isn't in git, and holds its owner's own instructions, su
 
 ## Verify
 
-Port 5180 may be someone's live app: never stop it or test against it (the `thematrix` entry in
+Port 5180 may be someone's live app: never stop it or test against it (the `operator` entry in
 `.claude/launch.json` uses that port). Never sign in to or read a real account, and never put real names
 or message text in code, tests or commits.
 

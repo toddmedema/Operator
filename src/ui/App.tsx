@@ -16,13 +16,18 @@ type State =
   | { view: "error"; note: string }
   | { view: "elsewhere" };
 
-// Two tabs sharing one encryption database would corrupt it.
-const lock = new Promise<boolean>((resolve) => {
-  void navigator.locks.request("thematrix", { ifAvailable: true }, (held) => {
-    resolve(!!held);
-    return held ? new Promise<never>(() => {}) : undefined;
+/** Takes a lock and keeps it for as long as the tab is open. False if another tab has it. */
+const hold = (name: string) =>
+  new Promise<boolean>((resolve) => {
+    void navigator.locks.request(name, { ifAvailable: true }, (held) => {
+      resolve(!!held);
+      return held ? new Promise<never>(() => {}) : undefined;
+    });
   });
-});
+
+// Two tabs sharing one encryption database would corrupt it. A tab left open since the app was called
+// The Matrix holds only the old name, so that one is asked for too, and first.
+const lock = hold("thematrix").then((free) => free && hold("operator"));
 
 let booting: Promise<State> | null = null;
 

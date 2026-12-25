@@ -1,10 +1,10 @@
 #!/bin/sh
 # A throwaway homeserver on localhost:8008 with fake accounts and chats. Ctrl+C stops it.
-# Synapse is installed once into ~/.cache/thematrix-synapse; all data is deleted on exit.
+# Synapse is installed once into ~/.cache/operator-synapse; all data is deleted on exit.
 set -eu
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
-home=$HOME/.cache/thematrix-synapse
+home=$HOME/.cache/operator-synapse
 py=$home/venv/bin/python
 
 if curl -s -m 2 -o /dev/null http://localhost:8008/; then
