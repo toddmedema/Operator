@@ -3,3 +3,5 @@ dist
 .DS_Store
 .claude/settings.local.json
 test/.recovery-key
+# One person's own instructions to coding agents. See AGENTS.md.
+AGENTS.local.md

@@ -1,11 +1,20 @@
 # The Matrix
 
-A local Matrix web client with one flat list of every person and chat.
+A local [Matrix](https://matrix.org) web client with one flat list of every person and chat, including
+those bridged from WhatsApp, Google Voice, Discord and the like.
+
+![The chat list beside an open chat, filled with invented people and messages](docs/screenshot.png)
+
+It's a personal project: it runs on your own computer, there is no hosted version, and it comes with no
+support. It isn't affiliated with or endorsed by the Matrix.org Foundation or Element. It has not been
+audited; see [SECURITY.md](SECURITY.md).
 
 ## Run
 
+You need Node 22.22.2 or later in the 22 series, 24.15 or later in the 24 series, or 26 or later.
+
 ```bash
-npm install
+npm ci
 ```
 
 ```bash
@@ -65,7 +74,13 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   as a message, which shows as before. The chat list isn't marked.
 - A picture's room is held while it loads. Pictures you send carry their width and height for that, as Element's do.
   One whose sender left them out grows into place the first time it loads.
-- Every invite is accepted automatically, once the server has confirmed it is still open.
+- An invite waits for you. A bar under the chat list counts them, and **Review** lists who sent each, to
+  accept, decline or block. Invites from people you've blocked, and to spaces, aren't listed. Since a bridge
+  starts each new conversation with an invite, you may want the first of the settings below.
+- **Settings**, under the gear beside **Sign out**, has two switches. Both start off, are kept only in this
+  browser and are lost when you sign out.
+  **Accept invites automatically** joins every room you're invited to, including those already waiting, once
+  the server has confirmed each is still open. **Trust new devices when I reply** is described below.
 - After signing in, the app opens the chat at the top of the list, once the server has answered, and marks it read.
   From then on a reload brings back the chats you had open and how they were arranged, plus the list's tab and, in the
   same browser tab, its search. They're marked read as any open chat is. If none of them is still there, the top chat opens.
@@ -138,7 +153,7 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
   Archived chats stay archived when new messages arrive.
 - The browser tab's title and icon show how many chats are unread, leaving out muted and archived ones. A chat with a
-  message back from snooze counts, muted or archived too.
+  message back from snooze counts, muted or archived too, and so does each invite waiting.
 - The chat list has **All** and **Unread** tabs, and a **Snoozed** tab while any message is snoozed. Archived chats and
   blocked people are behind the ⋯ beside them, as is **Snoozed** when there's nothing in it. So is a filter for each bridged network your unarchived chats name, such as WhatsApp or Google Voice, so a new
   bridge gets one by itself.
@@ -148,7 +163,8 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   this app accepts, not ones accepted earlier in another app.
 - A bridge encrypts messages with its own device and sends them under other people's names. Such a device gets a
   "New device" chip and a bar naming it, its fingerprint and who it sends as, instead of a warning on every message.
-  It stays until you send a message in a chat showing it, or mark it as trusted. After that it is quiet in every chat.
+  It stays until you mark it as trusted or, with **Trust new devices when I reply** on, send a message in a chat
+  showing it. After that it is quiet in every chat.
   **Mark trusted** only clears these two warnings. It isn't the approval of a bridge device for sending, described
   under Encrypted recipients and bridges.
 - Block someone from a chat's menu, the new-contact banner or the block button on a message. It uses Matrix's ignore list,
@@ -179,16 +195,18 @@ verifying *other* users, desktop notifications.
   from messages, and listens on localhost only. `npm run dev` has no such policy; use it only for development.
 - SSO callbacks are single-use and expire after ten minutes. The browser removes callback parameters before waiting for another tab.
 - Shared-history downloads are limited to 50 MiB each and use the media download slots.
-  Automatic joins run serially in batches of up to 64 queued rooms. Invitations beyond the batch stay in the SDK room list.
+  Where invites are accepted automatically, joins run serially in batches of up to 64 queued rooms. Invitations beyond
+  the batch stay in the SDK room list.
 - Media downloads are limited to four at once, 50 MiB per file, and 128 MiB of live blobs.
   Automatic downloads are limited to 1 MiB for avatars and 5 MiB for images. Images with
   unknown or larger declared sizes require a click.
 - The attachments grid fetches a small picture for each tile as it comes into view, within those limits. For an
   unencrypted picture your homeserver scales it down first, so this covers ones of any size. Opening a tile downloads
   the whole file. Nothing fetched for the grid is saved to disk.
-- Auto-accept means anyone who can invite you appears in your list, and can see that you joined.
-  Block a user to stop their invites. If their chat is at the top when you first open the app after
-  signing in, it opens by itself and sends them a read receipt.
+- Nothing is joined without your say unless you switch **Accept invites automatically** on. A waiting invite shows the
+  name its sender chose and their ID, and no picture. With the switch on, anyone who can invite you appears in your
+  list and can see that you joined, and if their chat is at the top when you first open the app after signing in, it
+  opens by itself and sends them a read receipt. Block a user to stop their invites.
 - With two chats open, both are marked read as messages arrive, even while you're looking at only one of them.
 - Snoozes are saved in each chat's account data on your homeserver, which isn't end-to-end encrypted, so the server
   sees which messages you snoozed and until when. Only their IDs and those times are saved, never what they say. A
@@ -200,11 +218,12 @@ verifying *other* users, desktop notifications.
   and changed user identities.
 - A device that sends under another account's name is the one warning you can switch off. Once it is trusted, nothing
   flags messages it encrypts for users of the same server, you included, so whoever controls that device can write
-  as them unnoticed. A server could put its own device in a chat this way: check the bar before you reply, since
-  replying accepts what it names. **Mark trusted** on selected chats first lists the new devices it would accept,
-  with their fingerprints, and does nothing if you cancel. From one chat's menu it accepts them straight away.
-  The list of trusted devices stays in this browser until you sign out. Only replies
-  sent from this app count, and trusting a device this way changes nothing about who your messages are encrypted to.
+  as them unnoticed. A server could put its own device in a chat this way, so it is trusted only when you press
+  **Mark trusted**. **Trust new devices when I reply**, which starts off, also accepts what a chat's bar names when
+  you reply there from this app: with it on, check the bar first. **Mark trusted** on selected chats first lists the
+  new devices it would accept, with their fingerprints, and does nothing if you cancel. From one chat's menu it
+  accepts them straight away. The list of trusted devices stays in this browser until you sign out, and trusting a
+  device this way changes nothing about who your messages are encrypted to.
 
 ### Encrypted recipients and bridges
 
@@ -249,3 +268,7 @@ To see the signed-in screen with invented data and no server, run `npx vite --po
 `sh test/synapse.sh` starts a throwaway Synapse at `http://localhost:8008` with fake accounts, then runs
 `test/seed.mjs` and `test/peer.mjs` against it. The first run installs Synapse into `~/.cache/thematrix-synapse`.
 Those scripts create fake accounts and messages, so never point them at a real account.
+
+## License
+
+[Apache-2.0](LICENSE).
