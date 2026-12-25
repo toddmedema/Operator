@@ -55,6 +55,10 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   message, dated like the oldest of them.
 - A message you're sending is faded until the homeserver has it. No "Sending…" line is added, so the chat doesn't move.
   Files, and words sent with them, show as soon as you press Send, and a picture is drawn from the copy you attached.
+- Google Voice takes only pictures, up to 2 MB, and its bridge resizes nothing. So there a bigger picture, or one in
+  a format such as WebP, is sent as a JPEG copy made in this browser to fit, without its location and other camera
+  details. One that already fits goes as it is, details included. GIFs over 2 MB, videos and other files aren't sent:
+  they stay in the message box, which says why.
 - A picture's room is held while it loads. Pictures you send carry their width and height for that, as Element's do.
   One whose sender left them out grows into place the first time it loads.
 - Every invite is accepted automatically, once the server has confirmed it is still open.

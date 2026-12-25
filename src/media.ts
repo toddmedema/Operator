@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MatrixClient, Room } from "matrix-js-sdk";
 import { decryptAttachment, encryptAttachment } from "matrix-encrypt-attachment";
+import { bridgeSupport, type PictureLimit } from "./bridges";
 
 // Blob URLs share this app's origin, so anything that a browser could execute
 // (HTML, SVG, ...) must never keep its declared type.
@@ -255,11 +256,51 @@ export function fileContent(file: File, reply?: object) {
   };
 }
 
+/**
+ * The file to send where only some pictures get through: the one attached if it will, or else a
+ * JPEG copy small enough. Throws, saying why, if neither can be.
+ */
+async function fitPicture(file: File, { network, types, maxBytes }: PictureLimit): Promise<File> {
+  if (!file.type.startsWith("image/")) throw new Error(`${network} only takes pictures, not ${file.name}`);
+  if (types.includes(file.type) && file.size <= maxBytes) return file;
+  // A copy would stop it moving.
+  if (file.type === "image/gif")
+    throw new Error(`${file.name} is too big: ${network} takes GIFs up to ${sizeLabel(maxBytes)}`);
+  const unreadable = () => new Error(`Couldn’t make a JPEG of ${file.name} to send on ${network}`);
+  const picture = await createImageBitmap(file).catch(() => {
+    throw unreadable();
+  });
+  try {
+    const canvas = document.createElement("canvas");
+    // The longest side, smaller each time until the copy fits.
+    for (let side = 2560; side >= 320; side = Math.round(side * 0.75)) {
+      const scale = Math.min(1, side / Math.max(picture.width, picture.height));
+      const width = (canvas.width = Math.max(1, Math.round(picture.width * scale)));
+      const height = (canvas.height = Math.max(1, Math.round(picture.height * scale)));
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "#fff"; // A JPEG has nothing see-through, which would come out black.
+      context.fillRect(0, 0, width, height);
+      context.drawImage(picture, 0, 0, width, height);
+      const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+      if (!blob) break;
+      if (blob.size > maxBytes) continue;
+      const copy = new File([blob], `${file.name.replace(/\.[^.]*$/, "")}.jpg`, { type: "image/jpeg" });
+      attached.set(copy, { width, height });
+      return copy;
+    }
+    throw unreadable();
+  } finally {
+    picture.close();
+  }
+}
+
 /** `reply` is merged into the message, to make the file an answer to another. */
 export async function sendFile(client: MatrixClient, roomId: string, file: File, reply?: object, txnId?: string) {
   const room = client.getRoom(roomId);
   if (!room) throw new Error("Room unavailable");
   const encrypted = await encryptionState(client, room);
+  const limit = bridgeSupport(room).pictures;
+  if (limit) file = await fitPicture(file, limit);
   const content: any = fileContent(file, reply);
   if (encrypted) {
     const { data, info } = await encryptAttachment(await file.arrayBuffer());

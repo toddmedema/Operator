@@ -6,6 +6,14 @@ export interface BridgeSupport {
   reactions: boolean;
   /** Whether reactions from the network arrive as texts that quote what they react to. */
   reactionTexts: boolean;
+  /** Set if the only files that get through are pictures of these types, up to this size. */
+  pictures?: PictureLimit;
+}
+
+export interface PictureLimit {
+  network: string;
+  types: string[];
+  maxBytes: number;
 }
 
 /** A plain Matrix room, and any bridge not listed below. */
@@ -13,8 +21,16 @@ const EVERYTHING: BridgeSupport = { reactions: true, reactionTexts: false };
 
 /** What each bridge lacks, by the protocol ID it declares in its rooms. */
 const BRIDGES: Record<string, Partial<BridgeSupport>> = {
-  // Google Voice.
-  gvoice: { reactions: false, reactionTexts: true },
+  // Google Voice. Its bridge turns away anything else and resizes nothing.
+  gvoice: {
+    reactions: false,
+    reactionTexts: true,
+    pictures: {
+      network: "Google Voice",
+      types: ["image/jpeg", "image/png", "image/gif", "image/bmp", "image/tiff"],
+      maxBytes: 2_000_000, // The bridge allows 2 MiB and Google says 2 MB.
+    },
+  },
 };
 
 export function bridgeSupport(room: Room): BridgeSupport {
