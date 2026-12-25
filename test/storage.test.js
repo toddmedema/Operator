@@ -166,8 +166,6 @@ test("sign out clears secrets and local databases before the next page loads", a
     },
   });
   expect(deleteDatabase).toHaveBeenCalledWith("matrix-js-sdk:op-sync");
-  // Whatever a move from the old names left behind goes too.
-  expect(deleteDatabase).toHaveBeenCalledWith("tm-session");
   expect(clearSession.mock.invocationCallOrder[0]).toBeLessThan(window.location.replace.mock.invocationCallOrder[0]);
   expect(window.alert).not.toHaveBeenCalled();
 });

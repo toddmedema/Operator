@@ -1,7 +1,5 @@
-// @vitest-environment jsdom
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { isFlagged, markKnown, NEW_CONTACT } from "../src/contacts";
-import { dropOldStorage, moveOldStorage } from "../src/oldStorage";
 import { SNOOZED, snoozedIn, snoozeMessage } from "../src/reminders";
 
 // The app was called The Matrix until it became Operator. These are the names it saved under then.
@@ -49,43 +47,4 @@ test("reading what's under the old name writes nothing", () => {
   isFlagged(room);
   snoozedIn(room);
   expect(client.setRoomAccountData).not.toHaveBeenCalled();
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  localStorage.clear();
-  sessionStorage.clear();
-});
-
-// jsdom has no IndexedDB. This one holds no databases; copying real ones is checked in a browser.
-function noDatabases() {
-  const open = () => {
-    const request = { transaction: { abort() {} }, error: { name: "AbortError" } };
-    queueMicrotask(() => request.onerror({ preventDefault() {} }));
-    return request;
-  };
-  vi.stubGlobal("indexedDB", { open, deleteDatabase: vi.fn() });
-}
-
-test("settings saved in the browser under the old names are copied once, then dropped", async () => {
-  noDatabases();
-  localStorage.setItem("tm-settings", "before");
-  sessionStorage.setItem("tm-list-search", "noon");
-  localStorage.setItem("unrelated", "kept");
-
-  await moveOldStorage();
-  expect(localStorage.getItem("op-settings")).toBe("before");
-  expect(sessionStorage.getItem("op-list-search")).toBe("noon");
-  expect(localStorage.getItem("tm-settings")).toBe("before");
-
-  // Changed since, so a later load mustn't bring the old value back.
-  localStorage.setItem("op-settings", "after");
-  await moveOldStorage();
-  expect(localStorage.getItem("op-settings")).toBe("after");
-
-  await dropOldStorage();
-  expect(localStorage.getItem("tm-settings")).toBeNull();
-  expect(sessionStorage.getItem("tm-list-search")).toBeNull();
-  expect(localStorage.getItem("op-settings")).toBe("after");
-  expect(localStorage.getItem("unrelated")).toBe("kept");
 });

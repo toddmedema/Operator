@@ -3,7 +3,6 @@ import type { MatrixClient } from "matrix-js-sdk";
 import { Drafts } from "../drafts";
 import { completeSso, takeSsoCallback } from "../login";
 import { finishLogout, firstSync, logout, startClient, wipeLocalData } from "../matrix";
-import { dropOldStorage, moveOldStorage } from "../oldStorage";
 import { loadSession, saveSession, type Session } from "../session";
 import { keepSavedHistory } from "../transcript";
 import { Login } from "./Login";
@@ -17,18 +16,13 @@ type State =
   | { view: "error"; note: string }
   | { view: "elsewhere" };
 
-/** Takes a lock and keeps it for as long as the tab is open. False if another tab has it. */
-const hold = (name: string) =>
-  new Promise<boolean>((resolve) => {
-    void navigator.locks.request(name, { ifAvailable: true }, (held) => {
-      resolve(!!held);
-      return held ? new Promise<never>(() => {}) : undefined;
-    });
+// Two tabs sharing one encryption database would corrupt it.
+const lock = new Promise<boolean>((resolve) => {
+  void navigator.locks.request("operator", { ifAvailable: true }, (held) => {
+    resolve(!!held);
+    return held ? new Promise<never>(() => {}) : undefined;
   });
-
-// Two tabs sharing one encryption database would corrupt it. A tab left open since the app was called
-// The Matrix holds only the old name, so that one is asked for too, and first.
-const lock = hold("thematrix").then((free) => free && hold("operator"));
+});
 
 let booting: Promise<State> | null = null;
 
@@ -61,7 +55,6 @@ async function boot(): Promise<State> {
   try {
     const callback = takeSsoCallback();
     if (!(await lock)) return { view: "elsewhere" };
-    await moveOldStorage();
     await finishLogout();
     const fresh = await completeSso(callback);
     if (fresh) {
@@ -69,10 +62,7 @@ async function boot(): Promise<State> {
       await saveSession(fresh);
     }
     const session = fresh ?? (await loadSession());
-    const state: State = session ? await connect(session) : { view: "login" };
-    // It started on the new names, so the old ones can go.
-    void dropOldStorage().catch((e) => console.warn("Couldn’t delete old storage", e));
-    return state;
+    return session ? await connect(session) : { view: "login" };
   } catch (e: any) {
     console.error(e);
     return { view: "error", note: e?.message ?? String(e) };

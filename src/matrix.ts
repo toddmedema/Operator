@@ -19,7 +19,6 @@ import { joinInvite } from "./invites";
 import { onSettingsChange, settings } from "./settings";
 import { SSO_KEY } from "./login";
 import { clearSession, type Session } from "./session";
-import { OLD_AVATARS, OLD_DATABASES } from "./oldStorage";
 
 const SYNC_DB = "op-sync";
 const CRYPTO_PREFIX = "op-crypto";
@@ -330,7 +329,6 @@ export async function wipeLocalData(): Promise<void> {
     "matrix-js-sdk:" + SYNC_DB,
     CRYPTO_PREFIX + "::matrix-sdk-crypto",
     CRYPTO_PREFIX + "::matrix-sdk-crypto-meta",
-    ...OLD_DATABASES,
   ]);
   if (indexedDB.databases) {
     for (const { name } of await indexedDB.databases().catch(() => [])) {
@@ -338,7 +336,6 @@ export async function wipeLocalData(): Promise<void> {
     }
   }
   const results = await Promise.allSettled([clearSession(), ...Array.from(names, deleteDatabase), clearAvatarCache()]);
-  await globalThis.caches?.delete(OLD_AVATARS);
   for (const result of results) if (result.status === "rejected") throw result.reason;
   localStorage.clear();
   sessionStorage.clear();
