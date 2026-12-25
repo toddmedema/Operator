@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
   type MouseEvent,
+  type ReactElement,
 } from "react";
 import { EventStatus, type MatrixClient, type MatrixEvent, type Room, type RoomMember } from "matrix-js-sdk";
 import { contentOf, plainBody, safeHtml } from "../content";
@@ -49,6 +50,8 @@ interface Props {
   onEdit: () => void;
   onError: (message: string) => void;
   onBlock?: () => void;
+  /** Opens this message's picture large. Left out if it has none to open. */
+  onOpenPicture?: () => void;
   /**
    * Set when this is being read in the chat's history, where a change to an old message wouldn't
    * show, so there's no editing or deleting.
@@ -118,9 +121,10 @@ interface MediaProps {
   sticker: boolean;
   /** Set on a message sent from this page. */
   txnId?: string;
+  onOpen?: () => void;
 }
 
-function Media({ client, content, sticker, txnId }: MediaProps) {
+function Media({ client, content, sticker, txnId, onOpen }: MediaProps) {
   const kind = sticker ? "m.image" : content.msgtype;
   const source = { url: content.url, file: content.file, mimetype: content.info?.mimetype };
   const [requested, setRequested] = useState(false);
@@ -155,7 +159,16 @@ function Media({ client, content, sticker, txnId }: MediaProps) {
   const mxc = content.file ? content.file.url : content.url;
   const size = file ? fileSize(file) : pictureSize(mxc, content.info);
   const box = size && drawnBox(size);
-  if (file) return <img className="media" src={own} alt={name} {...box} />;
+  // Around a picture even before it can be opened, so it isn't drawn afresh once it can. Stickers don't open.
+  const openable = (picture: ReactElement) =>
+    sticker ? (
+      picture
+    ) : (
+      <button className="picture" aria-label={`Open ${name}`} aria-disabled={!onOpen} onClick={onOpen}>
+        {picture}
+      </button>
+    );
+  if (file) return openable(<img className="media" src={own} alt={name} {...box} />);
   if (failed)
     return (
       <span className="muted">
@@ -164,7 +177,7 @@ function Media({ client, content, sticker, txnId }: MediaProps) {
     );
   if (kind === "m.image" && (requested || auto)) {
     if (src)
-      return (
+      return openable(
         <img
           className="media"
           src={src}
@@ -174,7 +187,7 @@ function Media({ client, content, sticker, txnId }: MediaProps) {
             noteLoaded(mxc, e.currentTarget);
             measured();
           }}
-        />
+        />,
       );
     if (!box) return <span className="muted">Loading image…</span>;
     // Its room is held, so that nothing moves when it arrives.
@@ -229,7 +242,7 @@ const undecryptable: Partial<Record<DecryptionFailureCode, string>> = {
   [DecryptionFailureCode.SENDER_IDENTITY_PREVIOUSLY_VERIFIED]: "The sender’s verified identity has changed.",
 };
 
-function Body({ client, event }: { client: MatrixClient; event: MatrixEvent }) {
+function Body({ client, event, onOpenPicture }: Pick<Props, "client" | "event" | "onOpenPicture">) {
   if (event.isRedacted()) return <span className="muted">Message deleted</span>;
   if (event.isDecryptionFailure()) {
     const why = event.decryptionFailureReason && undecryptable[event.decryptionFailureReason];
@@ -249,6 +262,7 @@ function Body({ client, event }: { client: MatrixClient; event: MatrixEvent }) {
           content={content}
           sticker={sticker}
           txnId={event.getTxnId()}
+          onOpen={onOpenPicture}
         />
         {typeof content.filename === "string" &&
           typeof content.body === "string" &&
@@ -550,7 +564,7 @@ export function Message(props: Props) {
                     : "In reply to an earlier message"}
               </blockquote>
             )}
-            <Body client={client} event={event} />
+            <Body client={client} event={event} onOpenPicture={props.onOpenPicture} />
             <span className="flags">
               <Shield client={client} event={event} covered={props.covered} />
               {event.replacingEventId() && !event.isRedacted() && <span className="muted small">(edited)</span>}

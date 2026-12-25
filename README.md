@@ -85,6 +85,8 @@ It's listed as `thematrix` under Login Items in System Settings and in Activity 
   newest first. It reads back through the history as you scroll, encrypted messages included. Click one to see it large
   and download it; ← and → step through them, and Esc closes. Stickers aren't listed, nor is anything in messages this
   browser has no key for. Looking there marks nothing as read.
+- Click a picture in a chat to see it large the same way, with its download. ← and → step through the pictures in the
+  messages loaded there; the attachments grid reads back further. Stickers don't open.
 - Two chats at once: ⌥-click (Alt-click) a chat, drag it onto the open one, or pick **Open beside** from its menu.
   Where you drop it puts them side by side or stacked, and a button in either top bar switches. A click in the list
   replaces the side you're working in, marked by a line along its top. Drag the line between them to resize (side by side, it stops before either gets too narrow to use), and ✕ closes a side.

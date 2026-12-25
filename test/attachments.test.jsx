@@ -193,6 +193,52 @@ test("a tile opens large, with a download, and the arrows step through them", as
   expect(grid()).toBeNull();
 });
 
+test("a picture in a chat opens large, with a download, and the arrows step through the others", async () => {
+  await start();
+  await settle();
+  const picture = (name) => screen.getByRole("button", { name: `Open ${name}` });
+  picture("lake.png").focus();
+  await press(picture("lake.png"));
+  await settle();
+  const link = () => within(viewer()).getByRole("link", { name: "Download" });
+  expect(viewer().getAttribute("aria-label")).toBe("lake.png");
+  expect(link().getAttribute("download")).toBe("lake.png");
+  expect(link().getAttribute("href")).toBe("blob:test");
+
+  // Only pictures are stepped through, not the file or the video either side of them.
+  await act(async () => void fireEvent.keyDown(viewer(), { key: "ArrowLeft" }));
+  expect(viewer().getAttribute("aria-label")).toBe("garden.png");
+  await press(within(viewer()).getByRole("button", { name: "Older" }));
+  await press(within(viewer()).getByRole("button", { name: "Older" }));
+  await press(within(viewer()).getByRole("button", { name: "Older" }));
+  expect(viewer().getAttribute("aria-label")).toBe("map.png");
+  expect(within(viewer()).getByRole("button", { name: "Older" }).disabled).toBe(true);
+
+  await act(async () => void fireEvent.keyDown(viewer(), { key: "Escape" }));
+  expect(viewer()).toBeNull();
+  expect(grid()).toBeNull();
+});
+
+test("a sticker doesn't open, and a picture opens only once it has been sent", async () => {
+  const chat = buildChats(client).find((c) => c.name === "Weekend plans");
+  // What the chat itself asks of a message, beyond what the grid does.
+  const shown = {
+    getWireContent: () => ({}),
+    getTxnId: () => undefined,
+    sender: { name: "Alice Example", getMxcAvatarUrl: () => null },
+  };
+  const events = [
+    sent(picture("wave.png", { info: { size: 5 } }), { ...shown, getType: () => "m.sticker" }),
+    sent(picture("going.png", { info: { size: 5 } }), { ...shown, status: "sent" }),
+  ];
+  const room = { ...chat.room, getLiveTimeline: () => ({ ...chat.room.getLiveTimeline(), getEvents: () => events }) };
+  render(<RoomView client={client} chat={{ ...chat, room }} version={0} onBack={() => {}} />);
+  await settle();
+  expect(screen.getByRole("img", { name: "wave.png" }).closest("button")).toBeNull();
+  await press(screen.getByRole("button", { name: "Open going.png" }));
+  expect(viewer()).toBeNull();
+});
+
 test("picking the chat in the list goes back to its messages", async () => {
   await start();
   await press(button());

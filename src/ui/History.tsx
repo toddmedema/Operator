@@ -4,6 +4,7 @@ import { isDisplayable } from "../chats";
 import { loadAround, loadMore, type Past } from "../history";
 import type { NewDevice } from "../senders";
 import { isMine, myIds } from "../own";
+import { usePictures } from "./Attachments";
 import { Message } from "./Message";
 import { Rows } from "./Rows";
 import { useTapbacks } from "./useTapbacks";
@@ -95,6 +96,7 @@ export function History(props: Props) {
   };
 
   const events = past?.events.filter((e) => isDisplayable(e) && !client.isUserIgnored(e.getSender()!)) ?? [];
+  const pictures = usePictures(client, events);
   // The message you came for stays one, even if it's a reaction sent as a text.
   const { shown, reactions: texted } = useTapbacks(
     client,
@@ -155,6 +157,7 @@ export function History(props: Props) {
               onEdit={() => {}}
               onError={onError}
               onBlock={() => onBlock(event.getSender())}
+              onOpenPicture={pictures.opener(event)}
               snoozed={snoozed?.get(event.getId()!)}
               back={returned?.has(event.getId()!)}
               onSnooze={onSnooze?.(event)}
@@ -167,6 +170,7 @@ export function History(props: Props) {
         <span>You’re viewing earlier messages</span>
         <button onClick={onLatest}>Jump to latest</button>
       </div>
+      {pictures.viewer}
     </>
   );
 }

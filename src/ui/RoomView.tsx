@@ -24,7 +24,7 @@ import { canShow, encryptionState, fileContent, pastedImages, sendFile } from ".
 import { addOutgoing, onOutgoingChange, outgoingRevision, removeOutgoing, withOutgoing } from "../outgoing";
 import { Drafts, type Draft } from "../drafts";
 import { replaceRange } from "../emoji";
-import { Attachments } from "./Attachments";
+import { Attachments, usePictures } from "./Attachments";
 import { Avatar, roomAvatar } from "./Avatar";
 import { Dropdown } from "./Dropdown";
 import { EmojiPicker } from "./EmojiPicker";
@@ -121,6 +121,7 @@ export function RoomView(props: Props) {
     .getLiveTimeline()
     .getEvents()
     .filter((e) => isDisplayable(e) && !client.isUserIgnored(e.getSender()!));
+  const pictures = usePictures(client, events);
   const seen = seenNotes(client, room);
   // By message ID, when each snoozed one comes back, and which ones have.
   const snoozed = new Map(chat.snoozes?.away.map((m) => [m.id, m.until]));
@@ -594,6 +595,7 @@ export function RoomView(props: Props) {
                   }}
                   onError={setError}
                   onBlock={() => void blockSender(event.getSender())}
+                  onOpenPicture={pictures.opener(event)}
                   snoozed={snoozed.get(event.getId()!)}
                   back={returned.has(event.getId()!)}
                   onSnooze={snoozing?.(event)}
@@ -606,6 +608,7 @@ export function RoomView(props: Props) {
               </div>
             )}
           </div>
+          {pictures.viewer}
           {jump && (
             <History
               key={jump.n}

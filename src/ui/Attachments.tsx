@@ -231,6 +231,30 @@ function Viewer({ client, item, onNewer, onOlder, onClose }: ViewerProps) {
   );
 }
 
+/**
+ * Opens the pictures of a chat's messages large, as the attachments grid does, stepping through those
+ * among `events`. `viewer` goes on the page, and `opener` gives a message what opens its picture.
+ */
+export function usePictures(client: MatrixClient, events: MatrixEvent[]) {
+  const [openId, setOpenId] = useState<string>();
+  const items = openId
+    ? attachmentsIn(events, (id) => client.isUserIgnored(id)).filter((item) => item.kind === "image")
+    : [];
+  const at = items.findIndex((item) => item.id === openId);
+  const viewer = items[at] && (
+    <Viewer
+      client={client}
+      item={items[at]}
+      onNewer={at > 0 ? () => setOpenId(items[at - 1].id) : undefined}
+      onOlder={at < items.length - 1 ? () => setOpenId(items[at + 1].id) : undefined}
+      onClose={() => setOpenId(undefined)}
+    />
+  );
+  const opener = (event: MatrixEvent) =>
+    attachmentOf(event)?.kind === "image" ? () => setOpenId(event.getId()) : undefined;
+  return { viewer, opener };
+}
+
 interface Props {
   client: MatrixClient;
   room: Room;
