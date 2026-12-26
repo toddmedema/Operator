@@ -150,8 +150,8 @@ It's listed as `operator` under Login Items in System Settings and in Activity M
   and a **+** that opens the emoji picker to search for any other. Google Voice chats offer no
   reacting, since its bridge can’t pass a reaction on. A picture's menu can also copy
   or save it. Links, video and audio, selected words and Shift-right-click get your browser's own menu.
-- Snooze a message, from the clock button or that menu, until later today, tomorrow, the weekend, next week or a time you
-  pick. It stays in the chat, marked **Snoozed until**, and **Undo** appears for a few seconds. When the time comes, its
+- Snooze a message, from the clock button or that menu, until four hours from now, later today, tomorrow, the weekend,
+  next week or a time you pick. It stays in the chat, marked **Snoozed until**, and **Undo** appears for a few seconds. When the time comes, its
   chat moves to the top of the list with the message in a row of its own underneath. Click that row to see the message
   among those around it. The row goes once you've looked and moved on (to another row or chat, or to
   **Jump to latest**); opening the chat alone leaves it. Its menu can snooze it again or remove it, as can

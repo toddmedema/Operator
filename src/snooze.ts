@@ -1,5 +1,6 @@
-// The times a chat can be snoozed until, offered and written as Gmail does.
+// The times a chat can be snoozed until: four hours from now, then those Gmail offers, written as it does.
 
+const SOON = 4 * 3_600_000;
 const MORNING = 8;
 const EVENING = 18;
 
@@ -9,7 +10,7 @@ const at = (now: Date, days: number, hour: number) =>
 
 export function snoozeChoices(now = new Date()): { label: string; until: number }[] {
   const day = now.getDay(); // 0 is Sunday.
-  const choices = [];
+  const choices = [{ label: "In 4 hours", until: now.getTime() + SOON }];
   if (now.getHours() < EVENING - 1) choices.push({ label: "Later today", until: at(now, 0, EVENING) });
   choices.push({ label: "Tomorrow", until: at(now, 1, MORNING) });
   // From Friday on, Saturday is tomorrow or here.

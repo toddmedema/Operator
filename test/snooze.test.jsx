@@ -209,11 +209,13 @@ test("the times offered follow the day of the week, and never repeat one", () =>
       const d = new Date(c.until);
       return `${c.label} ${d.getDate()}@${d.getHours()}`;
     });
-  expect(offered(7, 9)).toEqual(["Later today 7@18", "Tomorrow 8@8", "This weekend 12@8", "Next week 14@8"]);
-  expect(offered(7, 17)).toEqual(["Tomorrow 8@8", "This weekend 12@8", "Next week 14@8"]);
-  expect(offered(11, 9)).toEqual(["Later today 11@18", "Tomorrow 12@8", "Next week 14@8"]);
-  expect(offered(12, 9)).toEqual(["Later today 12@18", "Tomorrow 13@8", "Next week 14@8"]);
-  expect(offered(13, 9)).toEqual(["Later today 13@18", "Tomorrow 14@8"]);
+  expect(offered(7, 9)).toEqual(["In 4 hours 7@13", "Later today 7@18", "Tomorrow 8@8", "This weekend 12@8", "Next week 14@8"]);
+  expect(offered(7, 17)).toEqual(["In 4 hours 7@21", "Tomorrow 8@8", "This weekend 12@8", "Next week 14@8"]);
+  expect(offered(11, 9)).toEqual(["In 4 hours 11@13", "Later today 11@18", "Tomorrow 12@8", "Next week 14@8"]);
+  expect(offered(12, 9)).toEqual(["In 4 hours 12@13", "Later today 12@18", "Tomorrow 13@8", "Next week 14@8"]);
+  expect(offered(13, 9)).toEqual(["In 4 hours 13@13", "Later today 13@18", "Tomorrow 14@8"]);
+  // Late in the evening, four hours on is the next day.
+  expect(offered(7, 22)[0]).toBe("In 4 hours 8@2");
 });
 
 test("a time is written with as much of its date as it needs", () => {
