@@ -98,7 +98,7 @@ aside footer .gear:hover { color: var(--accent); }
 /* With two chats open, the edge marks the one a click in the list would replace. */
 .chats:has(li.beside) li.on { box-shadow: inset 3px 0 0 var(--accent); }
 .chats li.picked { background: color-mix(in srgb, var(--accent) 20%, var(--side)); }
-.chats li.picked :is(.preview, .time, .pinned, .muted) { color: color-mix(in srgb, var(--text) 70%, transparent); }
+.chats li.picked :is(.preview, .time, .pinned, .muted), .chats li.picked.quiet .name { color: color-mix(in srgb, var(--text) 70%, transparent); }
 /* While selecting, the open chat keeps an edge marker, and looks selected only if it is. */
 .chats:has(.picked) li.on { box-shadow: inset 3px 0 0 var(--accent); }
 .chats:has(.picked) li:is(.on, .beside):not(.picked) { background-color: transparent; }
@@ -127,10 +127,12 @@ button.chat { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: cent
 .unread .name { font-weight: 700; }
 .server { color: var(--dim); font-weight: 400; }
 .unread .preview { color: var(--text); }
+.quiet .name { color: var(--dim); }
 .net { font-size: 10px; border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; color: var(--dim); white-space: nowrap; }
 .badge { min-width: 10px; height: 18px; border-radius: 9px; background: var(--accent); color: var(--bg); font-size: 11px; font-weight: 700; text-align: center; padding: 0 5px; line-height: 18px; }
 .badge:empty { height: 10px; padding: 0; }
 .badge.hl { background: var(--bad); }
+.badge.quiet { background: var(--dim); }
 /* Floats over the row's right edge. The margins cancel its width, so the row keeps the full sidebar. */
 button.more { display: inline-flex; justify-content: center; position: relative; flex: none; width: 32px; margin: 0 8px 0 -40px; padding: 4px 0; background: var(--pop); color: var(--dim); box-shadow: 0 1px 4px var(--shadow); opacity: 0; pointer-events: none; }
 .chats li:hover > .more, .chats li:has(:focus-visible) > .more, .chats li > .more[aria-expanded=true] { opacity: 1; pointer-events: auto; }

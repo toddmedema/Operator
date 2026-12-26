@@ -162,8 +162,12 @@ It's listed as `operator` under Login Items in System Settings and in Activity M
 - Drag the chat list's right edge to resize it. At its narrowest it shows only the avatars; double-click the edge to reset.
 - Pin and archive are stored as Matrix's Favourite and Low priority tags, so they also show in Element.
   Archived chats stay archived when new messages arrive.
-- The browser tab's title and icon show how many chats are unread, leaving out muted and archived ones. A chat with a
-  message back from snooze counts, muted or archived too, and so does each invite waiting.
+- A muted chat keeps its place in the list, but new messages don't make it look unread: its name is grey, it gets only a
+  small grey dot, and it's left out of **Unread**. A message that mentions you, or marking it unread yourself, makes it
+  look unread like any other. Muting is stored on your server, so other apps follow it. A chat muted with Element's own
+  **Mute** stays quiet even for mentions.
+- The browser tab's title and icon show how many chats are unread, leaving out archived ones and muted ones that don't
+  look unread. A chat with a message back from snooze counts, muted or archived too, and so does each invite waiting.
 - The chat list has **All** and **Unread** tabs, and a **Snoozed** tab while any message is snoozed. Archived chats and
   blocked people are behind the ⋯ beside them, as is **Snoozed** when there's nothing in it. So is a filter for each bridged network your unarchived chats name, such as WhatsApp or Google Voice, so a new
   bridge gets one by itself.

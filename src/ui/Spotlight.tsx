@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/MagnifyingGlass";
-import { searchChats, type Chat } from "../chats";
+import { searchChats, tone, type Chat } from "../chats";
 import { isSearchKey } from "../keys";
 import { chatsIn, parseQuery } from "../scope";
 import { Avatar, roomAvatar } from "./Avatar";
@@ -114,7 +114,7 @@ function Panel({ client, chats, open, onSelect, onOpenMessage, dialog, onClose }
   const listed = allChats || matched.length <= fit + 1 ? matched : matched.slice(0, fit);
   const chatRows: Option[] = listed.map((c) => ({
     id: c.id,
-    className: `result ${c.unread ? "unread" : ""}`,
+    className: `result ${tone(c)}`,
     run: () => leaveFor(() => onSelect(c.id)),
     content: (
       <>

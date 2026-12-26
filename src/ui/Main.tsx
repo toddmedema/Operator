@@ -158,7 +158,7 @@ export function Main({ client, drafts: kept }: { client: MatrixClient; drafts?: 
   // A message come back counts, even where the chat is muted or archived: you asked to be reminded.
   // So does an invite waiting, which is how a bridge starts a new conversation.
   const unread =
-    chats.filter((c) => c.snoozes?.back.length || (c.unread && !c.muted && !c.archived)).length + invites.length;
+    chats.filter((c) => c.snoozes?.back.length || (c.loud && !c.archived)).length + invites.length;
 
   useEffect(() => {
     document.title = unread ? `(${unread}) Operator` : "Operator";

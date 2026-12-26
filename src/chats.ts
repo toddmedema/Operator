@@ -19,6 +19,8 @@ export interface Chat {
   preview: string;
   ts: number;
   unread: boolean;
+  /** Unread and asking for you. A muted chat only does with a mention, or if you marked it unread. */
+  loud: boolean;
   count: number;
   highlight: boolean;
   /** Its snoozed messages, if it has any. */
@@ -190,6 +192,9 @@ export function buildChats(
     const count = elsewhere ? 0 : (room.getUnreadNotificationCount() ?? 0);
     const marked = !!(room.getAccountData(MARKED_UNREAD) as any)?.getContent().unread;
     const unseen = !!last && !yours && !room.hasUserReadEvent(me, last.getId()!);
+    const unread = marked || count > 0 || unseen;
+    const highlight = !elsewhere && (room.getUnreadNotificationCount("highlight" as any) ?? 0) > 0;
+    const quiet = muted.has(room.roomId);
     let preview = failed ? `Could not join: ${failed}` : "";
     if (latest) {
       const sender = yours ? "You" : (latest.sender?.name ?? from!);
@@ -208,13 +213,14 @@ export function buildChats(
       preview: preview.slice(0, 140),
       // A failed invite has no history to go by, only the invite.
       ts: latest?.getTs() ?? (failed ? Math.max(room.getLastActiveTimestamp(), 0) : began(room)),
-      unread: marked || count > 0 || unseen,
+      unread,
+      loud: unread && (!quiet || highlight || marked),
       count,
-      highlight: !elsewhere && (room.getUnreadNotificationCount("highlight" as any) ?? 0) > 0,
+      highlight,
       snoozes: snoozesOf(client, room, mine, snoozed),
       pinned: PIN_TAG in room.tags,
       archived: ARCHIVE_TAG in room.tags,
-      muted: muted.has(room.roomId),
+      muted: quiet,
       failed,
       isNew: !!failed || isNewContact(room, me),
       newDevices: devices?.get(room.roomId) ?? [],
@@ -228,6 +234,12 @@ export function buildChats(
   const place = (chat: Chat) => Math.max(chat.ts, chat.snoozes?.returned ?? 0);
   return chats.sort((a, b) => Number(b.pinned) - Number(a.pinned) || place(b) - place(a));
 }
+
+/** How a chat's row reads: bold when it asks for you, faded when it's muted and doesn't. */
+export const tone = (chat: Chat) => (chat.loud ? "unread" : chat.muted ? "quiet" : "");
+
+/** The colour of a chat's unread badge: grey if it isn't asking for you, red for a mention. */
+export const badgeTone = (chat: Chat) => (!chat.loud ? "quiet" : chat.highlight ? "hl" : "");
 
 /** A chat's name, with the server it's a channel of. */
 export const fullName = (chat: Chat) => (chat.server ? `${chat.name} (${chat.server})` : chat.name);

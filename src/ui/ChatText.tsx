@@ -1,6 +1,6 @@
 import { BellSlashIcon } from "@phosphor-icons/react/BellSlash";
 import { PushPinIcon } from "@phosphor-icons/react/PushPin";
-import { when, type Chat } from "../chats";
+import { badgeTone, when, type Chat } from "../chats";
 import { Mark } from "./Mark";
 
 /** A chat's name, then in grey the server it's a channel of. */
@@ -51,7 +51,7 @@ export function ChatText({ chat: c, className = "chat-text" }: { chat: Chat; cla
             {c.network}
           </span>
         )}
-        {c.unread && <span className={`badge ${c.highlight ? "hl" : ""}`}>{c.count || ""}</span>}
+        {c.unread && <span className={`badge ${badgeTone(c)}`}>{c.loud && (c.count || "")}</span>}
       </span>
     </span>
   );

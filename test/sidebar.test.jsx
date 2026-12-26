@@ -19,6 +19,7 @@ const chat = (name, over = {}) => ({
   preview: "",
   ts: 0,
   unread: false,
+  loud: !!over.unread,
   count: 0,
   highlight: false,
   pinned: false,

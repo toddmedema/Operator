@@ -2,7 +2,8 @@
 // Actions such as send, pin or leave do nothing. Snoozing works, until the page is reloaded. Open it with
 // ?snoozed to start with some messages snoozed and some come back, ?invites to have some invites waiting
 // (answering them does nothing), ?reactions to add a Google Voice
-// chat whose reactions arrived as texts, ?failed to add one whose bridge couldn't deliver some messages, or
+// chat whose reactions arrived as texts, ?failed to add one whose bridge couldn't deliver some messages,
+// ?muted to add two muted chats, one of which mentions you, or
 // ?discord to add channels of two Discord servers, one with an icon, and a Discord direct message.
 // ?readme opens the short conversation shown in README.md's screenshot.
 import { Main } from "../../src/ui/Main";
@@ -68,7 +69,7 @@ const bridged = (who, body) =>
     isEncrypted: () => true,
   });
 
-function chat(name, events, { roomId = `!${name}`, bridge, server, bridgebot, tags = {}, unread = 0, data = {}, reactions = {}, reports = {}, encrypted = false, people = [], read = {}, typing = [] } = {}) {
+function chat(name, events, { roomId = `!${name}`, bridge, server, bridgebot, tags = {}, unread = 0, data = {}, reactions = {}, reports = {}, encrypted = false, people = [], read = {}, typing = [], highlight = 0 } = {}) {
   const id = { "Google Voice": "gvoice", Discord: "discordgo" }[bridge];
   const state = bridge ? [{ getContent: () => ({ protocol: { id, displayname: bridge }, network: server, bridgebot }) }] : [];
   // Whoever has written, read or is writing, and the bridge's bot.
@@ -100,7 +101,7 @@ function chat(name, events, { roomId = `!${name}`, bridge, server, bridgebot, ta
       getPaginationToken: () => null,
       getState: () => ({ getStateEvents: (type) => (type === "m.bridge" ? state : []) }),
     }),
-    getUnreadNotificationCount: (kind) => (kind ? 0 : unread),
+    getUnreadNotificationCount: (kind) => (kind ? highlight : unread),
     getLastActiveTimestamp: () => 0,
     getJoinedMemberCount: () => present.length,
     getInvitedMemberCount: () => 0,
@@ -271,6 +272,13 @@ if (location.search.includes("failed")) {
   );
 }
 
+if (location.search.includes("muted")) {
+  rooms.unshift(
+    chat("Soccer Parents", [say("carol", "Me, can you drive on Saturday?")], { unread: 1, highlight: 1 }),
+    chat("Neighborhood Group", [say("bob", "Has anyone lost a grey cat?")], { unread: 4 }),
+  );
+}
+
 if (location.search.includes("discord")) {
   const makers = { displayname: "Example Makers", avatar_url: "mxc://test/makers" };
   const society = { displayname: "The Sample Society of Placeholder Enthusiasts" };
@@ -382,7 +390,11 @@ export const client = {
   getUserId: () => ME,
   getDeviceId: () => "PREVIEW",
   getSyncState: () => "SYNCING",
-  pushRules: { global: { room: [{ enabled: true, rule_id: "!Carol Placeholder", actions: [] }] } },
+  pushRules: {
+    global: {
+      room: ["!Carol Placeholder", "!Neighborhood Group", "!Soccer Parents"].map((rule_id) => ({ enabled: true, rule_id, actions: [] })),
+    },
+  },
   getVisibleRooms: () => rooms,
   getRoom: (id) => rooms.find((r) => r.roomId === id),
   getIgnoredUsers: () => [],

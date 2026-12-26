@@ -16,7 +16,18 @@ import { WarningIcon } from "@phosphor-icons/react/Warning";
 import { XIcon } from "@phosphor-icons/react/X";
 import { blockTarget, confirmAndBlock, unblock } from "../contacts";
 import { CHAT_DRAG } from "../split";
-import { acceptChat, applyAction, canTrust, fullName, matches, setNickname, type Action, type Chat } from "../chats";
+import {
+  acceptChat,
+  applyAction,
+  badgeTone,
+  canTrust,
+  fullName,
+  matches,
+  setNickname,
+  tone,
+  type Action,
+  type Chat,
+} from "../chats";
 import { isMac, searchHint } from "../keys";
 import { dismissSnooze } from "../reminders";
 import { snoozeWhen } from "../snooze";
@@ -154,7 +165,7 @@ export function ChatList(props: Props) {
     const back = !!c.snoozes?.back.length;
     if (c.archived) return back && (tab === "all" || tab === "unread");
     if (tab.startsWith(NET)) return c.network === tab.slice(NET.length);
-    return tab !== "unread" || c.unread || back || c.id === selected || c.id === beside;
+    return tab !== "unread" || c.loud || back || c.id === selected || c.id === beside;
   });
   const away = chats
     .flatMap((chat) => (chat.snoozes?.away ?? []).map((message) => ({ chat, message })))
@@ -362,7 +373,7 @@ export function ChatList(props: Props) {
 
   // What's unread in the archive, and how many messages are waiting to come back.
   const counts: Partial<Record<Filter, number>> = {
-    archived: chats.filter((c) => c.archived && c.unread).length,
+    archived: chats.filter((c) => c.archived && c.loud).length,
     snoozed: away.length,
   };
   const tabs: Filter[] = away.length ? [...TABS, "snoozed"] : [...TABS];
@@ -493,7 +504,7 @@ export function ChatList(props: Props) {
         {visible.map((c) => (
           <Fragment key={c.id}>
           <li
-            className={`${c.id === selected ? "on" : ""} ${c.id === beside ? "beside" : ""} ${c.unread ? "unread" : ""} ${picked.has(c.id) ? "picked" : ""} ${menu?.id === c.id && !menu.message ? "menu-open" : ""} ${cursor === c.id ? "cursor" : ""}`}
+            className={`${c.id === selected ? "on" : ""} ${c.id === beside ? "beside" : ""} ${tone(c)} ${picked.has(c.id) ? "picked" : ""} ${menu?.id === c.id && !menu.message ? "menu-open" : ""} ${cursor === c.id ? "cursor" : ""}`}
             onContextMenu={(e) => {
               // A Mac turns Control-click into a context menu instead of a click.
               if (e.ctrlKey) {
@@ -527,8 +538,8 @@ export function ChatList(props: Props) {
                   </span>
                 )}
                 {compact && c.unread && (
-                  <span className={`badge ${c.highlight ? "hl" : ""}`} aria-hidden="true">
-                    {c.count > 99 ? "99+" : c.count || ""}
+                  <span className={`badge ${badgeTone(c)}`} aria-hidden="true">
+                    {c.loud && (c.count > 99 ? "99+" : c.count || "")}
                   </span>
                 )}
               </span>
