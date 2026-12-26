@@ -38,8 +38,7 @@ npm ci
 npm start
 ```
 
-Open <http://localhost:5180> (that exact address, since your session is tied to it) and sign in. Then **verify
-the session** with your recovery key or another Element session, or older encrypted messages stay unreadable.
+Open <http://localhost:5180>.
 
 ## More
 
